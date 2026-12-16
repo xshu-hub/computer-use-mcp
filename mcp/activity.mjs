@@ -1,11 +1,11 @@
 import {lstatSync,readFileSync,unwatchFile,watchFile} from 'node:fs';
-import {atomicJson} from './takeover.mjs';
+import {ACTIVITY_IDLE_MS,DESKTOP_IDLE_MS,atomicJson} from './takeover.mjs';
 import { hostToolName as shortName, isBrowserCall, isQuietCall, hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult } from './catalog.mjs';
 export { hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult };
 import {createProgressSummarizer,createScopedSampler} from './progress-summary.mjs';
 import {formatText,overlayLocale,overlayStrings,systemLocale} from './overlay-strings.mjs';
 
-export const ACTIVITY_IDLE_MS=30000;
+export { ACTIVITY_IDLE_MS };
 // After a turn ends the overlay keeps its last state this long, so the user
 // can read the result without raising the client window.
 export const PROGRESS_LINGER_MS=20000;
@@ -233,6 +233,8 @@ export function buildActivityFrame(source={},requestContext,{seq,now=Date.now,li
 
   return {
     frameVersion:ACTIVITY_FRAME_VERSION,
+    ...(scope.browserSession && ['running','recent','blocked','closed','error'].includes(source?.taskState)
+      ? { taskState: source.taskState } : {}),
     connectionId:scope.connectionId,
     principal:scope.principal,
     browserSession:scope.browserSession,
@@ -815,6 +817,9 @@ export function createActivityTracker({
     return slot;
   };
 
+  const taskState = (slot, time) => slot.released ? 'closed' : slot.blocked ? 'blocked' :
+    slot.activeCount ? 'running' : slot.lastFailed ? 'error' : time - slot.lastActive < 2500 ? 'recent' : 'idle';
+
   const buildSlotFrame = (slot, { advanceSeq = false, requestContext = null, modeOverride } = {}) => {
     const settings = resolveSettings();
     const seq = advanceSeq ? (slot.seq = ++frameSeq) : Math.max(1, slot.seq);
@@ -852,6 +857,7 @@ export function createActivityTracker({
         seq,
         updatedAt: Math.trunc(now()),
         status: slot.status,
+        ...(slot.browserTask && { taskState: taskState(slot, now()) }),
         desktopLeaseActive: Boolean(desktopLease.active),
         steps: slot.steps.slice(-MAX_ACTIVITY_STEPS),
         counts: { total: slot.total, completed: slot.completed, failed: slot.failed },
@@ -916,14 +922,31 @@ export function createActivityTracker({
     timer.unref?.();
   };
 
+  // Local presentation only. Never mix connections or project other workspace
+  // names into broker frames. Do not persist page content, titles or URLs.
+  const localProgress = current => {
+    const progress = current.progress;
+    if (current.explicitStep || progress.displayMode === 'summary') return progress;
+    const tasks = [];
+    for (const slot of current.browserTasks.values()) {
+      const running = [...activeCalls.values()].findLast(call => call.slot === slot);
+      const state = taskState(slot, now());
+      tasks.push({ name: slot.browserSession, state, label: running?.label ?? slot.steps.at(-1)?.label ?? '' });
+    }
+    const idle = !current.trustedTurn && !activeCalls.size && now() - current.lastActive >= 2500;
+    return { ...progress, idle, implicit: !current.trustedTurn, tasks };
+  };
+
   const snapshot = () => {
     expireIdle();
     if (lingering && (owner || now() >= lingering.until)) lingering = undefined;
     const shown = owner ?? lingering?.owner;
     const settings = resolveSettings();
-    const indicatorOn = Boolean(desktopLease.indicator || desktopLease.active || owner?.desktop);
+    const desktopIdle = shown?.desktop && !shown.trustedTurn && !activeCalls.size && !desktopLease.active &&
+      !shown.browserTasks.size && now() - shown.lastActive >= DESKTOP_IDLE_MS;
+    const indicatorOn = !desktopIdle && Boolean(desktopLease.indicator || desktopLease.active || owner?.desktop);
     return {
-      active: Boolean(owner || desktopLease.active),
+      active: !desktopIdle && Boolean(owner || desktopLease.active),
       sessionId: owner?.id ?? null,
       turn: owner?.turn ?? null,
       turnId: owner?.turnId ?? null,
@@ -935,7 +958,7 @@ export function createActivityTracker({
       activeScopes: [...new Set([...activeCalls.values()].map(c => c.scopeKey))],
       expiresAt: (owner || desktopLease.active) ? now() + 5000 : 0,
       locale: locale(),
-      ...(shown && settings.progressOverlayEnabled !== false ? { progress: shown.progress } : {}),
+      ...(shown && !desktopIdle && settings.progressOverlayEnabled !== false ? { progress: localProgress(shown) } : {}),
       ...(!owner && lingering ? { lingerUntil: lingering.until } : {}),
     };
   };
@@ -947,6 +970,16 @@ export function createActivityTracker({
       if (lingering && (owner || now() >= lingering.until)) lingering = undefined;
       const shown = owner ?? lingering?.owner;
       summaries.update(shown);
+      // Renew running broker frames during long native waits, without adding steps.
+      if (adapter) {
+        for (const call of activeCalls.values()) {
+          const slot = call.slot;
+          if (slot?.activeCount && now() - (slot.renewedAt ?? slot.lastActive) >= 10000) {
+            slot.renewedAt = now();
+            emitSlotFrame(slot, call.requestContext);
+          }
+        }
+      }
       // Never write to externalActivityFile; only write when an owned activityFile is configured.
       if (activityFile && activityFile !== externalActivityFile) {
         const data = snapshot();
@@ -992,6 +1025,9 @@ export function createActivityTracker({
         turn: turnVal,
         turnId: resolvedTurnId,
         trustedTurn: isTrusted,
+        explicitStep: Boolean(seedMatches && seed.explicitStep),
+        callCount: 0,
+        browserTasks: new Map(),
         startedAt: now(),
         lastActive: now(),
         desktop: false,
@@ -1165,11 +1201,22 @@ export function createActivityTracker({
       current.activityScope ??= slot.key;
       if (current.activityScope !== slot.key) current.activityScope = false;
       const label = sanitizeActivityLabel(actionLabel(short, parsedArgs, locale()) || short || 'action') || 'action';
+      // Standalone stdio clients typically send calls without model step events.
+      // Count starts across all workspaces in the turn, never completions.
+      current.callCount++;
+      if (!current.explicitStep) current.progress.step = current.callCount;
       const action = addAction(current.progress, label);
       const callKey = `${sid}:${String(requestId)}`;
       const normalizedBs = resolveBrowserSessionSafe(browserSession);
+      if (normalizedBs && !['health', 'list_windows'].includes(short)) {
+        slot.browserTask = true;
+        slot.released = false;
+        current.browserTasks.set(slot.key, slot);
+        if (current.browserTasks.size > 32) current.browserTasks.delete(current.browserTasks.keys().next().value);
+      }
       const resolvedScope = scopeKey || (normalizedBs ? `browser:${normalizedBs}` : (isQuietCall(short, parsedArgs) ? 'quiet' : 'desktop'));
-      if (isDesktopTool(tool) && !isQuietCall(short, parsedArgs)) {
+      if (isDesktopTool(tool) && !isBrowserCall(parsedArgs) && !normalizedBs &&
+          (!isQuietCall(short, parsedArgs) || ['click','double_click','invoke','set_value','type_text'].includes(short))) {
         current.desktop = true;
       }
       const stepRecord = { label, status: 'running' };
@@ -1242,16 +1289,21 @@ export function createActivityTracker({
         if (ok) rec.slot.completed += 1;
         else rec.slot.failed += 1;
         rec.slot.lastActive = now();
+        const ctx = requestContext ?? rec.requestContext;
+        if (ctx?.browserObservation) rec.slot.blocked = ctx.browserObservation.blocked;
+        if (ctx?.workspaceClosed && ok) rec.slot.released = true;
+        rec.slot.lastFailed = !ok;
         if (!rec.slot.terminal) {
           rec.slot.status = rec.slot.activeCount > 0 ? 'running' : 'waiting';
         }
       }
       rec.owner.lastActive = now();
       rec.owner.progress.lastAction = { tool: rec.tool, status: ok ? 'returned' : 'error' };
-      if (owner === rec.owner && activeCalls.size === 0) {
-        rec.owner.progress.status = 'waiting';
-        rec.owner.progress.tool = '';
-        rec.owner.progress.action = '';
+      if (owner === rec.owner) {
+        const running = [...activeCalls.values()].findLast(call => call.owner === owner);
+        owner.progress.status = running ? 'acting' : 'waiting';
+        owner.progress.tool = running?.tool ?? '';
+        owner.progress.action = running?.label ?? '';
       }
       publish();
       emitSlotFrame(rec.slot, requestContext ?? rec.requestContext);
@@ -1271,12 +1323,17 @@ export function createActivityTracker({
       if (!owner || owner.id !== sid || owner.turnId !== resolvedTurnId) {
         const seed = early.get(sid) ?? { turn: legacyTurnValue(resolvedTurnId, turnId ?? turn), turnId: resolvedTurnId, step: step ?? 1, reasoning: '', reply: '', startedAt: now() };
         if (normalizeActivityTurnId(seed.turnId ?? seed.turn) === resolvedTurnId) {
+          if (step !== undefined) {
+            seed.explicitStep = true;
+            seed.step = step;
+          }
           seed[field] = lastText(seed[field] + cleaned, CURRENT_TEXT);
           early.set(sid, seed);
         }
         return;
       }
       const progress = owner.progress;
+      if (step !== undefined) owner.explicitStep = true;
       owner.lastActive = now();
       if (field === 'reasoning') {
         const at = step ?? progress.step;

@@ -78,14 +78,14 @@ function front() {
   void exited.then(() => { for (const response of pending.values()) response.reject(Error(stderr)); });
   const api = {
     child, exited, started,
-    request(method, payload = {}) {
+    request(method, payload = {}, scope) {
       const id = ++sequence;
       const response = Promise.withResolvers();
       pending.set(id, { ...response, method, started: performance.now() });
       const expiry = setTimeout(() => response.reject(Error('Fixture request hung: ' + method + ' ' + stderr)), 15000);
       const promise = response.promise.finally(() => { clearTimeout(expiry); pending.delete(id); });
       promise.catch(() => {});
-      child.send({ id, method, payload, budget: 10000 });
+      child.send({ id, method, payload, scope, budget: 10000 });
       return { promise, cancel: () => child.send({ method: 'cancel', dispatchId: id }) };
     },
     call(method, payload) { return api.request(method, payload).promise; },
@@ -136,7 +136,11 @@ try {
   const status = client => client.call('activity:fixture.status');
 
   const lease = await a.call('desktop:lease.acquire', { mode: 'read', target: 'current', wait: true });
-  assert.deepEqual(await a.call('activity:publish', frame('lease holder')), { accepted: true, seq: 1 });
+  const repeated = { ...frame('lease holder'),
+    steps: Array.from({ length: 3 }, () => ({ label: 'lease holder', status: 'done' })),
+    counts: { total: 3, completed: 3, failed: 0 },
+    display: { mode: 'source', text: 'lease holder · lease holder · lease holder' } };
+  assert.deepEqual(await a.call('activity:publish', repeated), { accepted: true, seq: 1 });
   for (const [index, client] of [b, c, d].entries()) await client.call('activity:publish', frame('recent ' + index));
   const statusByClient = await Promise.all(clients.map(status));
   const helperPid = statusByClient[0].helperPid;
@@ -145,7 +149,8 @@ try {
     assert.equal(state.helperPid, helperPid);
     assert.equal(state.isolatedProgress, true);
     assert.equal(state.progressVisible, true);
-    assert.match(state.progressContent, /lease holder/);
+    assert.match(state.progressContent, /lease holder × 3/);
+    assert.equal(state.progressContent.match(/lease holder/g).length, 1);
     assert.equal(state.keyboardInstalls, 0);
     assert.equal(state.uiWindowCount, 0);
   }
@@ -159,6 +164,16 @@ try {
   await d.call('activity:publish', frame('terminal frame', 2, 'done'));
   assert.match((await status(a)).progressContent, /recent 1/);
   assert.equal((await d.call('activity:publish', frame('late frame', 3))).accepted, false);
+
+  await b.request('activity:publish', { ...frame('page A'), taskState: 'running' }, 'alpha').promise;
+  await b.request('activity:publish', { ...frame('page B'), taskState: 'blocked' }, 'beta').promise;
+  const grouped = await until(async () => {
+    const value = await status(b);
+    return value.progressContent?.includes('alpha') && value.progressContent.includes('beta') && value;
+  }, 'Named browser tasks were not grouped');
+  assert.doesNotMatch(grouped.progressContent, /lease holder|recent 1/);
+  await b.request('activity:clear', { turnId:'1' }, 'alpha').promise;
+  await b.request('activity:clear', { turnId:'1' }, 'beta').promise;
 
   const first = randomUUID();
   const second = randomUUID();

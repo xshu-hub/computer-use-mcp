@@ -3,6 +3,8 @@
 // here, so a language is added by adding one dictionary with the same keys.
 // {0}, {1} are filled in order; an unknown language reads English.
 const zh = {
+  browserTasks: '浏览器任务 {0}  ·  执行中 {1}', browserIdle: '操作已空闲', browserReady: '等待下一次操作',
+  browserClosed: '已关闭', browserBlocked: '需要人工验证', browserError: '操作受阻',
   // Takeover banner.
   indicatorDefault: 'Computer Use MCP 正在使用你的电脑',
   stopHint: '{0} 停止',
@@ -87,6 +89,8 @@ const zh = {
 };
 
 const en = {
+  browserTasks: 'Browser tasks {0}  ·  Active {1}', browserIdle: 'Tools idle', browserReady: 'Awaiting next action',
+  browserClosed: 'Closed', browserBlocked: 'Human verification needed', browserError: 'Action blocked',
   indicatorDefault: 'Computer Use MCP is using your computer',
   stopHint: '{0} to stop',
   headerWorking: 'Step {0} · {1}',
@@ -163,6 +167,8 @@ const en = {
 };
 
 const ru = {
+  browserTasks: 'Задачи {0}  ·  Активно {1}', browserIdle: 'Нет действий', browserReady: 'Ожидание действия',
+  browserClosed: 'Закрыто', browserBlocked: 'Нужна проверка', browserError: 'Действие не удалось',
   indicatorDefault: 'Computer Use MCP использует ваш компьютер',
   stopHint: '{0} — стоп',
   headerWorking: 'шаг {0} · {1}',
@@ -293,6 +299,7 @@ export function indicatorText(text, locale) {
 export const HELPER_KEYS = Object.freeze(['indicatorDefault', 'stopHint', 'headerWorking', 'headerDone', 'headerDoneOne', 'headerDoneFew', 'headerFailed', 'headerStopped', 'took',
   'statusThinking', 'statusActing', 'statusReplying', 'statusStopped', 'statusWorking', 'stepHeading', 'stepActions', 'listSeparator', 'actionError',
   'summaryResult', 'summaryStep', 'summaryUnavailable', 'summarizingResult', 'summarizing', 'thinkingHeading', 'replyHeading', 'waiting',
+  'browserTasks', 'browserIdle', 'browserReady', 'browserClosed', 'browserBlocked', 'browserError',
   'image', 'imageNamed', 'hintUnlocked', 'hintPreview', 'hintAdjust']);
 const cachedHelperStrings = new Map();
 export function helperStrings(locale) {

@@ -10,7 +10,7 @@ import { listControlInstances, sendControlCommand } from '../mcp/control-channel
 import { readApp, readTraces, saveNote } from '../mcp/experience.mjs';
 import { createStandaloneRuntime } from '../mcp/standalone-runtime.mjs';
 
-async function fixture(t, { host = false, mode = 'auto', drainTurn = async () => {} } = {}) {
+async function fixture(t, { host = false, mode = 'auto', drainTurn = async () => {}, hasPendingTurn = () => false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'wcu-learning-scope-'));
   const saved = { ...process.env };
   const reset = key => /^(?:WCU_|WINDOWS_CU_|NODE_ENV$)/i.test(key);
@@ -35,7 +35,7 @@ async function fixture(t, { host = false, mode = 'auto', drainTurn = async () =>
   const { state, getBinding, onImplicitCall, onDisconnect } = runtime.connection;
   const identity = { connectionId: 'fixture', principal: 'local' };
   const createContext = () => ({ ...identity, ...getBinding() });
-  runtime.start({ createContext, drainTurn, clearPlannedTurn() {}, getSessionTools: () => identity });
+  runtime.start({ createContext, drainTurn, hasPendingTurn, clearPlannedTurn() {}, getSessionTools: () => identity });
   const controlRoot = startup.paths.controlRoot;
   if (host) {
     const deadline = Date.now() + 5000;
@@ -67,11 +67,34 @@ async function fixture(t, { host = false, mode = 'auto', drainTurn = async () =>
     };
   }
   return {
-    task, onDisconnect,
+    task, onDisconnect, getBinding, onImplicitCall,
     command: (action, params) => sendControlCommand({ controlRoot, action, params, connectControl: ({ endpoint }) => connect(endpoint) }),
     async checkDrained() { assert.equal((await readFile(join(env.WCU_EXPERIENCE_DIR, 'calls.jsonl'), 'utf8')).trim(), ''); },
   };
 }
+
+test('idle settlement cannot rotate the turn during a pending native wait', async t => {
+  let pending = false;
+  const { getBinding, onImplicitCall } = await fixture(t, { hasPendingTurn: () => pending });
+  const initial = getBinding().turnId;
+  const context = { connectionId: 'fixture', principal: 'local', turnId: initial };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    onImplicitCall(context, { tool: 'click', ok: true });
+    pending = true;
+    t.mock.timers.tick(35000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(getBinding().turnId, initial);
+    pending = false;
+    onImplicitCall(context, { tool: 'wait_for', ok: true });
+    t.mock.timers.tick(29999);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(getBinding().turnId, initial);
+    t.mock.timers.tick(1);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.notEqual(getBinding().turnId, initial);
+  } finally { t.mock.timers.reset(); }
+});
 
 test('implicit learning settles each browser session independently of completion order', async t => {
   const { task, onDisconnect, checkDrained } = await fixture(t);

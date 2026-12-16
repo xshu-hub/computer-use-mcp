@@ -14,6 +14,9 @@ export const STOPPED = 'COMPUTER_USE_STOPPED_BY_USER: The user stopped computer 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const MAX_BLOCKED_SERIES = 32;
 const HELPER_IDLE_MS = 30000;
+export const ACTIVITY_IDLE_MS = 30000;
+// Hide the presentation sooner than we expire the client's implicit turn.
+export const DESKTOP_IDLE_MS = 8000;
 async function readControl(file) {
   for (let attempt = 0; ; attempt++) {
     try { return JSON.parse(readFileSync(file, 'utf8')); }
@@ -188,6 +191,7 @@ export class TakeoverControl {
     }
     this.powershell = powershell; this.onStop = onStop; this.configFile = configFile; this.stateFile = stateFile;
     this.brokerOwned = brokerOwned;
+    this.desktopTurns = new Map();
     this.isolatedFixture = brokerOwned && Boolean(stopLedger?.native?.fixture);
     // The overlay's language: the interface language the host writes into
     // the activity file, unless a caller fixes one; standalone, the system's.
@@ -238,9 +242,51 @@ export class TakeoverControl {
     this.brokerUpdate = (this.brokerUpdate ?? Promise.resolve()).then(() => this.sync())
       .catch(error => this.presentationError(error));
   }
+  // Only a real foreground operation can start a banner. Progress frames
+  // (including concurrent browser agents) neither own nor renew it.
+  trackDesktopCall(ctx, quiet) {
+    if ((!this.brokerOwned && !this.stopLedger) || !ctx?.turnId || !ctx.connectionId || this.paused || this.closed) return;
+    const { principal, connectionId, browserSession = null, turnId } = ctx;
+    const key = JSON.stringify([principal, connectionId, browserSession, turnId]);
+    let turn = this.desktopTurns.get(key);
+    if (!turn) {
+      if (quiet || !this.config.indicatorEnabled || this.helperDisabled) return;
+      turn = { principal, connectionId, browserSession, turnId, active: 0 };
+      this.desktopTurns.set(key, turn);
+    }
+    clearTimeout(turn.timer);
+    turn.active++;
+    return () => {
+      if (--turn.active || ctx.trustedTurn || this.desktopTurns.get(key) !== turn) return;
+      turn.timer = setTimeout(() => this.finishDesktopTurn(turn, turnId), DESKTOP_IDLE_MS).unref();
+    };
+  }
+  finishLocalTurn(turnId) {
+    if (this.brokerOwned) return;
+    for (const turn of this.desktopTurns.values()) {
+      if (turn.turnId === turnId) this.finishDesktopTurn(turn, turnId);
+    }
+  }
+  finishDesktopTurn(scope, turnId) {
+    if (!this.desktopTurns.size) return;
+    for (const [key, turn] of this.desktopTurns) {
+      if (scope && (turn.principal !== scope.principal || turn.connectionId !== scope.connectionId ||
+          turn.browserSession !== scope.browserSession || (turnId !== undefined && turn.turnId !== turnId))) continue;
+      clearTimeout(turn.timer);
+      this.desktopTurns.delete(key);
+    }
+    if (!this.desktopTurns.size && scope && !this.closed) {
+      this.desktopReleasePending = true;
+      this.setBrokerActivity(this.cachedActivity);
+    }
+  }
   applyBrokerConfig({ config, settings }) {
     this.applyConfig(settings);
     this.computerUseDisabled = config.computerUseEnabled === false;
+    if (this.helperDisabled || !this.config.indicatorEnabled) {
+      this.desktopReleasePending = this.desktopTurns.size > 0;
+      this.finishDesktopTurn();
+    }
     this.locale = overlayLocale(config.locale ?? systemLocale());
     this.setBrokerActivity(this.cachedActivity);
   }
@@ -318,12 +364,16 @@ export class TakeoverControl {
       (this.armOnly === 0 && (this.computerUseDisabled || this.config.computerUseEnabled === false));
   }
   get seriesNeedsHelper() {
+    if (this.brokerOwned || this.stopLedger) return this.desktopTurns.size > 0;
     return !this.stopLedger && this.seriesHeld && this.seriesIndicator && (
       this.config.indicatorEnabled || this.config.cursorIndicatorEnabled || this.config.progressOverlayEnabled ||
       this.shown > 0 || (this.child && this.armedChild === this.child)
     );
   }
   get armConfiguration() {
+    // Keep the last reported automation target visible between calls. The
+    // real Windows cursor belongs to the user again as soon as input stops.
+    if (this.desktopTurns.size && !this.shown) return { ...this.config, replaceCursor: false };
     return this.armOnly > 0 && this.shown === 0 ?
       { ...this.config, indicatorEnabled: false, cursorIndicatorEnabled: false } : this.config;
   }
@@ -450,7 +500,7 @@ export class TakeoverControl {
       }
     }
     this.restoreState();
-    if(this.activityFile||this.brokerOwned){
+    if(this.activityFile||this.brokerOwned||this.desktopReleasePending){
       if (this.activityFile) {
         const activityKey = statVersionKey(this.activityFile);
         if (!activityKey) this.noteMissingControl('activity', this.activityFile);
@@ -494,13 +544,16 @@ export class TakeoverControl {
         catch (error) { this.presentationError(error); }
       }
       if(held&&!this.blockedSeries.has(key)&&this.paused&&this.active===0&&!(this.stopLedger&&this.pauseMessage===STOPPED))await this.resumeOperation();
-      const changed=held!==this.seriesHeld||key!==this.seriesKey||indicator!==this.seriesIndicator;
+      const releasing = this.desktopReleasePending;
+      const changed=releasing||held!==this.seriesHeld||key!==this.seriesKey||indicator!==this.seriesIndicator;
+      this.desktopReleasePending = false;
       this.seriesKey=key;
       this.seriesHeld=held;this.seriesIndicator=indicator;
       if(changed || (this.seriesNeedsHelper && (!this.child || this.armedChild !== this.child))){
-        if(!this.paused&&!this.blockedSeries.has(key)&&!this.helperDisabled){
+        if(!this.paused&&!this.blockedSeries.has(key)&&(!this.helperDisabled||this.armedChild)){
           try {
-            if(this.seriesNeedsHelper)await this.command('begin',this.config);
+            if(this.seriesNeedsHelper&&!this.helperDisabled)await this.command('begin',this.armConfiguration);
+            else if(releasing && !this.shown && this.armOnly && this.child)await this.command('begin',this.armConfiguration);
             else if(this.shown===0&&this.armOnly===0&&this.child)await this.command('end');
           } catch (error) { this.fail(error); throw error; }
         }
@@ -541,7 +594,7 @@ export class TakeoverControl {
   // Quiet calls send no real input, so they need no stop listener: when the
   // listener failed (it did not start, or it exited), they keep working and
   // only real input stays refused. A stop by the user refuses everything.
-  async begin({ quiet = false, armEsc = false } = {}) {
+  async begin({ quiet = false, armEsc = false, desktopContext } = {}) {
     if (this.stopLedger) {
       await this.stopLedger.admit(this.eventName);
       if (this.paused && this.pauseMessage === STOPPED) {
@@ -566,7 +619,7 @@ export class TakeoverControl {
     if(this.seriesHeld&&this.blockedSeries.has(this.seriesKey)&&refuses(this.blockedSeries.get(this.seriesKey)))throw new Error(this.blockedSeries.get(this.seriesKey));
     if (this.paused&&refuses(this.pauseMessage)) throw new Error(this.pauseMessage);
     if (this.closed) throw new Error('COMPUTER_USE_STOPPING');
-    const reveal = !quiet && this.shown === 0 && this.armOnly > 0;
+    const reveal = !quiet && this.shown === 0 && (this.armOnly > 0 || this.desktopTurns.size > 0);
     this.active++; if (!quiet) this.shown++;
     if (arm) this.armOnly++;
     this.scheduleHelperIdle();
@@ -576,12 +629,17 @@ export class TakeoverControl {
     }
     if (this.paused&&refuses(this.pauseMessage)) throw new Error(this.pauseMessage);
     this.persist();
+    return this.trackDesktopCall(desktopContext, quiet);
     } catch(error) { this.active=Math.max(0,this.active-1);if(!quiet)this.shown=Math.max(0,this.shown-1);if(arm)this.armOnly=Math.max(0,this.armOnly-1);this.persist();this.scheduleHelperIdle();throw error; }
   }
-  async end({ quiet = false, armEsc = false } = {}) {
+  async end({ quiet = false, armEsc = false, desktopCall } = {}) {
+    desktopCall?.();
     this.active = Math.max(0, this.active - 1); if (!quiet) this.shown = Math.max(0, this.shown - 1); this.persist(this.paused ? 'stopped-by-user' : null);
     if (quiet && armEsc) this.armOnly = Math.max(0, this.armOnly - 1);
-    if ((!quiet || armEsc) && this.shown === 0 && !this.seriesNeedsHelper && this.child && !this.paused) {
+    if (!quiet && !this.shown && this.desktopTurns.size && this.child && !this.paused) {
+      // Return the user's pointer immediately, keeping the banner and Esc.
+      await this.command('configure', this.armConfiguration).catch(error => this.fail(error));
+    } else if ((!quiet || armEsc) && this.shown === 0 && !this.seriesNeedsHelper && this.child && !this.paused) {
       if (!this.armOnly) await this.command('end').catch(error => this.fail(error));
       else if (!quiet) await this.command('begin', this.armConfiguration).catch(error => this.fail(error));
     }
@@ -589,6 +647,7 @@ export class TakeoverControl {
   }
   fail(error, { broadcast = true } = {}) {
     if (this.closed || (this.paused && (this.pauseMessage === STOPPED || error?.message !== STOPPED))) return;
+    this.finishDesktopTurn();
     this.armedChild = null;
     this.paused = true;
     const key=this.syncKey??this.seriesKey;
@@ -631,7 +690,7 @@ export class TakeoverControl {
     }
     if (child.exitCode === null && child.signalCode === null) child.kill();
     if (current && !this.closed && failIfActive) {
-      if (this.shown > 0 || this.armOnly > 0 || this.seriesIndicator) this.fail(error);
+      if (this.shown > 0 || this.armOnly > 0 || this.seriesIndicator || this.desktopTurns.size) this.fail(error);
       else this.presentationError(error);
     }
   }
@@ -724,7 +783,7 @@ export class TakeoverControl {
       sent.indicatorText = indicatorText(params.indicatorText, this.locale);
       // In Foreground mode the assistant moves the real pointer, so the Windows pointer
       // itself uses the overlay shape. Less disruption keeps the user's own.
-      sent.replaceCursor = this.config.cursorIndicatorEnabled !== false && this.config.desktopTarget === 'fast';
+      sent.replaceCursor = params.replaceCursor !== false && this.config.cursorIndicatorEnabled !== false && this.config.desktopTarget === 'fast';
     }
     return sent;
   }
@@ -750,6 +809,7 @@ export class TakeoverControl {
   }
   close() { return this.closing ??= this.closeHelper(); }
   async closeHelper() {
+    this.finishDesktopTurn();
     this.closed = true; this.previewUntil = 0; this.progressPreviewUntil = 0;
     clearTimeout(this.poll); clearTimeout(this.idleTimer); clearTimeout(this.previewTimer);
     this.unsubscribeStop?.();

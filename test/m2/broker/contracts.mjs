@@ -531,6 +531,10 @@ try {
   phase = 'activity and StopBus';
   assert.deepEqual(await fronts[0].call('activity:publish', activity(1)), { accepted: true, seq: 1 });
   assert.deepEqual(await fronts[0].call('activity:publish', activity(1)), { accepted: false, seq: 1 });
+  // A wait uses the default scope even when adjacent actions use a named browser.
+  assert.deepEqual(await fronts[0].call('activity:publish', activity(1), { scope: 'web' }), { accepted: true, seq: 1 });
+  assert.deepEqual(await fronts[0].call('activity:clear', { turnId: '1' }, { scope: 'web' }), { cleared: true });
+  assert.deepEqual(await fronts[0].call('activity:publish', activity(1)), { accepted: false, seq: 1 });
   assert.deepEqual(await fronts[1].call('activity:clear', { turnId: '1' }), { cleared: false });
   if (windows) {
     const desktop = createDesktopArbiter({ controlRoot, fixture, env });

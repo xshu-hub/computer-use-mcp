@@ -9,7 +9,7 @@ import { isSignInPolicyTightening } from './browser-signin-policy.mjs';
 import { StopLedger, STOPPED } from './stop-ledger.mjs';
 import { publishFileLock, tryRecoverFileLock } from './file-lock.mjs';
 import { resolveDataPaths } from './data-paths.mjs';
-import { createBrokerTakeover } from './takeover.mjs';
+import { createBrokerTakeover, DESKTOP_IDLE_MS } from './takeover.mjs';
 import { defaultExtensionProjection, extensionSetupAllowed, prepareBrowserExtension } from './browser-extension-install.mjs';
 import { listControlInstances } from './control-channel.mjs';
 import { createBackgroundDesktopOwner } from './background-desktop.mjs';
@@ -537,13 +537,29 @@ async function showConsent(desktop, { attemptId, prompt }, ctx) {
   return desktop.showConsent(ctx, attemptId, prompt);
 }
 
-function createActivityDomain({ config, desktop, getTakeover, fixture, now }) {
+// Keep the original steps and counts for ordering and diagnostics. Only the
+// native window needs a compact list, without the same labels echoed below.
+function visibleSteps({ steps, display }) {
+  const runs = [];
+  for (const { label, status } of steps) {
+    const last = runs.at(-1);
+    if (last?.label === label && last.status === status) last.count++;
+    else runs.push({ label, status, count: 1 });
+  }
+  const repeated = display?.mode === 'source' && display.text === steps.map(step => step.label).join(' · ');
+  return {
+    brokerSteps: runs.map(({ label, status, count }) => ({ label: count > 1 ? label + ' × ' + count : label, status })),
+    ...(display && !repeated ? { displayMode: display.mode, displayText: display.text } : {}),
+  };
+}
+
+function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn, fixture, now }) {
   const frames = new Map();
   const order = new Map();
   const terminal = new Set(['done', 'failed', 'stopped']);
   let displayed = null;
   let takeover;
-  const frameKey = (frame, id) => frame.connectionId + '\0' + id;
+  const frameKey = (frame, id) => JSON.stringify([frame.principal, frame.connectionId, frame.browserSession, id]);
   function render() {
     const time = now();
     for (const [key, entry] of frames) if (entry.until <= time) frames.delete(key);
@@ -555,7 +571,19 @@ function createActivityDomain({ config, desktop, getTakeover, fixture, now }) {
     list.sort((a, b) => Number(b.active) - Number(a.active) || Number(a.terminal) - Number(b.terminal) ||
       b.received - a.received || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const selected = config.current().config.overlay?.progressEnabled === false ? undefined : list[0];
-    const fingerprint = selected ? JSON.stringify([selected.key, selected.frame.seq, selected.active, config.revision()]) : null;
+    // Render only named workspaces belonging to this connection and turn.
+    // Aggregation is local to the overlay, never returned to another client.
+    const scope = selected?.frame;
+    const tasks = scope && !selected.active && scope.display?.mode !== 'summary' ? [...frames.values()]
+      .filter(({ frame }) => frame.taskState && frame.connectionId === scope.connectionId &&
+        frame.principal === scope.principal && frame.turnId === scope.turnId)
+      .slice(-32).map(({ frame, received }) => ({
+        name: frame.browserSession,
+        label: frame.steps.findLast(step => step.status === 'running')?.label ?? frame.steps.at(-1)?.label ?? '',
+        state: frame.taskState === 'recent' && time - received >= 2500 ? 'idle' : frame.taskState,
+      })) : [];
+    const idle = !!tasks.length && tasks.every(task => task.state !== 'running' && task.state !== 'recent');
+    const fingerprint = selected ? JSON.stringify([selected.key, selected.frame.seq, selected.active, config.revision(), tasks]) : null;
     if (fingerprint === displayed) return;
     displayed = fingerprint;
     takeover ??= getTakeover?.();
@@ -567,8 +595,8 @@ function createActivityDomain({ config, desktop, getTakeover, fixture, now }) {
       ...(selected.terminal ? { lingerUntil: Date.now() + Math.max(0, selected.until - time) } : {}),
       desktopLease: { active: selected.active }, indicator: selected.active,
       progress: { status: frame.status, startedAt: frame.startedAt, endedAt: selected.terminal ? frame.endedAt : 0,
-        step: frame.counts.total, brokerSteps: frame.steps, ...frame.counts,
-        ...(frame.display ? { displayMode: frame.display.mode, displayText: frame.display.text } : {}) },
+        step: frame.counts.total, ...visibleSteps(frame), ...frame.counts,
+        ...(tasks.length && { tasks, idle: !selected.terminal && idle }) },
     } : { active: false, indicator: false, updatedAt: Date.now() };
     takeover.setBrokerActivity(view);
   }
@@ -590,17 +618,25 @@ function createActivityDomain({ config, desktop, getTakeover, fixture, now }) {
     }
     const time = now();
     const ended = terminal.has(frame.status);
+    if (ended) finishDesktopTurn(ctx, frame.turnId);
     const display = config.current().config.overlay?.progressMode ?? 'source';
     const bound = {
       ...ctxScope(ctx), turnId: frame.turnId, status: frame.status, seq: frame.seq,
       startedAt: previous?.startedAt ?? Date.now(),
+      ...(ctx.browserSession && ['running','recent','blocked','closed','error'].includes(frame.taskState)
+        ? { taskState: frame.taskState } : {}),
       ...(ended ? { endedAt: Date.now() } : {}),
       steps: frame.steps.map(({ label, status }) => ({ label, status })),
       counts: { total: frame.counts.total, completed: frame.counts.completed, failed: frame.counts.failed },
       ...(frame.display?.mode === display ? { display: { mode: display, text: frame.display.text } } : {}),
     };
     order.set(key, { scope: ctxScope(ctx), seq: frame.seq, terminal: ended, startedAt: bound.startedAt });
-    frames.set(key, { key, frame: bound, received: time, until: time + (ended ? 20000 : 30000) });
+    // Keep ordering across a presentation timeout. A late implicit turn/end
+    // must not bring the panel back after it has already been dismissed.
+    const implicit = !ctx.trustedTurn && !ctx.browserSession;
+    const lifetime = implicit && frame.status === 'waiting' ? DESKTOP_IDLE_MS : ended ? 20000 : 30000;
+    if (implicit && ended && (frames.get(key)?.until ?? 0) <= time) frames.delete(key);
+    else frames.set(key, { key, frame: bound, received: time, until: time + lifetime });
     render();
     return { accepted: true, seq: frame.seq };
   }
@@ -624,6 +660,7 @@ function createActivityDomain({ config, desktop, getTakeover, fixture, now }) {
         const key = frameKey(ctx, payload.turnId);
         if (!sameScope(order.get(key)?.scope, ctx)) return { cleared: false };
         const cleared = frames.delete(key);
+        finishDesktopTurn(ctx, payload.turnId);
         render();
         return { cleared };
       } };
@@ -722,7 +759,8 @@ function makeRuntime({ startup, identity, bridge, configProvider, createDesktopE
           getTakeover?.();
           return createDesktopExecutor(args);
         }) });
-        if (name === 'activity') return createActivityDomain({ config, desktop, getTakeover, fixture, now: services.now });
+        if (name === 'activity') return createActivityDomain({ config, desktop, getTakeover, fixture, now: services.now,
+          finishDesktopTurn: (scope, id) => takeover?.finishDesktopTurn(scope, id) });
         const factory = definitions.get(name) ?? (await imports[name]().catch(error => {
           if (error.code === 'ERR_MODULE_NOT_FOUND' && error.url?.endsWith('/' + {
             browser: 'browser-broker-domain.mjs', vision: 'vision-broker-domain.mjs',
@@ -738,7 +776,10 @@ function makeRuntime({ startup, identity, bridge, configProvider, createDesktopE
         }
         const env = prepared?.prepared || existsSync(extensionProjection.secretFile) ? extensionProjection.env : undefined;
         return factory(services, { env });
-      }).then(handler => { passive.set(name, handler); return handler; });
+      }).then(handler => {
+        passive.set(name, handler);
+        return handler;
+      });
       handlers.set(name, task);
       task.catch(() => { if (handlers.get(name) === task) handlers.delete(name); });
     }
@@ -790,6 +831,7 @@ function makeRuntime({ startup, identity, bridge, configProvider, createDesktopE
     },
     async closeScope(scope, reason) {
       await Promise.allSettled([...handlers.values()].map(async task => (await task).closeScope(scope, reason)));
+      takeover?.finishDesktopTurn(scope);
     },
     status(management) {
       return Object.fromEntries([...passive].map(([name, handler]) => [name, management ?

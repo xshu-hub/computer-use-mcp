@@ -23,7 +23,7 @@ try{
  assert.equal(status.armed,false);assert.equal(status.progressReading.scrollbar,true);
  assert.equal(status.progressReading.resizeRedraw,true);
  assert.equal(status.progressBounds.width,360);assert.equal(status.progressBounds.height,240);
- assert.equal(status.progressOpacity,.6);
+ assert.equal(status.progressOpacity,.98);
  {const reading=status.progressReading,free=status.progressBounds.height-reading.viewport.y-26*reading.dpiScale;
   assert.equal(reading.viewport.height%reading.lineHeight,0,'The reading area holds whole lines only, so no line is cut in half');
   assert.ok(reading.viewport.height>=2*reading.lineHeight&&reading.viewport.height>free-reading.lineHeight-1,'The smaller default must use every whole line that fits: '+JSON.stringify({...reading,text:undefined}));}

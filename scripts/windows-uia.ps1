@@ -3863,6 +3863,37 @@ function Assert-ElementPoint {
   throw 'ELEMENT_POINT_COVERED: the point belongs to another element; no click was sent.'
 }
 
+# A background action never moves the user's pointer. Report only visible
+# targets on the current desktop, and keep presentation failures non-fatal.
+function Show-ElementPointer {
+  param([object]$Element, [switch]$Click, [long]$Window = 0, [object]$Point = $null)
+  if ($script:TakeoverProcessId -le 0 -or $env:WCU_BACKGROUND_DESKTOP -eq '1') { return }
+  try {
+    if (!$Window) { $Window = Get-ElementWindow $Element }
+    if (!$Window -or [WindowsComputerUseNative]::IsIconic([IntPtr]$Window)) { return }
+    if (!$Point) {
+      $rect = Convert-Rect $Element.Current.BoundingRectangle
+      if (!$rect -or $rect.width -le 0 -or $rect.height -le 0) { return }
+      $Point = @{x=$rect.centerX; y=$rect.centerY}
+    }
+    if ((Get-RootWindowAt $Point.x $Point.y) -ne (Get-RootWindow $Window)) { return }
+    [WindowsComputerUseNative]::ShowAgentPointer([int]$script:TakeoverProcessId, $Point.x, $Point.y, [bool]$Click)
+  } catch { }
+}
+
+function Show-EditPointer {
+  param([long]$Handle)
+  if (!$Handle -or $script:TakeoverProcessId -le 0) { return }
+  try {
+    $rect = New-Object WindowsComputerUseNative+RECT
+    if ([WindowsComputerUseNative]::GetWindowRect([IntPtr]$Handle, [ref]$rect)) {
+      Show-ElementPointer -Window $Handle -Point @{
+        x=[int](($rect.left+$rect.right)/2); y=[int](($rect.top+$rect.bottom)/2)
+      }
+    }
+  } catch { }
+}
+
 function Confirm-ElementPoint {
   param([System.Collections.IDictionary]$Point)
   if ($null -eq $Point.element) { return }
@@ -5455,7 +5486,9 @@ function Invoke-Action {
           if ($null -ne $patternMethod) {
             $result["method"] = "background:$patternMethod"
             Add-BackgroundReport $result
-            Set-WorkWindow (Get-ElementWindow $point.element)
+            $targetWindow = Get-ElementWindow $point.element
+            Show-ElementPointer $point.element -Click -Window $targetWindow -Point $point
+            Set-WorkWindow $targetWindow
             return $result
           }
         }
@@ -5475,6 +5508,7 @@ function Invoke-Action {
         if (-not (Post-BackgroundClick -Hwnd $hwnd -X $point.x -Y $point.y -Button $button -Count 1)) {
           throw "background_unavailable: PostMessage was refused. Retry with dispatch:'foreground'."
         }
+        Show-ElementPointer -Click -Window $hwnd -Point $point
         $result["method"] = "postmessage"
         $result["verified"] = $false
         $result["note"] = "Background click queued, delivery unverified. Chromium/Electron/UWP content may ignore PostMessage; if nothing happened, retry with dispatch:'foreground'."
@@ -5529,6 +5563,7 @@ function Invoke-Action {
         if (-not (Post-BackgroundClick -Hwnd $hwnd -X $point.x -Y $point.y -Button $button -Count 2)) {
           throw "background_unavailable: PostMessage was refused. Retry with dispatch:'foreground'."
         }
+        Show-ElementPointer -Click -Window $hwnd -Point $point
         $result["method"] = "postmessage"
         $result["verified"] = $false
         $result["note"] = "Background double-click queued, delivery unverified (WM_LBUTTONDBLCLK). Retry with dispatch:'foreground' if nothing happened."
@@ -5691,6 +5726,7 @@ function Invoke-Action {
             # Typed when the field grew by the text, or (in place of a selection)
             # now holds it.
             $value = Get-ValueText (Invoke-Safe { [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$typed.hwnd) } $null)
+            Show-EditPointer $typed.hwnd
             $verified = $typed.grew -eq $text.Length -or ($null -ne $value -and $value.Contains($text))
             $result = [ordered]@{ ok = $true; action = "type_text"; length = $text.Length; method = "background:EM_REPLACESEL"; verified = $verified; deliveredTo = (Get-KeyDestination $window $via) }
             if ($null -ne $value) { $result["verifyValue"] = if ($value.Length -gt 200) { $value.Substring(0, 200) + "..." } else { $value } }
@@ -5715,6 +5751,7 @@ function Invoke-Action {
         $before = Get-EditTextLength $focus
         $ok = Post-BackgroundText -Hwnd $focus -Text $text
         if (-not $ok) { throw "background_unavailable: some WM_CHAR messages were refused. Retry with method:'clipboard'." }
+        Show-EditPointer $focus
         $typed = Test-BackgroundTyped $focus $before $text
         $result = [ordered]@{ ok = $true; action = "type_text"; length = $text.Length; method = "postmessage-wmchar"; verified = ($typed -eq $true) }
         if ($null -eq $typed) { $result["note"] = "Background text queued to the focused control, delivery unverified; controls that reject WM_CHAR (some custom UIs) need method:'clipboard'." }
@@ -5777,6 +5814,9 @@ function Invoke-Action {
           if ($script:LastPasteInfo) { foreach ($entry in $script:LastPasteInfo.GetEnumerator()) { $result[$entry.Key] = $entry.Value } }
           $result["verified"] = $false
           if ($script:LastPasteInfo -and -not $script:LastPasteInfo.clipboardRestored -and $restore) { $result["clipboardRestoreNote"] = 'Previous clipboard was not restored because the target read was not confirmed or restoration failed; requested text remains available for a late paste.' }
+        }
+        if ($script:TakeoverProcessId -gt 0) {
+          Show-EditPointer ([WindowsComputerUseNative]::FocusedWindow([WindowsComputerUseNative]::GetForegroundWindow()).ToInt64())
         }
       } finally { Complete-Input $state $result }
       # Clipboard: provide the requested main control's value when available.
@@ -5856,7 +5896,7 @@ function Invoke-Action {
       # and typing without a target goes to this window again.
       $result = [ordered]@{ ok = $true; action = "focus"; elementId = $elementId }
       $state = Start-Input -InputObject $inputObject -Hwnd (Get-ElementWindow $el) -NoActivate -NoCornerFailsafe
-      try { $el.SetFocus() } finally { Complete-Input $state $result }
+      try { $el.SetFocus(); Show-ElementPointer $el } finally { Complete-Input $state $result }
       return $result
     }
     "invoke" {
@@ -5873,7 +5913,11 @@ function Invoke-Action {
       $method = Invoke-ElementPattern $el
       $result = [ordered]@{ ok = $true; action = "invoke"; elementId = $elementId; method = $method }
       Add-BackgroundReport $result
-      if ($null -ne $method) { Set-WorkWindow (Get-ElementWindow $el) }
+      if ($null -ne $method) {
+        $targetWindow = Get-ElementWindow $el
+        Show-ElementPointer $el -Click -Window $targetWindow
+        Set-WorkWindow $targetWindow
+      }
       if ($null -eq $method -and $fallback) {
         $rect = Convert-Rect (Invoke-Safe { $el.Current.BoundingRectangle } $null)
         if ($null -eq $rect) { throw "Element has no invokable pattern and no bounding box for fallback click." }
@@ -5903,7 +5947,11 @@ function Invoke-Action {
       $method = Set-ElementValue $el -Value $value
       $result = [ordered]@{ ok = $true; action = "set_value"; elementId = $elementId; method = $method; length = $value.Length }
       Add-BackgroundReport $result
-      if ($null -ne $method) { Set-WorkWindow (Get-ElementWindow $el) }
+      if ($null -ne $method) {
+        $targetWindow = Get-ElementWindow $el
+        Show-ElementPointer $el -Window $targetWindow
+        Set-WorkWindow $targetWindow
+      }
       if ($null -eq $method -and $fallback) {
         Assert-InputAllowed 'This element has no ValuePattern; typing into it'
         [void](Test-Failsafe)
@@ -5953,6 +6001,10 @@ function Invoke-Action {
       $stillMinimized = [WindowsComputerUseNative]::IsIconic([IntPtr]$hwnd)
       if ($wasMinimized) { $result['restored'] = -not $stillMinimized }
       if ($stillMinimized) { $result.activated = $false } else { Update-WindowCache $result.window }
+      if ($result.activated -and $script:TakeoverProcessId -gt 0) {
+        $frame = Get-ExtendedFrameBounds $hwnd
+        if ($frame) { Show-ElementPointer -Window $hwnd -Point @{x=[int]($frame.x + $frame.width / 2); y=$frame.y + 16} }
+      }
       Update-WindowIdentity $inputObject $window
       # Kept in front by request; typing without a target goes here too.
       if ($result.activated) { $script:InputWindow = @{ series = $script:WcuSeries; hwnd = $hwnd; at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() } }

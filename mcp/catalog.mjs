@@ -116,6 +116,13 @@ export function isBrowserElementId(id) {
 export function isBrowserCall(args) {
   return !!args&&((args.browserTab!==undefined&&args.browserTab!=='desktop')||isBrowserElementId(args.elementId));
 }
+export function isVerificationPage(title, text) {
+  const heading = String(title ?? '').trim();
+  const sample = String(text ?? '').slice(0, 1800);
+  return /^(?:Just a moment[.…]*|请稍候[.…]*|Attention Required!.*Cloudflare|Security Verification|安全验证)$/iu.test(heading) ||
+    /(?:正在验证您是否是真人|请完成以下安全验证|Verify you are human by completing|Performing security verification|Checking your browser before accessing)/iu.test(sample);
+}
+
 export function isQuietCall(action,args={}) {
   const kind=byAction.get(action)?.quiet;
   if(isBrowserCall(args)||kind==='always')return true;

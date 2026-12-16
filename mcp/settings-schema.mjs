@@ -225,7 +225,7 @@ Object.assign(rawConfigSchema, {
   'concurrency.maxInFlightBrowserCalls': integer(1, 64, 16, '最大在途具名浏览器调用数 / Max in-flight browser calls'),
   'concurrency.maxConcurrentScreenshots': integer(1, 8, 4, '最大并发具名截图数 / Max concurrent screenshots'),
   'concurrency.browserSessionIdleMs': integer(60000, 7200000, 600000, '具名工作区空闲回收时间（毫秒） / Idle session TTL (ms)'),
-  'concurrency.namedBrowserVisibility': choice(['headless', 'inherit'], 'headless', '具名临时浏览器可见性 / Named browser visibility'),
+  'concurrency.namedBrowserVisibility': choice(['headless', 'inherit'], 'inherit', '具名临时浏览器可见性 / Named browser visibility'),
   'concurrency.signInPolicy': choice(['share_tabs', 'ephemeral_context'], 'share_tabs', '并发持久登录策略 / Concurrent sign-in policy'),
   'concurrency.desktopContentionMode': choice(['smart_queue', 'fail_fast'], 'smart_queue', '桌面争用排队模式 / Desktop contention mode'),
   'concurrency.desktopQueueTimeoutMs': integer(0, 60000, 15000, '桌面排队最长等待（毫秒） / Desktop queue timeout (ms)'),

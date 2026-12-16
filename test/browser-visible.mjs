@@ -43,7 +43,16 @@ const page=url=>'<!doctype html><title>WCU 可见浏览器回归</title>'+(url.s
 const server=http.createServer((q,r)=>{if(q.url==='/own.svg'){r.setHeader('content-type','image/svg+xml');r.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e8590c"/></svg>');return;}r.setHeader('content-type','text/html;charset=utf-8');r.end(page(q.url))});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wcu-visible-'));
-const lane=new BrowserLane({env:{...process.env,WCU_BROWSER_HEADLESS:'0',WCU_BROWSER_PROFILE:root,WCU_TEST_WINDOW_X:'3500'}});
+let windowLease = false;
+const lane=new BrowserLane({
+ env:{...process.env,WCU_BROWSER_HEADLESS:'0',WCU_BROWSER_PROFILE:root},
+ desktop:{async runTransaction(_target,_mode,_context,run){
+   assert.equal(windowLease,false,'Simultaneous workspace launches must queue for the desktop');
+   windowLease=true;
+   try { await delay(80); return await run({}); }
+   finally { windowLease=false; }
+ }},
+});
 const site='http://127.0.0.1:'+server.address().port,checks=[];
 const check=(name,value)=>{assert.ok(value,name);checks.push(name)};
 const id=(text,label)=>{const line=text.split('\n').find(l=>l.includes(label));assert.ok(line,text);return /\[(t\w+:\d+)\]/.exec(line)[1]};
@@ -78,7 +87,8 @@ try {
    assert.equal(bounds.windowId, window.windowId, 'Concurrent first tabs share one visible window');
    await lane.run('close_window', { browserTab: other.key }, {});
  }
- check('normal window on third monitor',window.bounds.windowState==='normal'&&window.bounds.left>=3413);
+ check('normal visible window',window.bounds.windowState==='normal' && window.bounds.width>0 && window.bounds.height>0);
+ if(process.env.WCU_TEST_WINDOW_X) check('requested monitor',Math.abs(window.bounds.left-Number(process.env.WCU_TEST_WINDOW_X))<100);
  let s=await state(tab);
  check('working tab shows the icon badge',s.state==='working'&&s.badge&&s.icon?.startsWith('data:image/svg+xml'));
  check('active tab uses the project mark',decodeURIComponent(s.icon).includes('#008fed') && decodeURIComponent(s.icon).includes('Computer Use MCP'));
@@ -146,5 +156,30 @@ try {
  const minimized=await lane.run('screenshot',{browserTab:secondTab.key,maxWidth:1000},{});
  const after=(await tab.browser.cdp.send('Browser.getWindowForTarget',{targetId:secondTab.targetId})).bounds.windowState;
  check('minimized window screenshot answers and the window stays minimized',!!minimized.screenshot&&Date.now()-started<12000&&after==='minimized');
- console.log(JSON.stringify({passed:true,checks,profile:root,window,minimizedCaptureMs:Date.now()-started},null,2));
+ const activated=await lane.run('activate_window',{browserTab:secondTab.key},{});
+ const restored=await tab.browser.cdp.send('Browser.getWindowForTarget',{targetId:secondTab.targetId});
+ check('activation restores a minimized window',activated.meta.restored && restored.bounds.windowState!=='minimized');
+ const workspaces=Array.from({length:4},(_,i)=>({connectionId:'visible',principal:'fixture',browserSession:'agent-'+i}));
+ const openNamed=context=>lane.run('set_value',{elementId:'agent:new-tab',value:site+'/named'},context);
+ const initial=await openNamed(workspaces[0]);
+ const namedTab=(page,index)=>lane.workspaces.lookup(page.meta.opened.id,lane.workspaces.workspace(workspaces[index],false));
+ const inspectWindow=async tab=>(await tab.browser.cdp.send('Browser.getWindowForTarget',{targetId:tab.targetId})).bounds;
+ const originalBounds=await inspectWindow(namedTab(initial,0));
+ const pages=[initial,...await Promise.all(workspaces.slice(1).map(openNamed))];
+ const sessionBounds=await Promise.all(pages.map(namedTab).map(inspectWindow));
+ assert.deepEqual(sessionBounds[0],originalBounds,'Additional sessions must leave the existing window in place');
+ const fits=await main(namedTab(initial,0),'screen.availWidth>=1600 && screen.availHeight>=900');
+ if(fits && !process.env.WCU_TEST_WINDOW_X){
+   for(const bounds of [window.bounds,...sessionBounds])assert.deepEqual([bounds.width,bounds.height],[1600,900]);
+   checks.push('Default and four named windows start at 1600x900');
+ }
+ checks.push('Parallel sessions preserve the first window position and size');
+ check('named agents inherit visible mode',pages.every(page=>page.meta.opened.headless===false));
+ for(const [i,page] of pages.entries()){
+   const browserTab=page.meta.opened.id;
+   const target=await lane.resolveTarget('snapshot',{browserTab},workspaces[i]);
+   assert.equal(target.visible,true);
+   await lane.run('close_window',{browserTab},workspaces[i]);
+ }
+ console.log(JSON.stringify({passed:true,checks,profile:root,window,sessionBounds,minimizedCaptureMs:Date.now()-started},null,2));
 } finally {lane.close();server.close()}

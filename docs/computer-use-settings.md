@@ -82,7 +82,7 @@ cu-mcp config show
 | `concurrency.maxInFlightBrowserCalls` | `16` | `1–64`，同一浏览器在途具名请求数上限 | `WCU_MAX_INFLIGHT_BROWSER` |
 | `concurrency.maxConcurrentScreenshots` | `4` | `1–8`，同一浏览器并发截图与带图快照共享配额 | `WCU_MAX_CONCURRENT_SCREENSHOTS` |
 | `concurrency.browserSessionIdleMs` | `600000` | `60000–7200000`，空闲工作区回收时间（毫秒） | `WCU_BROWSER_SESSION_IDLE_MS` |
-| `concurrency.namedBrowserVisibility` | `headless` | 具名临时工作区可见性；`inherit` 继承 `browser.visible`（受浏览器实现限制） | `WCU_NAMED_BROWSER_VISIBILITY` |
+| `concurrency.namedBrowserVisibility` | `inherit` | 具名工作区默认跟随 `browser.visible`。设为 `headless` 可单独隐藏这些工作区 | `WCU_NAMED_BROWSER_VISIBILITY` |
 | `concurrency.signInPolicy` | `share_tabs` | 持久登录配置按任务分标签页；`ephemeral_context` 请求临时隔离上下文 | `WCU_CONCURRENT_SIGNIN_POLICY` |
 | `concurrency.desktopContentionMode` | `smart_queue` | 桌面争用处理：`smart_queue` 排队等待，`fail_fast` 立即报错 | `WCU_DESKTOP_CONTENTION` |
 | `concurrency.desktopQueueTimeoutMs` | `15000` | `0–60000`，桌面排队最长等待时间（毫秒） | `WCU_DESKTOP_QUEUE_TIMEOUT_MS` |
@@ -98,7 +98,7 @@ cu-mcp config show
 | --- | --- |
 | 操控范围 | `computerUseEnabled`（默认 `true`）、`browser.enabled`（默认 `true`）、`browser.first`（默认 `true`，网页优先走浏览器通道）。仅需网页自动化时可关闭 `computerUseEnabled`。`session.defaultEnabled` 默认 `on`，`session.requireInitialPlan` 默认 `false`。 |
 | 桌面工作方式 | `desktopTarget`（`WCU_WORK_MODE`）支持 `quiet`、`fast`、`direct`。无配置文件且未显式指定时默认 `direct`；存在配置文件且未指定时默认 `quiet`。 |
-| 专用浏览器 | `browser.app` 支持 `default`、`edge`、`chrome`、`firefox`、`custom`（配 `browser.path`）。`browser.visible` 默认 `true`；具名临时工作区可见性由 `concurrency.namedBrowserVisibility` 单独控制。[Firefox](browser-bidi.md) 自动启动仅支持无头模式。 |
+| 专用浏览器 | `browser.app` 支持 `default`、`edge`、`chrome`、`firefox`、`custom`（配 `browser.path`）。`browser.visible` 默认 `true`；多 Agent 的具名临时工作区默认也会显示窗口。无头标签页不能切到前台，更改设置后需要重新启动浏览器。[Firefox](browser-bidi.md) 自动启动仅支持无头模式。 |
 | 保留登录 | `browser.signIn` 默认 `false`。开启后 `browser.signInMode` 默认 `all`；推荐 `allowlist` + `browser.signInSites`，`browser.signInMatch` 默认 `subdomains`。`browser.signInIsolation` 默认 `isolated`，仅在互信站点跨域单点登录时显式设为 `shared`。 |
 | 个人浏览器与外部端点 | `browser.extension` 默认 `true`（需安装扩展，默认逐页授权，可在扩展中更改范围）；`browser.attachUser` 远程调试默认 `false`；`browser.cdpUrl` 与 `browser.bidiUrl` 可指向外部专用端点。详见[浏览器选择与排障](browser-setup.md)和[扩展隐私说明](browser-extension-privacy.md)。 |
 | 本地文件白名单 | `browser.allowedFileRoots`（`WCU_ALLOWED_FILE_ROOTS`）限制本地文件读取根目录；`browser.allowedUploadRoots`（`WCU_ALLOWED_UPLOAD_ROOTS`）限制上传根目录。按任务保持最小路径范围。 |

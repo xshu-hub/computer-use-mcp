@@ -97,7 +97,11 @@ try{
     const call=async(name,args)=>{const reply=await client.call(name,args);assert(!reply.isError,JSON.stringify(reply));return {reply,meta:JSON.parse(reply.content[0].text)};};
     const opened=await call('set_value',{elementId:'new-tab',value:origin+'/'}),browserTab=opened.meta.opened.id;
     assert.match(JSON.stringify(opened.reply),/untrusted/i);assert.equal(JSON.stringify(opened.reply).includes('frame-secret'),false);
-    const found=await call('find',{browserTab,query:'Frame input'});
+    const found=await call('find',{browserTab,query:'Frame input',maxNodes:9000});
+    await call('accessibility_tree',{browserTab,maxDepth:40,maxNodes:9000});
+    const invalid=await client.call('accessibility_tree',{browserTab,maxDepth:-1});
+    assert.equal(invalid.isError,true);
+    checks.push('bound oversized read budgets and reject negative depth');
     const edited=await call('set_value',{elementId:found.meta.results.find(item=>item.role==='textbox').id,value:'public frame value'});assert.equal(edited.meta.verifyValue,'public frame value');
     await call('move',{browserTab,x:800,y:100});
     assert.match(JSON.stringify((await call('click',{browserTab,x:800,y:100})).reply),/Canvas clicked/);

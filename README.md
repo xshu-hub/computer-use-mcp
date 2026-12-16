@@ -17,7 +17,7 @@
 <details>
 <summary>命令行安装</summary>
 
-运行 `node .\mcp\cli.mjs install` 选择客户端。也可直接指定目标，例如 `node .\mcp\cli.mjs install opencode` 或 `node .\mcp\cli.mjs install edge`。
+通过 npm 全局安装后，运行 `cu-mcp install`，或直接运行 `cu-mcp install opencode`。使用源码时运行 `node .\mcp\cli.mjs install`。
 
 </details>
 

@@ -1,24 +1,24 @@
 import assert from 'node:assert/strict';
 import './contracts.mjs';
 import { McpTestClient } from '../../mcp-test-client.mjs';
-import { element, prefix } from '../tools-client.mjs';
+import { element } from '../tools-client.mjs';
 import { fixture, relay } from './fixture.mjs';
 import { value, rule } from './site.mjs';
 import { toolsFor } from './policy.mjs';
 
 const task = process.argv[2] ?? 'stale';
 assert.ok(['stale', 'desktop', 'form', 'workflow', 'learn'].includes(task));
-const check = await fixture(task, true, async ({ manifest, workspace, urls, hwnd }) => {
+const check = await fixture(task, async ({ manifest, workspace, urls, hwnd }) => {
   const client = new McpTestClient(process.execPath, [relay, manifest], { cwd: workspace });
   const call = async (name, args = {}, negative = false) => {
-    const response = await client.call(prefix + name, args);
+    const response = await client.call(name, args);
     assert.equal(!!response.isError, negative, response.content[0].text.slice(0, 330));
     return { meta: JSON.parse(negative ? '{}' : response.content[0].text), page: response.content.slice(1).map(t => t.text).join('\n') };
   };
   try {
     await client.init();
     const names = (await client.request('tools/list')).tools.map(t => t.name);
-    assert.deepEqual(new Set(names), new Set(toolsFor(task).map(a => prefix + a)));
+    assert.deepEqual(new Set(names), new Set(toolsFor(task)));
     const list = await call('list_windows');
     if (hwnd) {
       assert.deepEqual(list.meta.windows.map(w => w.nativeWindowHandle), [hwnd]);

@@ -57,7 +57,7 @@ const actors = Array.from({ length: sessions }, (_, i) => ({ browserSession: 'be
 const wave = (name, execute) => time(name, () => Promise.all(actors.map(execute)));
 async function call(action, args) {
   calls++;
-  const reply = await client.request('tools/call', { name: 'windows_computer_use_' + action, arguments: args });
+  const reply = await client.request('tools/call', { name: action, arguments: args });
   const text = reply.content[0].text;
   assert.ok(!reply.isError, action + ' failed: ' + text.slice(0, 400));
   return JSON.parse(text);

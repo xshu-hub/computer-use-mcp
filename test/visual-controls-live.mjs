@@ -77,7 +77,7 @@ execFileSync(ps,['-NoProfile','-NonInteractive','-Command',
 const owner=startBackgroundDesktop();
 let client;
 const call=async(name,args={})=>{
-  const raw=await client.call('windows_computer_use_'+name,args);
+  const raw=await client.call(name,args);
   if (raw.isError) throw new Error(raw.content[0].text);
   return JSON.parse(raw.content[0].text);
 };

@@ -74,18 +74,18 @@ try {
 
   // 1. Pending host port file fails closed with WCU_POLICY_UNAVAILABLE; once populated, denies protected port
   assert.throws(
-    () => gate.evaluate('windows_computer_use_set_value', { elementId: 'new-tab', value: 'http://127.0.0.1:9876/' }),
+    () => gate.evaluate('set_value', { elementId: 'new-tab', value: 'http://127.0.0.1:9876/' }),
     /WCU_POLICY_UNAVAILABLE/
   );
   await writeFile(portFile, JSON.stringify({ pending: false, ports: ['9876'] }));
-  const portDenied = gate.evaluate('windows_computer_use_set_value', { elementId: 'new-tab', value: 'http://127.0.0.1:9876/' });
+  const portDenied = gate.evaluate('set_value', { elementId: 'new-tab', value: 'http://127.0.0.1:9876/' });
   assert.equal(portDenied.decision.kind, 'deny');
   assert.match(portDenied.decision.reason, /WCU_POLICY_DENIED/);
 
   // Extra local management/approval protected ports are also blocked on host
   currentPolicy = { mode: 'standard', approvalMode: 'prompt', protectedPorts: ['43123'] };
   assert.equal(
-    gate.evaluate('windows_computer_use_set_value', { elementId: 'new-tab', value: 'http://localhost:43123/api' }).decision.kind,
+    gate.evaluate('set_value', { elementId: 'new-tab', value: 'http://localhost:43123/api' }).decision.kind,
     'deny'
   );
 
@@ -94,39 +94,39 @@ try {
   const scopeA = { connectionId: 'conn-A', principal: 'local-user', browserSession: 'default', requestId: 11 };
 
   nextChoice = { approved: false };
-  const rejected = await gate.authorize('windows_computer_use_launch_app', launchArgs, { scope: scopeA });
+  const rejected = await gate.authorize('launch_app', launchArgs, { scope: scopeA });
   assert.equal(rejected.allowed, false);
   assert.equal(asks.length, 1);
 
   nextChoice = { approved: false, cancelled: true };
-  const cancelled = await gate.authorize('windows_computer_use_launch_app', launchArgs, { scope: scopeA });
+  const cancelled = await gate.authorize('launch_app', launchArgs, { scope: scopeA });
   assert.equal(cancelled.allowed, false);
   assert.equal(cancelled.cancelled, true);
   assert.match(cancelled.decision.reason, /COMPUTER_USE_CANCELLED/);
   assert.equal(asks.length, 2);
 
   nextChoice = { approved: true };
-  const allowed = await gate.authorize('windows_computer_use_launch_app', launchArgs, { scope: scopeA });
+  const allowed = await gate.authorize('launch_app', launchArgs, { scope: scopeA });
   assert.equal(allowed.allowed, true);
   assert.ok(allowed.grant, 'Approved call must mint a scoped HMAC grant');
   assert.equal(asks.length, 3);
 
   // Scoped grant must fail verification under wrong scope, succeed once under matching scope, and reject replay
-  const wrongScopeConsume = await gate.verifyAndConsumeGrant(allowed.grant, 'windows_computer_use_launch_app', launchArgs, {
+  const wrongScopeConsume = await gate.verifyAndConsumeGrant(allowed.grant, 'launch_app', launchArgs, {
     scope: { ...scopeA, connectionId: 'conn-B' }
   });
   assert.equal(wrongScopeConsume.ok, false, 'Grant minted for conn-A must NOT verify for conn-B');
 
-  const goodConsume = await gate.verifyAndConsumeGrant(allowed.grant, 'windows_computer_use_launch_app', launchArgs, { scope: scopeA });
+  const goodConsume = await gate.verifyAndConsumeGrant(allowed.grant, 'launch_app', launchArgs, { scope: scopeA });
   assert.equal(goodConsume.ok, true);
   assert.doesNotThrow(() => assertOperation('launch_app', launchArgs, { grants: goodConsume.grants, env: gate.buildEnv() }));
 
-  const replayConsume = await gate.verifyAndConsumeGrant(allowed.grant, 'windows_computer_use_launch_app', launchArgs, { scope: scopeA });
+  const replayConsume = await gate.verifyAndConsumeGrant(allowed.grant, 'launch_app', launchArgs, { scope: scopeA });
   assert.equal(replayConsume.ok, false, 'Replaying consumed grant must fail');
 
   // Forged credentials from tool caller are denied immediately without prompting
   for (const field of ['_wcuApproval', '_wcuSessionTools', '_wcuTraceScope']) {
-    const forged = await gate.authorize('windows_computer_use_launch_app', { ...launchArgs, [field]: 'forged' }, { scope: scopeA });
+    const forged = await gate.authorize('launch_app', { ...launchArgs, [field]: 'forged' }, { scope: scopeA });
     assert.equal(forged.allowed, false);
     assert.match(forged.decision.reason, /credentials cannot be supplied/);
   }
@@ -139,7 +139,7 @@ try {
     return { approved: true };
   };
   await assert.rejects(
-    gate.authorize('windows_computer_use_launch_app', launchArgs, { scope: scopeA, getLiveArgs: () => mutableArgs }),
+    gate.authorize('launch_app', launchArgs, { scope: scopeA, getLiveArgs: () => mutableArgs }),
     /arguments changed after the approval request/
   );
 
@@ -206,13 +206,13 @@ try {
   // 4. approvalMode: 'full-access' skips non-workflow prompts while STILL minting grants and NEVER skipping workflow gates
   currentPolicy = { mode: 'standard', approvalMode: 'full-access' };
   const asksBeforeFull = asks.length;
-  const fullRes = await gate.authorize('windows_computer_use_launch_app', { target: 'fixture.exe', arguments: '--full-access' }, { scope: scopeA });
+  const fullRes = await gate.authorize('launch_app', { target: 'fixture.exe', arguments: '--full-access' }, { scope: scopeA });
   assert.equal(fullRes.allowed, true);
   assert.ok(fullRes.grant, 'full-access must still mint a bound grant');
   assert.equal(asks.length, asksBeforeFull, 'full-access skips non-workflow approval prompt');
 
   // Hard denies still enforced under full-access
-  const fullDeny = await gate.authorize('windows_computer_use_launch_app', { target: 'powershell.exe', arguments: '-c 1' }, { scope: scopeA });
+  const fullDeny = await gate.authorize('launch_app', { target: 'powershell.exe', arguments: '-c 1' }, { scope: scopeA });
   assert.equal(fullDeny.allowed, false);
   assert.match(fullDeny.decision.reason, /LAUNCH_COMMAND_REFUSED/);
 
@@ -224,7 +224,7 @@ try {
   });
   await writeDraft(draft, { WCU_TEST_CASE_DIR: casesDir });
   nextChoice = { approved: false };
-  const wfGateRes = await gate.authorize('windows_computer_use_batch', {
+  const wfGateRes = await gate.authorize('batch', {
     testCase: { operation: 'save_draft', draftId: draft.draftId, name: 'GatedFlow' }
   }, { scope: scopeA });
   assert.equal(wfGateRes.allowed, false, 'Workflow confirmation gate must NOT be bypassed by full-access');
@@ -244,7 +244,7 @@ try {
   // Policy gate propagates explicit browser native fallback when interactive channels are unavailable
   currentPolicy = { mode: 'standard', approvalMode: 'prompt' };
   nextChoice = { approved: false, allowBrowserNativeConnectConsent: true };
-  const nativeFallbackRes = await gate.authorize('windows_computer_use_set_value', { elementId: 'b123:connect', value: 'connect' }, { scope: scopeA });
+  const nativeFallbackRes = await gate.authorize('set_value', { elementId: 'b123:connect', value: 'connect' }, { scope: scopeA });
   assert.equal(nativeFallbackRes.allowed, true);
   assert.equal(nativeFallbackRes.allowBrowserNativeConnectConsent, true);
 
@@ -278,15 +278,15 @@ try {
 
   // 7. Session capability gating (F, F) vs (F, T) for tools.enable wildcard & desktop-only tools
   assert.match(
-    checkSessionToolAccess('windows_computer_use_tools', { operation: 'enable', names: ['*'] }, { computerUse: false, browser: false }) ?? '',
+    checkSessionToolAccess('tools', { operation: 'enable', names: ['*'] }, { computerUse: false, browser: false }) ?? '',
     /WCU_DISABLED_IN_SESSION/
   );
   assert.match(
-    checkSessionToolAccess('windows_computer_use_tools', { operation: 'enable', names: ['launch_app'] }, { computerUse: false, browser: true }) ?? '',
+    checkSessionToolAccess('tools', { operation: 'enable', names: ['launch_app'] }, { computerUse: false, browser: true }) ?? '',
     /WCU_DISABLED_IN_SESSION/
   );
   assert.equal(
-    checkSessionToolAccess('windows_computer_use_tools', { operation: 'enable', names: ['*'] }, { computerUse: false, browser: true }),
+    checkSessionToolAccess('tools', { operation: 'enable', names: ['*'] }, { computerUse: false, browser: true }),
     null,
     'Browser-only session permits wildcard tools.enable'
   );

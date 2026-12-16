@@ -38,7 +38,7 @@ try{
  const initialized=await client.request('initialize',{protocolVersion:'2099-unimplemented'});assert.equal(initialized.protocolVersion,'2025-11-25');
  const before=output.length;
  client.child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/unknown'})+'\n');
- client.child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'tools/call',params:{name:'windows_computer_use_launch_app',arguments:{target:'must-never-launch.exe'}}})+'\n');
+ client.child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'tools/call',params:{name:'launch_app',arguments:{target:'must-never-launch.exe'}}})+'\n');
  await client.request('ping');
  const responses=output.slice(before).trim().split('\n').filter(Boolean).map(JSON.parse);
  assert.equal(responses.length,1);assert(!responses[0].error);

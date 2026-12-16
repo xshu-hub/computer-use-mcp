@@ -24,7 +24,7 @@ export function isLiveDesktopEnabled(env = process.env) {
 export async function readLiveDesktopHealth(client) {
   const deadline = performance.now() + 5000;
   for (;;) {
-    const response = await client.call('windows_computer_use_health', {});
+    const response = await client.call('health', {});
     if (response.isError) throw new Error(response.content[0].text);
     const result = JSON.parse(response.content[0].text);
     if (result.desktopStopped) throw new Error('Desktop is stopped during live health probe');

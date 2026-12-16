@@ -20,7 +20,7 @@ await withStandaloneSession({}, async ({ client, control, dataRoot }) => {
   await writeFile(configPath, JSON.stringify({ browser: { enabled: false } }));
   await control('config.reload');
   const listing = await client.request('tools/list');
-  const snapshot = listing.tools.find(tool => tool.name === 'windows_computer_use_snapshot');
+  const snapshot = listing.tools.find(tool => tool.name === 'snapshot');
   assert.equal(snapshot.inputSchema.properties.browserSession, undefined);
   assert.equal((await control('session.status')).browser, false);
 });

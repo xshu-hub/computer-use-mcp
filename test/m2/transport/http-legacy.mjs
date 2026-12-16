@@ -429,7 +429,7 @@ try {
           id: 50,
           method: 'tools/call',
           params: {
-            name: 'windows_computer_use_health',
+            name: 'health',
             arguments: { principal: 'local-user:spoofed' },
           },
         },
@@ -451,7 +451,7 @@ try {
           id: 5,
           method: 'tools/call',
           params: {
-            name: 'windows_computer_use_find',
+            name: 'find',
             arguments: { query: 'probe', browserSession: 'same-label' },
             _meta: { principal: 'local-user:spoofed', trustedTurn: true },
           },
@@ -477,7 +477,7 @@ try {
           jsonrpc: '2.0',
           id: 6,
           method: 'tools/call',
-          params: { name: 'windows_computer_use_find', arguments: { query: 'probe', browserSession: 'same-label' } },
+          params: { name: 'find', arguments: { query: 'probe', browserSession: 'same-label' } },
         },
       });
       const callBJson = JSON.parse(parseMcpResponse(callBRes, 6).result.content[0].text);
@@ -518,7 +518,7 @@ try {
         const nHealth = await rawRequest({
           port: noticeListener.port,
           headers: { ...nh, 'mcp-session-id': nSid, 'mcp-protocol-version': '2025-11-25' },
-          body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'windows_computer_use_health', arguments: {} } },
+          body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'health', arguments: {} } },
         });
         const nHealthJson = JSON.parse(parseMcpResponse(nHealth, 2).result.content[0].text);
         assert.equal(nHealthJson.ok, true);
@@ -602,7 +602,7 @@ try {
       const blocked = await rawRequest({
         port: listener.port,
         headers: sessHeaders,
-        body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'blocked' } } },
+        body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'find', arguments: { query: 'blocked' } } },
       });
       const blockedPayload = parseSseData(blocked.text).find(e => e.json?.id === 2)?.json;
       assert.equal(blockedPayload.result.isError, true);
@@ -645,12 +645,12 @@ try {
       const reqNumP = rawRequest({
         port: listener2.port,
         headers: sessHeaders,
-        body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'num-1' } } },
+        body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'find', arguments: { query: 'num-1' } } },
       });
       const reqStrP = rawRequest({
         port: listener2.port,
         headers: sessHeaders,
-        body: { jsonrpc: '2.0', id: '1', method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'str-1' } } },
+        body: { jsonrpc: '2.0', id: '1', method: 'tools/call', params: { name: 'find', arguments: { query: 'str-1' } } },
       });
 
       const deadline = Date.now() + 3000;
@@ -745,7 +745,7 @@ try {
         port: listener.port,
         method: 'POST',
         headers: { ...headersA, 'mcp-session-id': sid, 'mcp-protocol-version': '2025-11-25' },
-        body: { jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'slow-replay' } } },
+        body: { jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'find', arguments: { query: 'slow-replay' } } },
       });
       assert.equal(ssePost.status, 200);
       await ssePost.waitFor(ev => ev.length >= 1 && ev[0].id);
@@ -821,7 +821,7 @@ try {
 
       const inFlight = await openSseStream({ port: listener.port, method: 'POST', headers,
         body: { jsonrpc: '2.0', id: 43, method: 'tools/call', params: {
-          name: 'windows_computer_use_find', arguments: { query: 'active-replay' },
+          name: 'find', arguments: { query: 'active-replay' },
         } },
       });
       await activeStarted.promise;
@@ -961,7 +961,7 @@ try {
           'mcp-session-id': sidDirect,
           'mcp-protocol-version': '2025-11-25',
         },
-        body: { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'revoke-direct' } } },
+        body: { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'find', arguments: { query: 'revoke-direct' } } },
       }).catch(() => null);
       await startedTools.get('revoke-direct').promise;
 
@@ -999,7 +999,7 @@ try {
           'mcp-session-id': sidA,
           'mcp-protocol-version': '2025-11-25',
         },
-        body: { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'revoke-inflight' } } },
+        body: { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'find', arguments: { query: 'revoke-inflight' } } },
       }).catch(() => null);
       await startedTools.get('revoke-inflight').promise;
 

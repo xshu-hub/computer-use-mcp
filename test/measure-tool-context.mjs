@@ -72,7 +72,7 @@ async function measureColdStartOnce(serverPath, dataDir, checkCatalog) {
 async function benchmarkStartup(rounds) {
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 100) throw new RangeError('Use 1–100 cold runs.');
   const pkg = JSON.parse(await readFile(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  const entries = { cli: pkg.bin['computer-use-mcp'], server: 'mcp/server.mjs' };
+  const entries = { cli: pkg.bin['cu-mcp'], server: 'mcp/server.mjs' };
   const samples = { cli: [], server: [] };
   let catalogSha256;
   const checkCatalog = catalog => {
@@ -105,12 +105,12 @@ async function measureWarmedCalls(serverPath, dataDir, count = 50) {
     // Allow deferred startup work to finish on both processes before timing hot calls.
     await delay(100);
     for (let i = 0; i < 30; i++) {
-      await client.call('windows_computer_use_tools', { operation: 'describe', names: ['health'] });
+      await client.call('tools', { operation: 'describe', names: ['health'] });
     }
     const samples = [];
     for (let i = 0; i < count; i++) {
       const t0 = performance.now();
-      const res = await client.call('windows_computer_use_tools', { operation: 'describe', names: ['health'] });
+      const res = await client.call('tools', { operation: 'describe', names: ['health'] });
       if (res.isError) throw new Error(`Warm benchmark call failed: ${JSON.stringify(res)}`);
       samples.push(performance.now() - t0);
     }

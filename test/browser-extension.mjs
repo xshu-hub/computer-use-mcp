@@ -575,17 +575,17 @@ try {
   try {
     await server.init();
     const browser = await waitFor(async () => {
-      const list = await server.call('windows_computer_use_list_windows', {});
+      const list = await server.call('list_windows', {});
       assert.ok(!list.isError, toolText(list) + '\n' + server.stderr.slice(-1000));
       return JSON.parse(toolText(list).split('\n')[0]).browserLane?.browsers?.find(item => item.source === 'extension');
     });
     await sleep(USER_STOP_PAUSE_MS);
     const address = new URL('/second?toolbar-stop', url).href;
-    const opened = await server.call('windows_computer_use_set_value', { elementId: browser.id + ':new-tab', value: address });
+    const opened = await server.call('set_value', { elementId: browser.id + ':new-tab', value: address });
     assert.ok(!opened.isError, toolText(opened));
     const browserTab = JSON.parse(toolText(opened).split('\n')[0]).opened.id;
     let finished = false;
-    const waiting = server.call('windows_computer_use_wait_for', {
+    const waiting = server.call('wait_for', {
       browserTab, condition: 'text', query: 'A marker absent from this fixture', timeoutMs: 30000, intervalMs: 100,
     }).then(result => { finished = true; return result; });
     await sleep(800);
@@ -594,7 +594,7 @@ try {
     const stopped = await waiting;
     assert.equal(stopped.isError, true);
     assert.match(toolText(stopped), /COMPUTER_USE_STOPPED_BY_USER/, 'Stop interrupts the running wait');
-    const refused = await server.call('windows_computer_use_snapshot', { browserTab });
+    const refused = await server.call('snapshot', { browserTab });
     assert.equal(refused.isError, true);
     assert.match(toolText(refused), /COMPUTER_USE_STOPPED_BY_USER/, 'Stop applies to the rest of the turn');
   } finally {

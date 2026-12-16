@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { entryModule, cliStartsServer, cliRoute, parseCliArgs } from './entrypoint.mjs';
+import { entryModule, cliStartsServer, cliRoute, interactiveHelp, parseCliArgs } from './entrypoint.mjs';
 import { spawn } from 'node:child_process';
 import {
   atomicWriteJson,
@@ -1466,7 +1466,7 @@ async function setupClient(positionals, flags) {
   if (positionals.length > 2 || !['json', 'opencode', 'codex'].includes(client)
       || Object.keys(flags).some(key => key !== 'out')
       || (flags.out !== undefined && (typeof flags.out !== 'string' || !flags.out.trim()))) {
-    throw cliError('INVALID_ARGUMENTS', 'Usage: computer-use-mcp setup [json|opencode|codex] [--out <new-file>]');
+    throw cliError('INVALID_ARGUMENTS', 'Usage: cu-mcp setup [json|opencode|codex] [--out <new-file>]');
   }
   const { clientConfig } = await import('./cli-commands/install.mjs');
   const config = clientConfig(client, PKG_ROOT);
@@ -1482,40 +1482,64 @@ async function setupClient(positionals, flags) {
   return { ok: true, action: 'setup', text: file };
 }
 
-export function cliHelpText() {
-  return [
-    'computer-use-mcp — Computer Use MCP server and CLI for Windows',
+export function cliHelpText({ topic, all, locale } = {}) {
+  const zh = /^zh/i.test(locale || Intl.DateTimeFormat().resolvedOptions().locale);
+  if (!all && topic === 'install') return [
+    'cu-mcp install [client] [--dry-run]',
+    '',
+    zh ? '不填客户端名称即可从菜单选择。' : 'Omit the client to choose from a menu.',
+    '  opencode   codex   cursor   claude-desktop   gemini   antigravity',
+    zh ? '个人浏览器扩展（可选）  chrome   edge' : 'Optional browser extension   chrome   edge',
+    '',
+    zh ? '  --dry-run    只预览安装位置' : '  --dry-run    Preview install paths',
+  ].join('\n');
+  const full = [
+    'cu-mcp — Computer Use MCP server and CLI for Windows',
     '',
     'Usage:',
-    '  computer-use-mcp install [opencode|codex|cursor|claude-desktop|gemini|antigravity|chrome|edge] [--dry-run]',
-    '  computer-use-mcp setup [json|opencode|codex] [--out <new-file>]',
-    '  computer-use-mcp [--config <path>] [--protocol legacy|modern] [--schema-compat native|relaxed]',
-    '  computer-use-mcp --self-test | --backend <action> [json]',
-    '  computer-use-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]',
-    '  computer-use-mcp http pair --name <label> [--out <private-file>]',
-    '  computer-use-mcp http list | http revoke <clientId> | http stop [--instance <id>]',
-    '  computer-use-mcp config show|get|set|reset|validate ...',
-    '  computer-use-mcp config migrate [--from <data-root>] [--to <target>] [--dry-run]',
+    '  cu-mcp install [opencode|codex|cursor|claude-desktop|gemini|antigravity|chrome|edge] [--dry-run]',
+    '  cu-mcp setup [json|opencode|codex] [--out <new-file>]',
+    '  cu-mcp [--config <path>] [--protocol legacy|modern] [--schema-compat native|relaxed]',
+    '  cu-mcp --self-test | --backend <action> [json]',
+    '  cu-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]',
+    '  cu-mcp http pair --name <label> [--out <private-file>]',
+    '  cu-mcp http list | http revoke <clientId> | http stop [--instance <id>]',
+    '  cu-mcp config show|get|set|reset|validate ...',
+    '  cu-mcp config migrate [--from <data-root>] [--to <target>] [--dry-run]',
     '    Point --from or WCU_LEGACY_DATA_DIR at the directory containing settings.json.',
     '    The destination defaults to WCU_DATA_DIR or the standard Computer Use MCP data directory.',
-    '  computer-use-mcp session status|set|begin|end ...',
-    '  computer-use-mcp resume [--instance <id>] [--generation <n>]',
-    '  computer-use-mcp stop [--instance <id>] [--session <browserSession>]',
-    '  computer-use-mcp approve --tool <name> [--args <json>] [--ttl <ms>] [--instance <id>]',
-    '  computer-use-mcp overlay preview [--progress] [--instance <id>]',
-    '  computer-use-mcp workflows list|show|edit|enable|disable|recheck|prepare-delete|delete ...',
-    '  computer-use-mcp notes list|show|edit|enable|disable|prepare-delete|delete ...',
-    '  computer-use-mcp workflow import|values|intent|inspect-draft ...',
-    '  computer-use-mcp browser check <exe> | signins list|prepare-clear|clear | extension status|install|uninstall',
-    '  computer-use-mcp vision prepare <dir>',
-    '  computer-use-mcp doctor [--vision] [--export <path>]',
-    '  computer-use-mcp update [--check | --status | --stage | --apply | --rollback] [--offline]',
-    '  computer-use-mcp learn review [--reviewer <esm-module>]',
-    '  computer-use-mcp ui [--host 127.0.0.1] [--port <port>]',
+    '  cu-mcp session status|set|begin|end ...',
+    '  cu-mcp resume [--instance <id>] [--generation <n>]',
+    '  cu-mcp stop [--instance <id>] [--session <browserSession>]',
+    '  cu-mcp approve --tool <name> [--args <json>] [--ttl <ms>] [--instance <id>]',
+    '  cu-mcp overlay preview [--progress] [--instance <id>]',
+    '  cu-mcp workflows list|show|edit|enable|disable|recheck|prepare-delete|delete ...',
+    '  cu-mcp notes list|show|edit|enable|disable|prepare-delete|delete ...',
+    '  cu-mcp workflow import|values|intent|inspect-draft ...',
+    '  cu-mcp browser check <exe> | signins list|prepare-clear|clear | extension status|install|uninstall',
+    '  cu-mcp vision prepare <dir>',
+    '  cu-mcp doctor [--vision] [--export <path>]',
+    '  cu-mcp update [--check | --status | --stage | --apply | --rollback] [--offline]',
+    '  cu-mcp learn review [--reviewer <esm-module>]',
+    '  cu-mcp ui [--host 127.0.0.1] [--port <port>]',
     '',
     'Agents can use MCP tools/list and tools/call over stdio (default) or paired HTTP.',
-    'Hosts with Skill support can load the optional skills/computer-use/SKILL.md from this package.',
     'Use a local build if the registry reports a different project (UPDATE_PROJECT_MISMATCH).',
+  ];
+  if (all) return full.join('\n');
+  if (topic) {
+    const lines = full.filter(line => line.startsWith('  cu-mcp ' + topic + ' '));
+    if (lines.length) return lines.join('\n');
+  }
+  return [
+    'Computer Use MCP',
+    '',
+    zh ? '  cu-mcp install   选择客户端并安装' : '  cu-mcp install   Choose a client and install',
+    zh ? '  cu-mcp ui        启动管理页' : '  cu-mcp ui        Start the management UI',
+    zh ? '  cu-mcp doctor    排查连接问题' : '  cu-mcp doctor    Diagnose connection issues',
+    zh ? '  cu-mcp stop      停止操作' : '  cu-mcp stop      Stop automation',
+    '',
+    zh ? '安装选项用 install -h，完整命令用 --help --all。' : 'Use install -h for setup options or --help --all for all commands.',
   ].join('\n');
 }
 
@@ -1526,7 +1550,8 @@ export async function runCli(argv = [], deps = {}) {
   const route = cliRoute({ positionals, flags });
 
   if (route === 'help') {
-    return { ok: true, action: 'help', text: cliHelpText() };
+    return { ok: true, action: 'help', text: cliHelpText({ topic: cmd === 'help' ? positionals[1] : cmd,
+      all: flags.all === true, locale: env.WCU_LOCALE }) };
   }
   if (route === 'version') {
     return { ok: true, action: 'version', version: deps.version ?? readPackageVersion() };
@@ -1812,7 +1837,7 @@ if (cliStartsServer) {
   const llmKey = process.env.WCU_LLM_API_KEY;
   const cliEnv = { ...withoutLlmCredential(process.env), ...(llmKey === undefined ? {} : { WCU_LLM_API_KEY: llmKey }) };
   delete process.env.WCU_LLM_API_KEY;
-  runCli(process.argv.slice(2), { env: cliEnv })
+  runCli(interactiveHelp ? ['--help'] : process.argv.slice(2), { env: cliEnv })
     .then(result => {
       if (['help', 'setup', 'install'].includes(result?.action)) {
         console.log(result.text);

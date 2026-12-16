@@ -252,7 +252,7 @@ try {
       ...controlTransport,
       onDiagnosticsRecent: () => ({
         calls: Array.from({ length: 45 }, (_, i) => ({
-          tool: 'windows_computer_use_wait',
+          tool: 'wait',
           completedAt: baseTs + i * 10,
           durationMs: i + 1,
           outcome: i === 44 ? 'error' : 'ok',
@@ -273,7 +273,7 @@ try {
       ...controlTransport,
       onDiagnosticsRecent: () => ({
         calls: Array.from({ length: 15 }, (_, i) => ({
-          tool: 'windows_computer_use_health',
+          tool: 'health',
           completedAt: baseTs + (30 + i) * 10, // exact timestamp ties with inst-alpha!
           durationMs: 2,
           outcome: 'ok',
@@ -428,7 +428,7 @@ try {
         token: parsedA.token,
         sessionId: sid,
         protocolVersion: '2025-11-25',
-        body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'windows_computer_use_health', arguments: {} } },
+        body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'health', arguments: {} } },
       });
       assert.equal(health.status, 200);
 
@@ -436,7 +436,7 @@ try {
       const docSub = runCliSubprocess(['doctor'], env);
       assert.equal(docSub.ok, true, docSub.stderr);
       const docJson = JSON.parse(docSub.stdout);
-      const liveCall = docJson.recent.calls.find(c => c.tool === 'windows_computer_use_health');
+      const liveCall = docJson.recent.calls.find(c => c.tool === 'health');
       assert.ok(liveCall && liveCall.instanceId.startsWith('wcu-http-'), `Expected live HTTP call in doctor output, got: ${JSON.stringify(docJson.recent)}`);
 
       // `node mcp/cli.mjs http revoke <clientA>` terminates live client -> next HTTP request gets 401

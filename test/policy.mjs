@@ -55,7 +55,7 @@ assert.throws(()=>assertBrowserUrl('http://169.254.169.254',{approved:true}),/PO
 const portFile=path.join(root,'ports.json');await writeFile(portFile,JSON.stringify({ports:['9876']}));
 assert.throws(()=>assertBrowserUrl('http://localhost:9876',{env:{WCU_HOST_PORT_FILE:portFile}}),/POLICY_DENIED/);
 const args={target:'app.exe',arguments:'approved args'},used=new Map(),key='fixture secret',now=1000;
-const grant=mintGrant('windows_computer_use_launch_app',args,key,now);
+const grant=mintGrant('launch_app',args,key,now);
 assert.equal(consumeGrant(grant,'launch_app',args,key,used,now),true);
 assert.equal(consumeGrant(grant,'launch_app',args,key,used,now),false,'No replay');
 assert.equal(consumeGrant(grant,'launch_app',{...args,arguments:'changed'},key,new Map(),now),false);
@@ -85,7 +85,7 @@ const afterExpiry=now+120001;
 assert.equal(consumeGrant(mintGrant('launch_app',args,key,afterExpiry),'launch_app',args,key,new Map(),afterExpiry,ledger),true);
 assert.equal(JSON.parse(await readFile(ledger,'utf8')).used.length,1,'Expired entries are pruned');
 const hooks={};installHostPolicy({on:(name,fn)=>hooks[name]=fn},{approvalSecret:key,hostPorts:[]});
-const execution={name:'mcp__wincu__windows_computer_use_launch_app',arguments:args};
+const execution={name:'mcp__cu-mcp__launch_app',arguments:args};
 assert.equal((await hooks['tools/pre-execute'](execution,async()=>({kind:'deny',reason:'downstream deny'}))).reason,'downstream deny');
 assert.equal((await hooks['tools/pre-execute'](execution,async()=>({kind:'ask',reason:'another approval'}))).reason,'another approval');
 assert.equal((await hooks['tools/pre-execute'](execution,async()=>({kind:'allow'}))).kind,'ask');
@@ -95,7 +95,7 @@ const desktopHooks = {};
 installHostPolicy({on:(name,fn)=>desktopHooks[name]=fn},{
   approvalSecret:key,hostPorts:['32108'],
 });
-const navigation={name:'mcp__wincu__windows_computer_use_set_value',arguments:{elementId:'new-tab',value:'http://127.0.0.1:32108/'}};
+const navigation={name:'mcp__cu-mcp__set_value',arguments:{elementId:'new-tab',value:'http://127.0.0.1:32108/'}};
 const allow=async()=>({kind:'allow'});
 assert.equal((await desktopHooks['tools/pre-execute'](navigation,allow)).kind,'deny','The local host port remains protected on the current desktop');
 let liveSessionState={computerUse:true,browser:true};
@@ -103,7 +103,7 @@ const toctouHooks={};
 installHostPolicy({on:(name,fn)=>toctouHooks[name]=fn},{
   approvalSecret:key,hostPorts:[],sessionToolsFor:()=>liveSessionState,
 });
-const nonGatedShot={name:'mcp__wincu__windows_computer_use_screenshot',arguments:{},agent:{id:'toctou-agent'}};
+const nonGatedShot={name:'mcp__cu-mcp__screenshot',arguments:{},agent:{id:'toctou-agent'}};
 assert.equal((await toctouHooks['tools/pre-execute'](nonGatedShot,allow)).kind,'allow');
 liveSessionState={computerUse:false,browser:false};
 await assert.rejects(
@@ -112,7 +112,7 @@ await assert.rejects(
 );
 liveSessionState={computerUse:true,browser:true};
 const origListArgs={};
-const nonGatedList={name:'mcp__wincu__windows_computer_use_list_windows',arguments:origListArgs,agent:{id:'toctou-agent'}};
+const nonGatedList={name:'mcp__cu-mcp__list_windows',arguments:origListArgs,agent:{id:'toctou-agent'}};
 assert.equal((await toctouHooks['tools/pre-execute'](nonGatedList,allow)).kind,'allow');
 liveSessionState={computerUse:false,browser:true};
 let seenSessionTools;

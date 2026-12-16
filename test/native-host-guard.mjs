@@ -15,7 +15,7 @@ let busyRetries=0;
 async function expectHostRefusal(connection,name,args,expected=/HOST_INPUT_DENIED/){
  const deadline=Date.now()+8000;
  for(;;){
-  const result=await connection.call('windows_computer_use_'+name,args);
+  const result=await connection.call(name,args);
   const message=text(result);
   assert.equal(result.isError,true,message);
   // The input lease belongs to the Windows session. A concurrent suite can
@@ -30,9 +30,9 @@ try{
  const env={...process.env,NODE_ENV:'test',WCU_TEST_NO_TAKEOVER:'1',WCU_HOST_PID:String(state.pid)};delete env.WCU_HOST_EXECUTABLE;
  client=new McpTestClient(process.execPath,[path.join(import.meta.dirname,'../mcp/server.mjs')],{env});await client.init();
  const target={nativeWindowHandle:state.hwnd,processId:state.pid};
- const find=await client.call('windows_computer_use_find',{...target,query:'Fixture button',controlType:'Button'});assert.notEqual(find.isError,true,text(find));
+ const find=await client.call('find',{...target,query:'Fixture button',controlType:'Button'});assert.notEqual(find.isError,true,text(find));
  const button=JSON.parse(text(find)).results[0].id;
- const editFind=await client.call('windows_computer_use_find',{...target,query:'fixture-edit',controlType:'Edit'});assert.notEqual(editFind.isError,true,text(editFind));const edit=JSON.parse(text(editFind)).results[0].id;
+ const editFind=await client.call('find',{...target,query:'fixture-edit',controlType:'Edit'});assert.notEqual(editFind.isError,true,text(editFind));const edit=JSON.parse(text(editFind)).results[0].id;
  let refused=0;
  for(const [name,args]of [['click',{...target,elementId:button}],['click',{...target,elementId:button,dispatch:'background'}],['set_value',{...target,elementId:edit,value:'must not reach host'}],['activate_window',target],['move_window',{...target,x:10,y:20}],['close_window',target]]){
   await expectHostRefusal(client,name,args);refused++;

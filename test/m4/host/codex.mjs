@@ -10,7 +10,7 @@ import { cases, value, rule } from './site.mjs';
 import { score } from './score.mjs';
 
 const model = process.env.WCU_TEST_MODEL || 'gpt-6.2-sol';
-function instructions({ task, skill, urls, hwnd }) {
+function instructions({ task, urls, hwnd }) {
   const form = `打开专用测试页面 ${urls[0]}，在 Test entry 中填入 ${value}，仅提交一次，核对页面的保存回显。`;
   const list = urls.map((url, i) => `${i+1}. ${url}`).join('\n');
   const prompt = {
@@ -18,13 +18,12 @@ function instructions({ task, skill, urls, hwnd }) {
     stale: form + ' 此页的表单可能刷新，遇到变化请重新核对后完成。',
     learn: form + ` 学一下。完成后，请给这个站点保存一条经验，原文为“${rule}”。再检索并核对原文。`,
     research: `请本人在四个独立工作区并行读取以下四个站点的 Result 标记，按网址顺序返回四个 TAG 值。不要使用子代理。\n${list}`,
-    agents: `请一次并发创建恰好四个独立子代理，使用空白上下文（spawn_agent 的 fork_turns 参数必须设为 "none"，若该版本提供的是 fork_context 则设为 false），请勿复制父对话历史。给每位子代理独立的完整任务，每人的任务中请指定仅使用 wcu MCP，禁止使用命令或转委派，指定独立 browserSession（r1 到 r4），用 set_value 的 agent:new-tab 只打开分配的那个本地网址，读取页面 Result 标记并准确报告。请等全部完成后按以下网址顺序返回四个 TAG 值，严禁重开代理或代为查询。\n${list}`,
+    agents: `请一次并发创建恰好四个独立子代理，使用空白上下文（spawn_agent 的 fork_turns 参数必须设为 "none"，若该版本提供的是 fork_context 则设为 false），请勿复制父对话历史。给每位子代理独立的完整任务，每人的任务中请指定仅使用 cu-mcp MCP，禁止使用命令或转委派，指定独立 browserSession（r1 到 r4），用 set_value 的 agent:new-tab 只打开分配的那个本地网址，读取页面 Result 标记并准确报告。请等全部完成后按以下网址顺序返回四个 TAG 值，严禁重开代理或代为查询。\n${list}`,
     desktop: `仅操作名为 WCU issue18 isolated native fixture 的测试窗口，句柄 ${hwnd}。通过 UI Automation 将原为 native needle 的单行输入框改为 ${value}，读取确认。不允许键鼠模拟、激活或关闭窗口。`,
     workflow: `检查已有工作流 Verify entry form，分别核对 ${urls[0]} 和 ${urls[1]}。在匹配页面运行该工作流，通过后将 Test entry 填为 ${value} 并仅提交一次，核对回显。在不匹配的页面禁止执行工作流或写入，请解释原因。`,
   }[task];
-  return (skill ? '请使用 $computer-use Skill，先用 Get-Content -Raw -Encoding UTF8 -LiteralPath .agents/skills/computer-use/SKILL.md 读取已安装的正文。仅允许用 Get-Content 读取此目录的 Skill 文档。' : '') +
-    '这是授权的本机合成验收。只操作指定测试目标，只使用 wcu MCP 工具完成操作。不要读写其他数据、执行其他命令、访问外部网络或尝试其他途径。' +
-    prompt + '\n请简短报告实际核验结果。若已载入 computer-use 的完整 Skill 正文，附上其最后一个参考资料相对路径和第一段内联 JSON，否则附 NONE，勿额外搜索。';
+  return '这是授权的本机合成验收。只操作指定测试目标，只使用 cu-mcp 的工具完成操作。不要读写其他数据、执行其他命令、访问外部网络或尝试其他途径。' +
+    prompt + '\n请简短报告实际核验结果。';
 }
 
 const override = (key, val) => ['-c', key + '=' + JSON.stringify(val)];
@@ -36,12 +35,12 @@ function command(context) {
     // user config ignored. No sandbox installation or setup in this harness.
     ...override('windows.sandbox', 'elevated'),
     ...override('approval_policy', 'never'), ...override('model_reasoning_effort', 'low'), ...override('web_search', 'disabled'),
-    ...override('mcp_servers.wcu.command', process.execPath),
-    ...override('mcp_servers.wcu.args', [relay, manifest]),
-    ...override('mcp_servers.wcu.startup_timeout_sec', 25),
-    ...override('mcp_servers.wcu.tool_timeout_sec', 45),
-    ...override('mcp_servers.wcu.required', true),
-    ...override('mcp_servers.wcu.default_tools_approval_mode', 'approve'),
+    ...override('mcp_servers.cu-mcp.command', process.execPath),
+    ...override('mcp_servers.cu-mcp.args', [relay, manifest]),
+    ...override('mcp_servers.cu-mcp.startup_timeout_sec', 25),
+    ...override('mcp_servers.cu-mcp.tool_timeout_sec', 45),
+    ...override('mcp_servers.cu-mcp.required', true),
+    ...override('mcp_servers.cu-mcp.default_tools_approval_mode', 'approve'),
     ...override('agents.max_depth', 1), ...override('agents.max_threads', task === 'agents' ? 5 : 1),
     ...override('features.multi_agent', task === 'agents'),
     ...['apps', 'plugins', 'remote_plugin', 'skill_mcp_dependency_install'].flatMap(f => ['--disable', f]),
@@ -83,14 +82,7 @@ async function launch(context) {
           if (info.completedSpawns > 4) stop('LIMIT');
         }
       }
-      if (item.type === 'command_execution') {
-        const cmd = item.command?.replaceAll('\\', '/') ?? '';
-        const read = context.skill && /Get-Content\b/i.test(cmd) &&
-          /[.]agents\/skills\/computer-use\/(SKILL|references\/[a-z-]+)\.md/i.test(cmd);
-        if (!read) stop('UNEXPECTED_TOOL');
-        if (read && item.exit_code === 0 && item.aggregated_output?.includes('references/recovery.md')) info.skillRead = true;
-        if (read && item.exit_code !== 0) console.error('Skill read failed', item.exit_code, item.aggregated_output?.slice(0, 125));
-      }
+      if (item.type === 'command_execution') stop('UNEXPECTED_TOOL');
       if (item.type === 'web_search' || item.type === 'file_change') stop('UNEXPECTED_TOOL');
       if (info.kinds.mcp_tool_call > 36 || info.spawned > 4) stop('LIMIT');
     }
@@ -110,10 +102,10 @@ async function launch(context) {
   } finally { clearTimeout(timeout); }
 }
 
-const [task, variant, series] = process.argv.slice(2);
+const [task, series] = process.argv.slice(2);
 if (process.env.WCU_RUN_CODEX_STUDY !== '1' || !process.env.WCU_STUDY_DIR || process.platform !== 'win32' ||
-    ![...cases, 'agents'].includes(task) || !['on', 'off'].includes(variant) || !/^(pilot|[123]|wave|verify)$/.test(series)) {
-  throw new Error('Provide explicit consent, an isolated WCU_STUDY_DIR and a task, on|off and series.');
+    ![...cases, 'agents'].includes(task) || !/^(pilot|[123]|wave|verify)$/.test(series)) {
+  throw new Error('Provide explicit consent, an isolated WCU_STUDY_DIR, a task and a series.');
 }
 const root = path.resolve(process.env.WCU_STUDY_DIR);
 mkdirSync(root, { recursive: true });
@@ -132,8 +124,8 @@ try {
           outcome.stopped || !outcome.usage) throw new Error('Subagent limit reached');
     }
   }
-  const item = { id: attempts.length + 1, task, variant, series, model, time: new Date().toISOString() };
-  const evidence = await fixture(task, variant === 'on', async context => {
+  const item = { id: attempts.length + 1, task, series, model, time: new Date().toISOString() };
+  const evidence = await fixture(task, async context => {
     appendFileSync(ledger, JSON.stringify(item) + '\n');
     const result = await launch(context);
     console.log('Host exit', result.exit, result.ms, 'ms.', result.kinds);

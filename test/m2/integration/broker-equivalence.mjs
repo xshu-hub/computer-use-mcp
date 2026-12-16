@@ -16,7 +16,6 @@ import { REPO_ROOT } from './gate-lib.mjs';
 import { buildZeroInjectionEnv } from './prod-entry-framework.mjs';
 
 const run = promisify(execFile);
-const prefix = 'windows_computer_use_';
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-broker-equivalence-'));
 const app = path.join(root, 'app');
 const page = http.createServer((_req, res) => {
@@ -90,8 +89,8 @@ async function exercise(mode, count, cliFile = false) {
     } }));
   const request = async (client, tool, args, timeout) => {
     try {
-      if (!timeout) return await client.call(prefix + tool, args);
-      return await client.request('tools/call', { name: prefix + tool, arguments: args }, timeout);
+      if (!timeout) return await client.call(tool, args);
+      return await client.request('tools/call', { name: tool, arguments: args }, timeout);
     } catch (cause) {
       throw new Error(`${mode} client ${clients.indexOf(client) + 1}/${count} ${tool}: ${cause.message}`, { cause });
     }
@@ -253,7 +252,7 @@ async function exercise(mode, count, cliFile = false) {
                 const attached = await sender.attach();
                 const { snapshot } = await sender.subscribeStop(() => {});
                 const result = await sender.request('desktop', 'tool.call', {
-                  name: prefix + 'click', arguments: { nativeWindowHandle: 42, x: 2, y: 3 }, grants: null,
+                  name: 'click', arguments: { nativeWindowHandle: 42, x: 2, y: 3 }, grants: null,
                   sessionCapabilities: { computerUse: true, browser: false },
                 }, {
                   ...attached, principal, connectionId, browserSession: null, requestId: 'clock-skew',

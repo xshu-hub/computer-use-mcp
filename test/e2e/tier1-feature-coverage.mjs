@@ -15,7 +15,6 @@ const settingsSchemaMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/s
 const settingsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/settings.mjs')).href);
 const diagnosticsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/diagnostics.mjs')).href);
 
-const PFX = 'windows_computer_use_';
 
 export const tier1Tests = [
   // =========================================================================
@@ -62,12 +61,12 @@ export const tier1Tests = [
     name: 'MCP stdio quiet work mode checks input_state and marks _wcuLowDisruption on pointer click',
     async run() {
       await withFakeUiaSession({ WCU_SETTINGS_JSON: JSON.stringify({ desktopTarget: 'quiet' }) }, async ({ client, fake }) => {
-        const health = parseToolJson(await client.call(`${PFX}health`, {}));
+        const health = parseToolJson(await client.call(`health`, {}));
         assert.equal(health.workMode, 'quiet');
         await fake.clearLog();
-        const click = await client.call(`${PFX}click`, { x: 10, y: 12, activate: true });
+        const click = await client.call(`click`, { x: 10, y: 12, activate: true });
         assert.notEqual(click.isError, true, toolErrorText(click));
-        const invoke = await client.call(`${PFX}invoke`, { elementId: 'uia:rt:1.2.3' });
+        const invoke = await client.call(`invoke`, { elementId: 'uia:rt:1.2.3' });
         assert.notEqual(invoke.isError, true, toolErrorText(invoke));
         const reqs = await fake.readRequests();
         assert.deepEqual(reqs.map(r => r.action), ['input_state', 'click', 'invoke']);
@@ -85,11 +84,11 @@ export const tier1Tests = [
     name: 'MCP stdio fast work mode keeps target foregrounded on input without input_state pre-check',
     async run() {
       await withFakeUiaSession({ WCU_SETTINGS_JSON: JSON.stringify({ desktopTarget: 'fast' }) }, async ({ client, fake }) => {
-        const health = parseToolJson(await client.call(`${PFX}health`, {}));
+        const health = parseToolJson(await client.call(`health`, {}));
         assert.equal(health.workMode, 'fast');
         await fake.clearLog();
-        await client.call(`${PFX}click`, { x: 8, y: 8 });
-        await client.call(`${PFX}find`, { query: 'OK', nativeWindowHandle: 100, ocrFallback: false });
+        await client.call(`click`, { x: 8, y: 8 });
+        await client.call(`find`, { query: 'OK', nativeWindowHandle: 100, ocrFallback: false });
         const reqs = await fake.readRequests();
         assert.deepEqual(reqs.map(r => r.action), ['click', 'find']);
         assert.equal(reqs[0].args.activate, true);
@@ -106,11 +105,11 @@ export const tier1Tests = [
     name: 'Standalone MCP stdio without WCU_SETTINGS_JSON runs in direct workMode',
     async run() {
       await withFakeUiaSession({}, async ({ client, fake }) => {
-        const health = parseToolJson(await client.call(`${PFX}health`, {}));
+        const health = parseToolJson(await client.call(`health`, {}));
         assert.equal(health.workMode, 'direct');
         await fake.clearLog();
-        await client.call(`${PFX}click`, { x: 5, y: 5, activate: true });
-        await client.call(`${PFX}click`, { x: 5, y: 5 });
+        await client.call(`click`, { x: 5, y: 5, activate: true });
+        await client.call(`click`, { x: 5, y: 5 });
         const reqs = await fake.readRequests();
         assert.deepEqual(reqs.map(r => r.action), ['click', 'click']);
         assert.equal(reqs[0].args.activate, true);
@@ -155,9 +154,9 @@ export const tier1Tests = [
       }, async ({ client, init }) => {
         const listed = (await client.request('tools/list')).tools;
         assert.equal(listed.length, 26);
-        assert.ok(listed.some(t => t.name === `${PFX}launch_app`));
-        assert.ok(listed.some(t => t.name === `${PFX}ocr`));
-        const setVal = listed.find(t => t.name === `${PFX}set_value`);
+        assert.ok(listed.some(t => t.name === `launch_app`));
+        assert.ok(listed.some(t => t.name === `ocr`));
+        const setVal = listed.find(t => t.name === `set_value`);
         assert.ok(setVal.inputSchema.properties.browserTab);
         assert.match(init.instructions, /browser/i);
       });
@@ -176,12 +175,12 @@ export const tier1Tests = [
       }, async ({ client, init }) => {
         const listed = (await client.request('tools/list')).tools;
         const names = listed.map(t => t.name);
-        assert.equal(names.includes(`${PFX}launch_app`), false, 'launch_app must be hidden when computerUseEnabled=false');
-        assert.equal(names.includes(`${PFX}ocr`), false, 'ocr must be hidden when computerUseEnabled=false');
-        assert.equal(names.includes(`${PFX}move_window`), false, 'move_window must be hidden when computerUseEnabled=false');
-        assert.equal(names.includes(`${PFX}tools`), true);
-        assert.equal(names.includes(`${PFX}set_value`), true);
-        const setVal = listed.find(t => t.name === `${PFX}set_value`);
+        assert.equal(names.includes(`launch_app`), false, 'launch_app must be hidden when computerUseEnabled=false');
+        assert.equal(names.includes(`ocr`), false, 'ocr must be hidden when computerUseEnabled=false');
+        assert.equal(names.includes(`move_window`), false, 'move_window must be hidden when computerUseEnabled=false');
+        assert.equal(names.includes(`tools`), true);
+        assert.equal(names.includes(`set_value`), true);
+        const setVal = listed.find(t => t.name === `set_value`);
         assert.ok(setVal.inputSchema.properties.browserTab, 'browserTab must remain in browser-only mode');
         assert.equal(setVal.inputSchema.properties.nativeWindowHandle, undefined, 'desktop-only params must be pruned');
         assert.doesNotMatch(init.instructions || '', /Excel:/, 'desktopInstructions must be omitted');
@@ -200,10 +199,10 @@ export const tier1Tests = [
         WCU_BROWSER_ENABLED: '0',
       }, async ({ client, init }) => {
         const listed = (await client.request('tools/list')).tools;
-        const setVal = listed.find(t => t.name === `${PFX}set_value`);
+        const setVal = listed.find(t => t.name === `set_value`);
         assert.ok(setVal, 'set_value must remain for desktop UIA');
         assert.equal(setVal.inputSchema.properties.browserTab, undefined, 'browserTab param must be omitted when browserEnabled=false');
-        assert.ok(listed.some(t => t.name === `${PFX}launch_app`));
+        assert.ok(listed.some(t => t.name === `launch_app`));
         assert.doesNotMatch(init.instructions || '', /Browser-first policy|browserTab/i, 'browserRoutingInstructions must be omitted');
       });
     },
@@ -220,7 +219,7 @@ export const tier1Tests = [
         WCU_BROWSER_ENABLED: '0',
       }, async ({ client, init }) => {
         const listed = (await client.request('tools/list')).tools;
-        const actionTools = listed.filter(t => t.name !== `${PFX}tools`);
+        const actionTools = listed.filter(t => t.name !== `tools`);
         assert.equal(actionTools.length, 0, `Expected 0 action tools, got: ${actionTools.map(t => t.name)}`);
         assert.equal(Object.hasOwn(init, 'instructions'), false, 'No instructions should be advertised when both lanes are off');
       });
@@ -257,9 +256,9 @@ export const tier1Tests = [
         WCU_BROWSER_ENABLED: '1',
       }, async ({ client, fake }) => {
         await client.request('tools/list');
-        const health = parseToolJson(await client.call(`${PFX}health`, {}));
+        const health = parseToolJson(await client.call(`health`, {}));
         assert.equal(health.ok, true);
-        const list = parseToolJson(await client.call(`${PFX}list_windows`, {}));
+        const list = parseToolJson(await client.call(`list_windows`, {}));
         assert.deepEqual(list.windows, []);
         assert.equal(await fake.spawnCount(), 0, 'Browser-only mode must spawn 0 PowerShell processes');
       });
@@ -277,9 +276,9 @@ export const tier1Tests = [
         WCU_BROWSER_ENABLED: '0',
         WCU_BROWSER_LANE: undefined,
       }, async ({ client }) => {
-        const health = parseToolJson(await client.call(`${PFX}health`, {}));
+        const health = parseToolJson(await client.call(`health`, {}));
         assert.equal(health.browserEnabled, false);
-        const list = parseToolJson(await client.call(`${PFX}list_windows`, {}));
+        const list = parseToolJson(await client.call(`list_windows`, {}));
         assert.ok(!list.browserLane || list.browserLane.enabled === false || list.browserLane.agent?.state === 'disabled',
           'list_windows must not start or advertise active browserLane when browserEnabled=false');
       });
@@ -378,7 +377,7 @@ export const tier1Tests = [
     name: 'MCP stdio lifecycle supports initialize, ping, tools/list, resources/list, and resources/read',
     async run() {
       await withFakeUiaSession({}, async ({ client, init }) => {
-        assert.equal(init.serverInfo.name, 'computer-use-mcp');
+        assert.equal(init.serverInfo.name, 'cu-mcp');
         assert.deepEqual(await client.request('ping'), {});
         const resources = await client.request('resources/list');
         assert.ok(Array.isArray(resources.resources) && resources.resources.length > 0);
@@ -394,32 +393,32 @@ export const tier1Tests = [
     tier: 1,
     feature: 'F8',
     issues: [],
-    name: 'Tool presets (full=26, lite=12, lazy=1, custom) and windows_computer_use_tools enable/disable/reset work with list_changed',
+    name: 'Tool presets (full=26, lite=12, lazy=1, custom) and tools enable/disable/reset work with list_changed',
     async run() {
       await withFakeUiaSession({ WCU_TOOL_MODE: 'lazy' }, async ({ client }) => {
         const initTools = (await client.request('tools/list')).tools;
-        assert.deepEqual(initTools.map(t => t.name), [`${PFX}tools`]);
-        const listRes = parseToolJson(await client.call(`${PFX}tools`, { operation: 'list' }));
+        assert.deepEqual(initTools.map(t => t.name), [`tools`]);
+        const listRes = parseToolJson(await client.call(`tools`, { operation: 'list' }));
         assert.equal(listRes.mode, 'lazy');
         assert.equal(listRes.tools.length, 25);
 
-        const desc = parseToolJson(await client.call(`${PFX}tools`, { operation: 'describe', names: ['wait'] }));
-        assert.equal(desc.name, `${PFX}wait`);
+        const desc = parseToolJson(await client.call(`tools`, { operation: 'describe', names: ['wait'] }));
+        assert.equal(desc.name, `wait`);
 
         const notifBefore = client.notifications.length;
-        parseToolJson(await client.call(`${PFX}tools`, { operation: 'enable', names: ['*'] }));
+        parseToolJson(await client.call(`tools`, { operation: 'enable', names: ['*'] }));
         assert.equal((await client.request('tools/list')).tools.length, 26);
         assert.equal(client.notifications.length, notifBefore + 1);
         assert.equal(client.notifications.at(-1).method, 'notifications/tools/list_changed');
 
-        parseToolJson(await client.call(`${PFX}tools`, { operation: 'disable', names: ['*'] }));
-        assert.deepEqual((await client.request('tools/list')).tools.map(t => t.name), [`${PFX}tools`]);
+        parseToolJson(await client.call(`tools`, { operation: 'disable', names: ['*'] }));
+        assert.deepEqual((await client.request('tools/list')).tools.map(t => t.name), [`tools`]);
 
-        parseToolJson(await client.call(`${PFX}tools`, { operation: 'enable', names: ['wait', 'health'] }));
+        parseToolJson(await client.call(`tools`, { operation: 'enable', names: ['wait', 'health'] }));
         assert.equal((await client.request('tools/list')).tools.length, 3);
 
-        parseToolJson(await client.call(`${PFX}tools`, { operation: 'reset' }));
-        assert.deepEqual((await client.request('tools/list')).tools.map(t => t.name), [`${PFX}tools`]);
+        parseToolJson(await client.call(`tools`, { operation: 'reset' }));
+        assert.deepEqual((await client.request('tools/list')).tools.map(t => t.name), [`tools`]);
       });
     },
   },
@@ -440,7 +439,7 @@ export const tier1Tests = [
           prompts++;
           return { action: 'accept', content: {} };
         } }, async ({ client }) => {
-          const reply = await client.call(`${PFX}launch_app`, { target: 'notepad.exe', arguments: 'safe.txt' });
+          const reply = await client.call(`launch_app`, { target: 'notepad.exe', arguments: 'safe.txt' });
           assert.notEqual(reply.isError, true, toolErrorText(reply));
           assert.equal(prompts, 1);
           const rows = await fake.readRequests();

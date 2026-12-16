@@ -70,7 +70,7 @@ async function fixture(name, { crashOnClick = false, releaseDelay = 0, signal = 
   return { client, logFile };
 }
 
-const call = (client, name, args = {}) => client.request('tools/call', { name: 'windows_computer_use_' + name, arguments: args });
+const call = (client, name, args = {}) => client.request('tools/call', { name: name, arguments: args });
 
 async function readLog(logFile) {
   const text = await readFile(logFile, 'utf8').catch(() => '');

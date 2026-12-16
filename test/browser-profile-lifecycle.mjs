@@ -12,7 +12,7 @@ const site=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html
 await new Promise(r=>site.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${site.address().port}`,results=[],clients=[];
 async function server(app,dir,on=true,headless=true){const c=new McpTestClient(process.execPath,[path.join(repo,'mcp/server.mjs')],{env:{...process.env,WCU_BROWSER_PROFILE:dir,WCU_BROWSER_APP:app,WCU_BROWSER_SIGNIN:on?'1':'0',WCU_BROWSER_HEADLESS:headless?'1':'0',WCU_INDICATOR:'0',WCU_TEST_NO_TAKEOVER:'1'}});clients.push(c);await c.init();return c;}
-async function call(c,tool,args){const r=await c.call('windows_computer_use_'+tool,args);if(r.isError)throw Error(JSON.stringify(r));return {meta:JSON.parse(r.content[0].text),page:r.content[1]?.text||''};}
+async function call(c,tool,args){const r=await c.call(tool,args);if(r.isError)throw Error(JSON.stringify(r));return {meta:JSON.parse(r.content[0].text),page:r.content[1]?.text||''};}
 async function open(c,p='/who'){return call(c,'set_value',{elementId:'new-tab',value:origin+p});}
 async function end(c){c.child.stdin.end();for(let i=0;i<160&&c.child.exitCode===null&&c.child.signalCode===null;i++)await delay(100);if(c.child.exitCode===null&&c.child.signalCode===null)throw Error('shutdown timeout');}
 async function check(name,fn){const start=Date.now();try{await fn();results.push({name,passed:true,ms:Date.now()-start});}catch(e){results.push({name,passed:false,error:e.message,ms:Date.now()-start});}console.log(JSON.stringify(results.at(-1)));fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(results,null,2));}

@@ -4,7 +4,7 @@
 
 Computer Use MCP 既可以启动专用浏览器，也可以通过 Computer Use MCP 扩展 连接用户明确授权的个人浏览器标签页。需要在多个任务中并行操作时，优先使用专用浏览器并配合独立的 `browserSession`；仅当任务依赖个人浏览器的已有登录时，再选择扩展连接。
 
-下文命令默认使用安装后的 `computer-use-mcp`；在源码目录中可将 `computer-use-mcp` 替换为 `node .\mcp\cli.mjs`。
+下文命令默认使用安装后的 `cu-mcp`；在源码目录中可将 `cu-mcp` 替换为 `node .\mcp\cli.mjs`。
 
 ## 选择浏览器
 
@@ -18,28 +18,28 @@ Computer Use MCP 既可以启动专用浏览器，也可以通过 Computer Use M
 服务会读取程序旁或其 `browser` 子目录中的 `application.ini`，依据应用 ID 识别 Firefox 系程序。Firefox 自动启动仅支持无头模式；需要可见窗口或手工登录时请选择 Chromium。详情见[Firefox 使用说明](browser-bidi.md)。
 
 ```powershell
-computer-use-mcp config show
-computer-use-mcp browser check "C:\Program Files\Google\Chrome\Application\chrome.exe"
-computer-use-mcp doctor
+cu-mcp config show
+cu-mcp browser check "C:\Program Files\Google\Chrome\Application\chrome.exe"
+cu-mcp doctor
 ```
 
 请将示例路径替换为本机安装路径。`browser check` 会使用临时配置检测可执行文件能否启动并提供自动化连接。`health` 与 `list_windows` 会报告当前浏览器连接状态；专用浏览器尚未启动时显示 `notStarted` 属正常状态。
 
 ## 先打开一个专用标签页
 
-在 MCP 客户端中调用 `windows_computer_use_set_value`，传入独立 `browserSession` 与 `agent:new-tab`：
+在 MCP 客户端中调用 `set_value`，传入独立 `browserSession` 与 `agent:new-tab`：
 
 ```json
 {"browserSession":"orders-a","elementId":"agent:new-tab","value":"https://example.com/"}
 ```
 
-从返回结果读取 `opened.id`。后续调用 `windows_computer_use_accessibility_tree`、`snapshot`、`click` 或 `batch` 时，继续使用同一个 `browserSession` 并将该 ID 填入 `browserTab`。第二个并行任务可使用 `orders-b`；不要跨会话混用标签页 ID 或元素 ID。
+从返回结果读取 `opened.id`。后续调用 `accessibility_tree`、`snapshot`、`click` 或 `batch` 时，继续使用同一个 `browserSession` 并将该 ID 填入 `browserTab`。第二个并行任务可使用 `orders-b`；不要跨会话混用标签页 ID 或元素 ID。
 
 - `agent:new-tab` 明确在专用浏览器中新建标签页；默认工作区中的 `new-tab` 可优先使用已连接的个人浏览器。
 - `list_windows` 返回各浏览器及当前工作区可见的标签页（每个浏览器最多展示前 40 项，超出由 `moreTabs` 标明）。指定某个浏览器新建标签页时，使用该条目公布的 `newTab` 标识（`<browserId>:new-tab`）。
 - 不同标签页可并发执行；同一标签页上的操作按序排队。独立的 `wait_for` 会在轮询间隙释放队列，`batch` 执行期间持续持有该标签页。
 - 命名会话中的 `screenshot` 与带图 `snapshot` 按浏览器共享 `concurrency.maxConcurrentScreenshots` 配额（默认 4）。
-- 任务结束后，向 `windows_computer_use_close_window` 仅传入具名 `browserSession` 可关闭并释放该工作区。若连接异常断开，先核查上次操作是否已生效，再决定是否重做。
+- 任务结束后，向 `close_window` 仅传入具名 `browserSession` 可关闭并释放该工作区。若连接异常断开，先核查上次操作是否已生效，再决定是否重做。
 
 ## 识别正在操作的窗口和标签页
 
@@ -67,9 +67,9 @@ computer-use-mcp doctor
 查看或清理已保留的登录配置：
 
 ```powershell
-computer-use-mcp browser signins list
-computer-use-mcp browser signins prepare-clear
-computer-use-mcp browser signins clear
+cu-mcp browser signins list
+cu-mcp browser signins prepare-clear
+cu-mcp browser signins clear
 ```
 
 ## 连接个人浏览器
@@ -81,12 +81,12 @@ computer-use-mcp browser signins clear
 
 **不想反复确认时**，选择「本次连接全部允许」或「始终全部允许」，再点击「确认允许全部网页」。两者都允许 AI 读取和操作此浏览器配置下所有普通网页，包括已登录页面。前者在停止、暂停或断开后失效，后者重启后仍有效。要撤销，切回「逐页授权（默认）」并点击「应用更改」。操作录制仍需单独确认。详见[扩展隐私说明](browser-extension-privacy.md)。
 
-**更新已有扩展**　任务结束后，重新运行安装程序并选择原浏览器。在工具栏点击「应用扩展更新」，或在扩展管理页重新加载本地扩展。当前版本为 `0.1.5`。运行 `computer-use-mcp browser extension status` 可检查本地连接服务。
+**更新已有扩展**　任务结束后，重新运行安装程序并选择原浏览器。在工具栏点击「应用扩展更新」，或在扩展管理页重新加载本地扩展。当前版本为 `0.1.5`。运行 `cu-mcp browser extension status` 可检查本地连接服务。
 
 - 若状态显示 `waiting_for_server`，请确认 MCP 服务正在运行、`browser.extension` 已开启，且 Windows 账户与当前浏览器配置一致。
 - 使用已解压的开发版时，若 Edge 重启后找不到扩展，请在同一个配置的 `edge://extensions/` 页面检查开发人员模式和扩展开关。仅通过启动参数加载的开发版在下次启动时可能被 Edge 停用。扩展标签页沿用该浏览器配置的 Cookie，已有标签页断连后仍需重新授权。
 - **WCU-ACL** 安装主机时若提示目录权限过宽，请改用当前 Windows 账户专用的本地 NTFS 目录，并检查父目录继承权限。
-- 停用扩展时，先运行 `computer-use-mcp browser extension uninstall` 移除本机主机注册，再在浏览器中移除扩展。
+- 停用扩展时，先运行 `cu-mcp browser extension uninstall` 移除本机主机注册，再在浏览器中移除扩展。
 
 ## 启动与连接故障
 

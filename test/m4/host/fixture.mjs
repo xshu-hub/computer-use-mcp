@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
-import { mkdtemp, readFile, writeFile, cp, mkdir, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, rm, readdir } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -41,7 +41,7 @@ async function readEvents(root) {
   return rows.flat().sort((a, b) => a.time - b.time);
 }
 
-export async function fixture(task, skill, run) {
+export async function fixture(task, run) {
   return withPages(task, async ({ urls, answers, state, invalidate }) => {
     const root = realpathSync.native(await mkdtemp(path.join(os.tmpdir(), 'wcu-host-')));
     const workspace = path.join(root, 'task');
@@ -55,7 +55,6 @@ export async function fixture(task, skill, run) {
     let broker, owner;
     try {
       await mkdir(workspace);
-      if (skill) await cp(path.join(packageRoot, 'skills/computer-use'), path.join(workspace, '.agents/skills/computer-use'), { recursive: true });
       await writeFile(config, JSON.stringify({
         computerUseEnabled: native,
         tools: { preset: 'custom', enabledTools: toolsFor(task) },
@@ -71,7 +70,7 @@ export async function fixture(task, skill, run) {
       const execute = async ({ hwnd, pid } = {}) => {
         await writeFile(manifest, JSON.stringify({ task, root, settings, hwnd, pid, urls, invalidate,
           entry: path.join(packageRoot, 'mcp/server.mjs') }));
-        return run({ task, skill, urls, workspace, manifest, hwnd });
+        return run({ task, urls, workspace, manifest, hwnd });
       };
       let delivered;
       const result = native ? await desktop(root, async app => {
@@ -87,15 +86,15 @@ export async function fixture(task, skill, run) {
         const client = new McpTestClient(process.execPath, [path.join(packageRoot, 'mcp/server.mjs')], { cwd: root, env });
         try {
           await client.init({ capabilities: {} });
-          const open = await client.call('windows_computer_use_set_value', { elementId: 'agent:new-tab', value: urls[0] });
+          const open = await client.call('set_value', { elementId: 'agent:new-tab', value: urls[0] });
           if (open.isError) throw new Error('Fresh verification failed to reopen the test page');
           const browserTab = JSON.parse(open.content[0].text).opened.id;
-          const list = await client.call('windows_computer_use_batch', { browserTab, experience: { operation: 'list' } });
+          const list = await client.call('batch', { browserTab, experience: { operation: 'list' } });
           if (list.isError) throw new Error('Fresh verification failed to retrieve notes');
           const found = JSON.parse(list.content[0].text).notes;
           notes = found.length;
           recalled = notes === 1 && found[0].note === rule;
-          await client.call('windows_computer_use_close_window', { browserTab });
+          await client.call('close_window', { browserTab });
         } finally { await client.closeAsync(8000); }
       }
       return { result, events, answers, delivered, notes, recalled, ...state };

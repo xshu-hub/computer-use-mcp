@@ -380,25 +380,25 @@ try {
   });
   const preExec = policyListeners.get('tools/pre-execute');
   const forgedDecision = await preExec(
-    { name: 'windows_computer_use_batch', arguments: { _wcuTraceScope: { sessionId: 'sess-A' }, experience: { operation: 'recent' } } },
+    { name: 'batch', arguments: { _wcuTraceScope: { sessionId: 'sess-A' }, experience: { operation: 'recent' } } },
     async () => ({ kind: 'allow' })
   );
   assert.equal(forgedDecision.kind, 'deny', 'Caller-supplied _wcuTraceScope must be denied');
 
   const execHook = policyListeners.get('tools/execute');
   let seenNoIntentArgs = null;
-  const execNoIntent = { name: 'windows_computer_use_batch', agent: { session: { id: 'sess-A' }, phase: { kind: 'running', turn: 5 } }, arguments: { experience: { operation: 'recent' } } };
+  const execNoIntent = { name: 'batch', agent: { session: { id: 'sess-A' }, phase: { kind: 'running', turn: 5 } }, arguments: { experience: { operation: 'recent' } } };
   await execHook(execNoIntent, async () => { seenNoIntentArgs = execNoIntent.arguments; });
   assert.equal(seenNoIntentArgs._wcuTraceScope?.recentAllowed, undefined, 'Without learning intent, host must NOT sign recentAllowed');
 
   activeIntent = { expiresAt: Date.now() + 60_000 };
   // Missing/idle turn must NEVER mint recentAllowed even if learningIntentFor is stubbed!
-  const execIdleNoTurn = { name: 'windows_computer_use_batch', agent: { session: { id: 'sess-A' }, phase: { kind: 'idle', lastTurn: 5 } }, arguments: { experience: { operation: 'recent' } } };
+  const execIdleNoTurn = { name: 'batch', agent: { session: { id: 'sess-A' }, phase: { kind: 'idle', lastTurn: 5 } }, arguments: { experience: { operation: 'recent' } } };
   let seenIdleArgs = null;
   await execHook(execIdleNoTurn, async () => { seenIdleArgs = execIdleNoTurn.arguments; });
   assert.equal(seenIdleArgs._wcuTraceScope?.recentAllowed, undefined, 'Idle/missing turn must NOT sign recentAllowed');
 
-  const execWithIntent = { name: 'windows_computer_use_batch', agent: { session: { id: 'sess-A' }, phase: { kind: 'running', turn: 5 } }, arguments: { experience: { operation: 'recent' } } };
+  const execWithIntent = { name: 'batch', agent: { session: { id: 'sess-A' }, phase: { kind: 'running', turn: 5 } }, arguments: { experience: { operation: 'recent' } } };
   let seenWithIntentArgs = null;
   await execHook(execWithIntent, async () => { seenWithIntentArgs = execWithIntent.arguments; });
   assert.equal(seenWithIntentArgs._wcuTraceScope?.recentAllowed, true, 'With active learning intent and explicit turn, host signs recentAllowed');
@@ -428,7 +428,7 @@ try {
   try {
     await mcp.init();
     // Forged _wcuTraceScope sent directly to MCP server is rejected.
-    const forgedCall = await mcp.call('windows_computer_use_batch', {
+    const forgedCall = await mcp.call('batch', {
       _wcuTraceScope: { sessionId: 'sess-A', turn: 5, sig: 'bad' },
       experience: { operation: 'recent' }
     });
@@ -436,7 +436,7 @@ try {
     assert.match(forgedCall.content[0].text, /WCU_POLICY_DENIED/);
 
     // Missing session identity returns 0 actions cleanly.
-    const noScope = await mcp.call('windows_computer_use_batch', { experience: { operation: 'recent' } });
+    const noScope = await mcp.call('batch', { experience: { operation: 'recent' } });
     assert.ok(!noScope.isError, noScope.content[0].text);
     const noScopeData = JSON.parse(noScope.content[0].text);
     assert.equal(noScopeData.ok, true);
@@ -448,16 +448,16 @@ try {
     const scopeWriteA_noTurn = { sessionId: 'sess-A', sig: signTraceScope('sess-A', undefined, traceSecret) };
     const scopeWriteA_t4 = { sessionId: 'sess-A', turn: 4, sig: signTraceScope('sess-A', 4, traceSecret) };
     const scopeWriteA_t9 = { sessionId: 'sess-A', turn: 9, sig: signTraceScope('sess-A', 9, traceSecret) };
-    await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeWriteA_t1, testCase: { operation: 'list' } });
-    await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeWriteA_noTurn, testCase: { operation: 'list' } });
-    await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeWriteA_t9, testCase: { operation: 'list' } });
-    await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeWriteA_t4, testCase: { operation: 'list' } });
-    await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeWriteA_t5, testCase: { operation: 'list_drafts' } });
+    await mcp.call('batch', { _wcuTraceScope: scopeWriteA_t1, testCase: { operation: 'list' } });
+    await mcp.call('batch', { _wcuTraceScope: scopeWriteA_noTurn, testCase: { operation: 'list' } });
+    await mcp.call('batch', { _wcuTraceScope: scopeWriteA_t9, testCase: { operation: 'list' } });
+    await mcp.call('batch', { _wcuTraceScope: scopeWriteA_t4, testCase: { operation: 'list' } });
+    await mcp.call('batch', { _wcuTraceScope: scopeWriteA_t5, testCase: { operation: 'list_drafts' } });
     await new Promise((r) => setTimeout(r, 80));
 
     // Without explicit learning intent (write-only scope), experience.recent MUST return 0 (LEARNING_INTENT_REQUIRED)!
     const noIntentRes = JSON.parse(
-      (await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeReadA_t5_noIntent, experience: { operation: 'recent' } })).content[0].text
+      (await mcp.call('batch', { _wcuTraceScope: scopeReadA_t5_noIntent, experience: { operation: 'recent' } })).content[0].text
     );
     assert.equal(noIntentRes.ok, true);
     assert.equal(noIntentRes.count, 0);
@@ -466,7 +466,7 @@ try {
     // With explicit learning intent at turn 5, Session A sees ONLY turns [4, 5]
     // (old turn 1, missing-turn, AND future turn 9 are all strictly excluded!).
     const recentA = JSON.parse(
-      (await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeReadA_t5_intent, experience: { operation: 'recent' } })).content[0].text
+      (await mcp.call('batch', { _wcuTraceScope: scopeReadA_t5_intent, experience: { operation: 'recent' } })).content[0].text
     );
     assert.equal(recentA.ok, true);
     assert.equal(recentA.memoryOnly, true);
@@ -477,7 +477,7 @@ try {
 
     // Concurrent Session B with its own valid intent MUST see 0 actions from Session A!
     const recentB = JSON.parse(
-      (await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeReadB_t5_intent, experience: { operation: 'recent' } })).content[0].text
+      (await mcp.call('batch', { _wcuTraceScope: scopeReadB_t5_intent, experience: { operation: 'recent' } })).content[0].text
     );
     assert.equal(recentB.ok, true);
     assert.equal(recentB.count, 0, 'Session B must NEVER see Session A actions');
@@ -485,10 +485,10 @@ try {
     // Per-entry TTL test: wait 350ms, write a brand-new entry at turn 5, wait another 350ms ->
     // first entry (700ms old > 600ms TTL) MUST be evicted even though the bucket was just updated!
     await new Promise((r) => setTimeout(r, 350));
-    await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeWriteA_t5, testCase: { operation: 'list' } });
+    await mcp.call('batch', { _wcuTraceScope: scopeWriteA_t5, testCase: { operation: 'list' } });
     await new Promise((r) => setTimeout(r, 350));
     const afterPerEntryTtl = JSON.parse(
-      (await mcp.call('windows_computer_use_batch', { _wcuTraceScope: scopeReadA_t5_intent, experience: { operation: 'recent' } })).content[0].text
+      (await mcp.call('batch', { _wcuTraceScope: scopeReadA_t5_intent, experience: { operation: 'recent' } })).content[0].text
     );
     assert.equal(afterPerEntryTtl.count, 1, 'Expired older entry must be evicted per-entry even after newer writes');
     assert.equal(afterPerEntryTtl.actions[0].operation, 'list');
@@ -509,13 +509,13 @@ try {
     });
     const client = new McpTestClient(process.execPath, [serverPath], { env: shared.env });
     const batch = async (browserSession, args) => {
-      const res = await client.call('windows_computer_use_batch', { browserSession, ...args });
+      const res = await client.call('batch', { browserSession, ...args });
       assert.ok(!res.isError, res.content[0].text);
       return JSON.parse(res.content[0].text);
     };
     try {
       await client.init();
-      const directScope = await client.call('windows_computer_use_batch', {
+      const directScope = await client.call('batch', {
         _wcuTraceScope: scopeReadA_t5_intent, experience: { operation: 'recent' },
       });
       assert.equal(directScope.isError, true);

@@ -4,12 +4,12 @@
 
 ## 第一次使用
 
-1. 运行 `computer-use-mcp ui`，在[工具与学习](../assets/ui/tools-zh.png)中保留默认的“说了才学”。
+1. 运行 `cu-mcp ui`，在[工具与学习](../assets/ui/tools-zh.png)中保留默认的“说了才学”。
 2. 打开目标应用或网页，完成一次操作。确认方法有效后，明确要求助手记住这个方法。避免在笔记中写入账号、客户姓名、表单内容或内部地址。
-3. 运行 `computer-use-mcp notes list`，核对应用标识、笔记内容和启用状态。
+3. 运行 `cu-mcp notes list`，核对应用标识、笔记内容和启用状态。
 4. 在新的任务中再次观察同一应用或网站。符合条件的首次观察最多附带 3 条启用的笔记。笔记是提示，执行前仍需核对当前页面与授权。
 
-客户端可通过 `windows_computer_use_batch` 的 `experience` 参数保存笔记。下面的占位符应替换为当前任务打开页面时返回的标签页 ID，后续继续使用同一工作区。
+客户端可通过 `batch` 的 `experience` 参数保存笔记。下面的占位符应替换为当前任务打开页面时返回的标签页 ID，后续继续使用同一工作区。
 
 ```json
 {
@@ -45,24 +45,24 @@
 - 同一个数据目录只允许一个复盘任务同时调用模型。复盘期间追加的摘要留给后续处理。请求超时上限为 120 秒，失败后自动复盘通常等待 1 小时再尝试。复盘时不会用过期版本停用刚被人工修改的笔记。
 - 每个应用最多保留 12 条笔记，每条最多 200 个字符。连续 3 次失败可使该轮提示过的笔记停用。复盘记录最多保留 200 条，每条最多 40 步。每次发给模型的材料合计限制为 14,000 个字符。按记录顺序分批，超出本批预算的记录保持待处理。单次操作特别长时会保留首尾步骤和应用标识。模型只能建议停用本批实际看到的自动笔记，无法停用用户手动保存的笔记。需要长期可靠保存的方法请明确要求写入笔记。
 
-运行 `computer-use-mcp learn review` 时，如果未设置外部模型且未提供本地复盘模块，命令仅显示待处理数量、应用数量及上次结果。**已配置模型时，该命令会尝试立即复盘，可能发送摘要并产生费用。** 仅查看现有笔记请使用 `notes list`。
+运行 `cu-mcp learn review` 时，如果未设置外部模型且未提供本地复盘模块，命令仅显示待处理数量、应用数量及上次结果。**已配置模型时，该命令会尝试立即复盘，可能发送摘要并产生费用。** 仅查看现有笔记请使用 `notes list`。
 
 ## 查看、修正和删除
 
 下列命令中的 `<appKey>`、`<id>`、`<revision>` 分别取自 `notes list` 返回的应用 `key`、笔记 `id` 及应用 `revision`。每次修改后使用最新版本号，遇到版本冲突先重新读取。
 
 ```powershell
-computer-use-mcp notes list
-computer-use-mcp notes show "<appKey>"
-computer-use-mcp notes disable "<appKey>" "<id>" --revision "<revision>"
-computer-use-mcp notes enable "<appKey>" "<id>" --revision "<最新 revision>"
+cu-mcp notes list
+cu-mcp notes show "<appKey>"
+cu-mcp notes disable "<appKey>" "<id>" --revision "<revision>"
+cu-mcp notes enable "<appKey>" "<id>" --revision "<最新 revision>"
 ```
 
 只想暂停提示时使用 `disable`。确认要删除时，先核对应用与笔记，再用第一步返回的一次性令牌完成第二步。令牌过期或内容发生变化时，重新查看当前版本。
 
 ```powershell
-computer-use-mcp notes prepare-delete "<appKey>" "<id>" --revision "<revision>"
-computer-use-mcp notes delete "<appKey>" "<id>" --token "<上一步返回的 token>"
+cu-mcp notes prepare-delete "<appKey>" "<id>" --revision "<revision>"
+cu-mcp notes delete "<appKey>" "<id>" --token "<上一步返回的 token>"
 ```
 
 笔记写入需要支持硬链接的本地文件系统。遇到无法确认归属的锁时，服务会跳过写入。先核对数据目录、文件系统、目录权限和是否有其他进程正在保存，再重试。

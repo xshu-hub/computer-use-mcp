@@ -45,7 +45,7 @@ try {
       ]) {
         writeFileSync(configFile, JSON.stringify(file));
         await withClient(entry, extraEnv, async client => {
-          assert.deepEqual(await names(client), ['windows_computer_use_tools']);
+          assert.deepEqual(await names(client), ['tools']);
         });
       }
     }
@@ -67,7 +67,7 @@ try {
     });`);
     await withClient('server', { WCU_BROWSER_EXE: '', NODE_OPTIONS: '--import=' + pathToFileURL(preload).href }, async client => {
       assert.match((await client.init()).instructions, /Experimental Firefox-family browser lane/);
-      const wait = await client.call('windows_computer_use_wait', { milliseconds: 1 });
+      const wait = await client.call('wait', { milliseconds: 1 });
       assert.equal(wait.isError, undefined);
       // Runtime initialization installed a dynamic config reader. The inherited
       // env must still lack the path when the instructions are rebuilt.
@@ -78,12 +78,12 @@ try {
   if (!suite || suite === 'plan') {
     await withStandaloneSession({ env: { WCU_BROKER_MODE: 'off', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_ENABLED: '0' } },
       async ({ client, control, dataRoot }) => {
-        const wait = extra => client.call('windows_computer_use_wait', { milliseconds: 1, ...extra });
+        const wait = extra => client.call('wait', { milliseconds: 1, ...extra });
         await control('session.begin', { turn: 4 });
         writeFileSync(path.join(dataRoot, 'config.json'), JSON.stringify({ taskListMode: 'plan',
           session: { requireInitialPlan: true }, concurrency: { defaultBrowserSession: 'Latest' } }));
         assert.equal((await control('config.reload')).ok, true);
-        const listed = (await client.request('tools/list')).tools.find(tool => tool.name === 'windows_computer_use_wait');
+        const listed = (await client.request('tools/list')).tools.find(tool => tool.name === 'wait');
         assert.ok(listed.inputSchema.properties.plan);
         const first = await Promise.all([wait(), wait()]);
         for (const reply of first) assert.deepEqual(reply, planRequired);
@@ -100,7 +100,7 @@ try {
     await withStandaloneSession({ env: { WCU_BROKER_MODE: 'off', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_ENABLED: '0', WCU_LEARNING_MODE: 'auto' } },
       async ({ client, control, dataRoot }) => {
         const { connectionId } = await control('session.begin', { turn: 5 });
-        await client.call('windows_computer_use_wait', { milliseconds: 1 });
+        await client.call('wait', { milliseconds: 1 });
         const storeEnv = { WCU_DATA_DIR: dataRoot };
         const app = appForUrl('https://example.test');
         const { note } = await saveNote(app, { text: 'Check the saved state.' }, storeEnv);

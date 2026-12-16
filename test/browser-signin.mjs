@@ -75,7 +75,7 @@ try {
     return client;
   }
   async function call(client, tool, args) {
-    const response = await client.call('windows_computer_use_' + tool, args);
+    const response = await client.call(tool, args);
     assert.ok(!response.isError, JSON.stringify(response));
     return { meta: JSON.parse(response.content[0].text), page: response.content[1]?.text ?? '' };
   }

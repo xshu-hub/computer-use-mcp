@@ -15,7 +15,6 @@ import { buildZeroInjectionEnv } from './prod-entry-framework.mjs';
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-m2-golden-'));
 const serverPath = path.join(REPO_ROOT, 'mcp/server.mjs');
-const prefix = 'windows_computer_use_';
 const compare = (actual, baseline) => compareAgainstGolden(actual, baseline, 0.15);
 const statistics = samples => computeLatencyStats(samples, { precision: 4 });
 const timed = async operation => {
@@ -40,7 +39,7 @@ async function fixtureEnv(label, mode, extra = {}) {
 }
 
 const call = (request, tool, args = {}) =>
-  request('tools/call', { name: prefix + tool, arguments: args });
+  request('tools/call', { name: tool, arguments: args });
 async function measureModes(protocol, start) {
   const labels = ['off', 'auto'];
   const cold = { off: [], auto: [] };

@@ -277,7 +277,7 @@ try {
       });
       try {
         const method = 'tools/call';
-        const name = 'windows_computer_use_launch_app';
+        const name = 'launch_app';
         const args = { target: path.join(scratch, 'synthetic-missing.exe'), arguments: '--fixture' };
         const invoke = async (id, pairing, retry = {}) => {
           const params = modernParams({ name, arguments: args, ...retry });
@@ -300,7 +300,7 @@ try {
         assert.equal(dispatches[0].grants.launches.length, 1);
         assert.ok((await invoke(4, client, retry)).error);
         assert.equal(dispatches.length, 1);
-        const batch = 'windows_computer_use_batch';
+        const batch = 'batch';
         for (const [id, args] of [[5, { testCase: { operation: 'list' } }], [6, { experience: { operation: 'recent' } }]]) {
           const result = parseModernResponse(await rawRequest({ port: listener.port,
             headers: modernHeaders({ port: listener.port, token: client.token, method, name: batch }),
@@ -428,14 +428,14 @@ try {
             port: listener.port,
             token: clientA.token,
             method: 'tools/call',
-            name: 'windows_computer_use_find',
+            name: 'find',
             extra: { 'x-wcu-principal': 'local-user:spoofed' },
           }),
           body: {
             jsonrpc: '2.0',
             id: 5,
             method: 'tools/call',
-            params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'modern-a', browserSession: 'same-label' } }),
+            params: modernParams({ name: 'find', arguments: { query: 'modern-a', browserSession: 'same-label' } }),
           },
         });
         assert.equal(callA.status, 200, callA.text);
@@ -446,12 +446,12 @@ try {
 
         const callB = await rawRequest({
           port: listener.port,
-          headers: modernHeaders({ port: listener.port, token: clientB.token, method: 'tools/call', name: 'windows_computer_use_find' }),
+          headers: modernHeaders({ port: listener.port, token: clientB.token, method: 'tools/call', name: 'find' }),
           body: {
             jsonrpc: '2.0',
             id: 5,
             method: 'tools/call',
-            params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'modern-b', browserSession: 'same-label' } }),
+            params: modernParams({ name: 'find', arguments: { query: 'modern-b', browserSession: 'same-label' } }),
           },
         });
         assert.equal(callB.status, 200, callB.text);
@@ -488,8 +488,8 @@ try {
       try {
         const hRes = await rawRequest({
           port: noticeListener.port,
-          headers: modernHeaders({ port: noticeListener.port, token: noticeClient.token, method: 'tools/call', name: 'windows_computer_use_health' }),
-          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: modernParams({ name: 'windows_computer_use_health', arguments: {} }) },
+          headers: modernHeaders({ port: noticeListener.port, token: noticeClient.token, method: 'tools/call', name: 'health' }),
+          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: modernParams({ name: 'health', arguments: {} }) },
         });
         assert.equal(hRes.status, 200, hRes.text);
         const hJson = JSON.parse(parseModernResponse(hRes, 1).result.content[0].text);
@@ -520,8 +520,8 @@ try {
       try {
         const blocked = await rawRequest({
           port: offListener.port,
-          headers: modernHeaders({ port: offListener.port, token: offClient.token, method: 'tools/call', name: 'windows_computer_use_find' }),
-          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'blocked' } }) },
+          headers: modernHeaders({ port: offListener.port, token: offClient.token, method: 'tools/call', name: 'find' }),
+          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: modernParams({ name: 'find', arguments: { query: 'blocked' } }) },
         });
         assert.equal(blocked.status, 200);
         const blockedMsg = parseModernResponse(blocked, 1);
@@ -604,24 +604,24 @@ try {
           port: listener.port,
           path: '/mcp',
           method: 'POST',
-          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'windows_computer_use_find' }),
+          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'find' }),
         });
         abortReq.on('error', () => {});
         abortReq.end(JSON.stringify({
           jsonrpc: '2.0',
           id: 'c1',
           method: 'tools/call',
-          params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'cancel-me' } }),
+          params: modernParams({ name: 'find', arguments: { query: 'cancel-me' } }),
         }));
 
         const keepP = rawRequest({
           port: listener.port,
-          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'windows_computer_use_find' }),
+          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'find' }),
           body: {
             jsonrpc: '2.0',
             id: 'k1',
             method: 'tools/call',
-            params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'keep-me' } }),
+            params: modernParams({ name: 'find', arguments: { query: 'keep-me' } }),
           },
         });
 
@@ -641,16 +641,16 @@ try {
         // Verify Client A's appSession survived and is reused (same connectionId!)
         const afterRes = await rawRequest({
           port: listener.port,
-          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'windows_computer_use_find' }),
-          body: { jsonrpc: '2.0', id: 'a2', method: 'tools/call', params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'after' } }) },
+          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'find' }),
+          body: { jsonrpc: '2.0', id: 'a2', method: 'tools/call', params: modernParams({ name: 'find', arguments: { query: 'after' } }) },
         });
         assert.equal(JSON.parse(parseModernResponse(afterRes, 'a2').result.content[0].text).connectionId, keepData.connectionId);
 
         // Direct control-channel http.revoke on Client A aborts its active stream and reports closedSessions === 1
         const revDirectP = rawRequest({
           port: listener.port,
-          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'windows_computer_use_find' }),
-          body: { jsonrpc: '2.0', id: 'rd', method: 'tools/call', params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'revoke-direct' } }) },
+          headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/call', name: 'find' }),
+          body: { jsonrpc: '2.0', id: 'rd', method: 'tools/call', params: modernParams({ name: 'find', arguments: { query: 'revoke-direct' } }) },
         }).catch(() => null);
         await started.get('revoke-direct').promise;
 
@@ -682,8 +682,8 @@ try {
         // Lost-notification fallback for Client B: revoke directly in ledger without control notify
         const fallbackP = rawRequest({
           port: listener.port,
-          headers: modernHeaders({ port: listener.port, token: clientB.token, method: 'tools/call', name: 'windows_computer_use_find' }),
-          body: { jsonrpc: '2.0', id: 'rf', method: 'tools/call', params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'revoke-fallback' } }) },
+          headers: modernHeaders({ port: listener.port, token: clientB.token, method: 'tools/call', name: 'find' }),
+          body: { jsonrpc: '2.0', id: 'rf', method: 'tools/call', params: modernParams({ name: 'find', arguments: { query: 'revoke-fallback' } }) },
         }).catch(() => null);
         await started.get('revoke-fallback').promise;
 
@@ -725,16 +725,16 @@ try {
       try {
         const first = await rawRequest({
           port: idleListener.port,
-          headers: modernHeaders({ port: idleListener.port, token: idleClient.token, method: 'tools/call', name: 'windows_computer_use_find' }),
-          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'first' } }) },
+          headers: modernHeaders({ port: idleListener.port, token: idleClient.token, method: 'tools/call', name: 'find' }),
+          body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: modernParams({ name: 'find', arguments: { query: 'first' } }) },
         });
         const firstConn = JSON.parse(parseModernResponse(first, 1).result.content[0].text).connectionId;
         await delay(300);
         assert.ok(idleFixture.closedAdapters.length >= 1, 'Idle modern appSession must close after idleTimeoutMs');
         const second = await rawRequest({
           port: idleListener.port,
-          headers: modernHeaders({ port: idleListener.port, token: idleClient.token, method: 'tools/call', name: 'windows_computer_use_find' }),
-          body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: modernParams({ name: 'windows_computer_use_find', arguments: { query: 'second' } }) },
+          headers: modernHeaders({ port: idleListener.port, token: idleClient.token, method: 'tools/call', name: 'find' }),
+          body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: modernParams({ name: 'find', arguments: { query: 'second' } }) },
         });
         const secondConn = JSON.parse(parseModernResponse(second, 2).result.content[0].text).connectionId;
         assert.notEqual(secondConn, firstConn, 'Fresh appSession must be created after idle expiry');

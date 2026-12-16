@@ -1966,12 +1966,21 @@ function New-ElementCacheRequest {
       'IsEnabled','IsOffscreen','HasKeyboardFocus','ProcessId','NativeWindowHandle','RuntimeId','FrameworkId','IsPassword')) {
     $cache.Add([System.Windows.Automation.AutomationElement]::("${name}Property"))
   }
+  # Fetch state with each existing tree walk / element refresh, even in compact mode.
+  $cache.Add([System.Windows.Automation.TogglePattern]::ToggleStateProperty)
+  $cache.Add([System.Windows.Automation.SelectionItemPattern]::IsSelectedProperty)
+  $cache.Add([System.Windows.Automation.ExpandCollapsePattern]::ExpandCollapseStateProperty)
+  $cache.Add([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
+  $cache.Add([System.Windows.Automation.RangeValuePattern]::IsReadOnlyProperty)
+  $cache.Add([System.Windows.Automation.RangeValuePattern]::ValueProperty)
+  $cache.Add([System.Windows.Automation.RangeValuePattern]::MinimumProperty)
+  $cache.Add([System.Windows.Automation.RangeValuePattern]::MaximumProperty)
   if ($DetailLevel -eq "full") {
     $cache.Add([System.Windows.Automation.AutomationElement]::LocalizedControlTypeProperty)
     $cache.Add([System.Windows.Automation.ValuePattern]::ValueProperty)
     foreach ($pattern in @([System.Windows.Automation.InvokePattern]::Pattern,
         [System.Windows.Automation.ValuePattern]::Pattern, [System.Windows.Automation.TogglePattern]::Pattern,
-        [System.Windows.Automation.SelectionItemPattern]::Pattern,
+        [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.RangeValuePattern]::Pattern,
         [System.Windows.Automation.ExpandCollapsePattern]::Pattern, [System.Windows.Automation.ScrollItemPattern]::Pattern)) {
       $cache.Add($pattern)
     }
@@ -2026,6 +2035,37 @@ function Convert-ElementInfo {
   if ($null -ne $rtStr -and $null -ne $script:ObservationOwner) {
     Register-ObservedElement "uia:rt:$rtStr" $Element $script:ObservationOwner
   }
+  # ignoreDefaultValue=true returns NotSupported for missing properties.
+  # Never present a provider's missing state as a known false or zero.
+  $toggle = try { $Element.GetCachedPropertyValue([System.Windows.Automation.TogglePattern]::ToggleStateProperty, $true) } catch { $null }
+  if ($toggle -is [System.Windows.Automation.ToggleState]) {
+    $info["toggleState"] = $toggle.ToString().ToLowerInvariant()
+    $info["checked"] = if ($toggle -eq [System.Windows.Automation.ToggleState]::Indeterminate) { $null } else { $toggle -eq [System.Windows.Automation.ToggleState]::On }
+  }
+  $selected = try { $Element.GetCachedPropertyValue([System.Windows.Automation.SelectionItemPattern]::IsSelectedProperty, $true) } catch { $null }
+  if ($selected -is [bool]) { $info["selected"] = $selected }
+  $expansion = try { $Element.GetCachedPropertyValue([System.Windows.Automation.ExpandCollapsePattern]::ExpandCollapseStateProperty, $true) } catch { $null }
+  if ($expansion -is [System.Windows.Automation.ExpandCollapseState]) {
+    $info["expandCollapseState"] = $expansion.ToString()
+    if ($expansion -eq [System.Windows.Automation.ExpandCollapseState]::Expanded) { $info["expanded"] = $true }
+    if ($expansion -eq [System.Windows.Automation.ExpandCollapseState]::Collapsed) { $info["expanded"] = $false }
+  }
+  $readOnly = try { $Element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty, $true) } catch { $null }
+  if ($readOnly -isnot [bool]) {
+    $readOnly = try { $Element.GetCachedPropertyValue([System.Windows.Automation.RangeValuePattern]::IsReadOnlyProperty, $true) } catch { $null }
+  }
+  if ($readOnly -is [bool]) { $info["readOnly"] = $readOnly }
+  $isPassword = try { $cached.IsPassword } catch { $true }
+  if ($isPassword -eq $false) {
+    $range = try { $Element.GetCachedPropertyValue([System.Windows.Automation.RangeValuePattern]::ValueProperty, $true) } catch { $null }
+    if ($range -is [double] -and -not [double]::IsNaN($range) -and -not [double]::IsInfinity($range)) {
+      $info["rangeValue"] = $range
+      foreach ($bound in @('Minimum','Maximum')) {
+        $number = try { $Element.GetCachedPropertyValue([System.Windows.Automation.RangeValuePattern]::("${bound}Property"), $true) } catch { $null }
+        if ($number -is [double] -and -not [double]::IsNaN($number) -and -not [double]::IsInfinity($number)) { $info["range$bound"] = $number }
+      }
+    }
+  }
   if ($DetailLevel -eq "full") {
     $valuePattern = $null
     $patterns = New-Object System.Collections.Generic.List[string]
@@ -2033,6 +2073,7 @@ function Convert-ElementInfo {
       @('Invoke', [System.Windows.Automation.InvokePattern]::Pattern),
       @('Value', [System.Windows.Automation.ValuePattern]::Pattern),
       @('Toggle', [System.Windows.Automation.TogglePattern]::Pattern),
+      @('RangeValue', [System.Windows.Automation.RangeValuePattern]::Pattern),
       @('SelectionItem', [System.Windows.Automation.SelectionItemPattern]::Pattern),
       @('ExpandCollapse', [System.Windows.Automation.ExpandCollapsePattern]::Pattern),
       @('ScrollItem', [System.Windows.Automation.ScrollItemPattern]::Pattern)
@@ -2047,8 +2088,7 @@ function Convert-ElementInfo {
     $info["processId"] = try { $cached.ProcessId } catch { $null }
     $info["nativeWindowHandle"] = try { $cached.NativeWindowHandle } catch { $null }
     $info["runtimeId"] = $rtStr
-    $isPassword = Invoke-Safe { $cached.IsPassword } $true
-    $info["value"] = if ($null -ne $valuePattern -and -not $isPassword) { try { $valuePattern.Cached.Value } catch { $null } } else { $null }
+    $info["value"] = if ($null -ne $valuePattern -and $isPassword -eq $false) { try { $valuePattern.Cached.Value } catch { $null } } else { $null }
     $info["patterns"] = [string[]]$patterns.ToArray()
   } else {
     if ($Depth -le 1) { $info["processId"] = try { $cached.ProcessId } catch { $null } }
@@ -3803,7 +3843,7 @@ function Resolve-Element {
     return $element
   }
 
-  throw "Unsupported element id '$ElementId'. Use an id from windows_computer_use_snapshot or windows_computer_use_accessibility_tree."
+  throw "Unsupported element id '$ElementId'. Use an id from snapshot or accessibility_tree."
 }
 
 function Assert-ElementPoint {

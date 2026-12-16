@@ -914,7 +914,7 @@ else {
       });
       client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], { env: serverFixture.env });
       const call = async (name, args) => {
-        const result = await client.call('windows_computer_use_' + name, args);
+        const result = await client.call(name, args);
         assert.ok(!result.isError, JSON.stringify(result)); return result;
       };
       await client.init();

@@ -11,10 +11,9 @@ import { overlayLocale, overlayStrings, systemLocale } from './overlay-strings.m
 import { backendEnv, isWsl } from './data-paths.mjs';
 import { DEFAULT_CONFIG } from './settings-schema.mjs';
 import { stableStringify } from './control-channel.mjs';
-import { USER_CONNECT } from './catalog.mjs';
+import { hostToolName as SHORT_TOOL, USER_CONNECT } from './catalog.mjs';
 import { STOPPED } from './stop-ledger.mjs';
 
-const SHORT_TOOL = name => String(name ?? '').replace(/^(?:mcp__[^_]+__|web:)?windows_computer_use_/, '');
 const WRITE_TOOLS = new Set([
   'click', 'double_click', 'move', 'drag', 'scroll', 'type_text', 'keypress',
   'focus', 'invoke', 'set_value', 'activate_window', 'close_window', 'move_window',

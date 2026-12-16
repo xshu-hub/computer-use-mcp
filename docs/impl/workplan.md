@@ -57,7 +57,7 @@
 
 - **实现范围**：
   - 默认 stdio 入口（`mcp/server.mjs` / `mcp/entrypoint.mjs` / `mcp/protocol.mjs`）零第三方运行时依赖，支持 NDJSON 与 `Content-Length` 双帧格式，协商 `2024-11-05`、`2025-03-26`、`2025-06-18` 与 `2025-11-25` 四版协议；显式 `--protocol=modern` 通过 `mcp/mcp-stdio-modern.mjs` 动态加载可选 SDK `@modelcontextprotocol/server@2.5.0` 支持 `2026-07-28`。
-  - 统一目录（`mcp/catalog.mjs`）公布 26 项 `windows_computer_use_*` 工具、4 项标准注解及 4 档预设（`full` 26 / `lite` 12 / `lazy` 1 / `custom`），并在 20 项白名单工具上提供可选 `browserSession` 参数；`--schema-compat=relaxed` 为旧式 OpenAPI 转换客户端提供无损广告投影，不改变服务端校验契约。
+  - 统一目录（`mcp/catalog.mjs`）公布 26 项工具、4 项标准注解及 4 档预设（`full` 26 / `lite` 12 / `lazy` 1 / `custom`），并在 20 项白名单工具上提供可选 `browserSession` 参数；`--schema-compat=relaxed` 为旧式 OpenAPI 转换客户端提供无损广告投影，不改变服务端校验契约。
   - 提供 6 项静态随包 Wiki 资源（`computer-use-mcp://wiki/*`）及学习召回 Prompt/Resource；统一执行器按请求上下文隔离取消、进度通知、作用域状态与独立 `wait` 定时器。
 - **源码路径**：`mcp/{server,entrypoint,protocol,catalog,session-tools,mcp-stdio-modern,mcp-request-context,schema-compat,tool-executor,standalone-runtime}.mjs`。
 - **专项测试**：`test/{m1-protocol,m1-target-routing,rpc-protocol,catalog-contract,protocol-validation,tool-context,lazy-tools,component-decoupling,session-tools-contract,schema-compatibility,session-tool-toggle,host-conversation-replay,series-results}.mjs`。

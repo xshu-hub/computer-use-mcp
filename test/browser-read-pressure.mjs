@@ -379,7 +379,7 @@ async function verifyWidePage(mode) {
   const server = fileURLToPath(new URL('../mcp/server.mjs', import.meta.url));
   const client = new McpTestClient(process.execPath, [server], { env: fixture.env });
   async function call(action, args = {}) {
-    const result = await client.call('windows_computer_use_' + action, { browserSession: 'wide-page', ...args });
+    const result = await client.call(action, { browserSession: 'wide-page', ...args });
     const [meta, text] = result.content;
     assert.ok(!result.isError, meta.text.slice(0, 400));
     return [JSON.parse(meta.text), text?.text];

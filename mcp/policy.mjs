@@ -9,7 +9,7 @@ import {atomicJson, IN_WSL} from './takeover.mjs';
 import {currentPidNamespace, probeLocalPid} from './browser-wsl.mjs';
 import {pluginDataRoot} from './data-paths.mjs';
 import {publishFileLock, tryRecoverFileLock, windowsPidReused} from './file-lock.mjs';
-import { DESKTOP_ONLY_TOOLS, isBrowserCall } from './catalog.mjs';
+import { hostToolName as short, isHostTool as isWincuTool, DESKTOP_ONLY_TOOLS, isBrowserCall } from './catalog.mjs';
 import {formatText, overlayStrings, systemLocale} from './overlay-strings.mjs';
 import {computeDraftDigest, computeWorkflowDigest, DRAFT_ID_RE, draftsDir} from './workflow-recorder.mjs';
 import {peekValidIntentRefSync} from './workflow-refs.mjs';
@@ -138,8 +138,7 @@ function parseV2LockRecord(rawText, expectedMarker) {
   return null;
 }
 
-const short = name => String(name ?? '').replace(/^(?:mcp__[^_]+__|web:)?windows_computer_use_/, '');
-export const isWincuTool = name => /^(?:mcp__[^_]+__|web:)?windows_computer_use_[a-z_]+$/.test(name);
+export { isWincuTool };
 export const parseArguments = value => {
   if (typeof value === 'string') { try { return JSON.parse(value); } catch { return {}; } }
   return value && typeof value === 'object' ? value : {};

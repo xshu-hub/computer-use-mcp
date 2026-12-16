@@ -23,7 +23,6 @@ import {
   shouldFailReport,
 } from './e2e/concurrency-harness.mjs';
 
-const PFX = 'windows_computer_use_';
 const CLIENT_CONFIG_DIR = path.join(REPO_ROOT, 'docs', 'wiki', 'clients');
 const EXPECTED_JSON_CONFIGS = [
   'claude-desktop.json',
@@ -122,17 +121,17 @@ async function checkClientSetup() {
     });
     const generic = setup();
     assert.equal(generic.status, 0, generic.stderr);
-    assert.deepEqual(JSON.parse(generic.stdout), { mcpServers: { 'computer-use': { command, args } } });
+    assert.deepEqual(JSON.parse(generic.stdout), { mcpServers: { 'cu-mcp': { command, args } } });
     const codex = setup('codex');
     assert.equal(codex.status, 0, codex.stderr);
     assert.deepEqual(codex.stdout.trim().split(/\r?\n/), [
-      '[mcp_servers.computer-use]', 'command = ' + JSON.stringify(command), 'args = ' + JSON.stringify(args),
+      '[mcp_servers.cu-mcp]', 'command = ' + JSON.stringify(command), 'args = ' + JSON.stringify(args),
     ]);
     const file = 'opencode.json';
     const generated = setup('opencode', '--out', file);
     assert.equal(generated.status, 0, generated.stderr);
     const saved = await readFile(path.join(cwd, file), 'utf8');
-    assert.deepEqual(JSON.parse(saved), { mcp: { servers: { 'computer-use': { type: 'local', command: [command, ...args] } } } });
+    assert.deepEqual(JSON.parse(saved), { mcp: { servers: { 'cu-mcp': { type: 'local', command: [command, ...args] } } } });
     assert.equal(saved.trim(), setup('opencode').stdout.trim());
     const conflict = setup('json', '--out', file);
     assert.equal(conflict.status, 1);
@@ -142,7 +141,7 @@ async function checkClientSetup() {
       assert.equal(setup(...invalid).status, 1);
     }
     const { install } = await import('../mcp/cli-commands/install.mjs');
-    const env = { USERPROFILE: cwd, APPDATA: cwd, CODEX_HOME: cwd, XDG_CONFIG_HOME: cwd };
+    const env = { USERPROFILE: cwd, APPDATA: cwd, CODEX_HOME: cwd, XDG_CONFIG_HOME: cwd, WCU_LOCALE: 'en' };
     const run = (client, flags = {}, extension) => install({
       positionals: ['install', client], flags, env, root: REPO_ROOT, extension,
     });
@@ -152,13 +151,14 @@ async function checkClientSetup() {
       antigravity: '.gemini/antigravity/mcp_config.json',
     })) {
       const target = path.join(cwd, relative);
-      await run(client, { 'dry-run': true });
+      const preview = await run(client, { 'dry-run': true });
       assert.equal(existsSync(target), false);
       await mkdir(path.dirname(target), { recursive: true });
       const old = client === 'codex' ? 'model = "test"\n' : '{"keep":42}';
       await writeFile(target, old);
       const result = await run(client);
-      assert.ok(result.text.includes(target));
+      assert.ok(preview.text.includes(target));
+      assert.match(result.text, /Restart/);
       const installed = await readFile(target, 'utf8');
       if (client === 'codex') assert.ok(installed.startsWith(old) && installed.includes(codex.stdout.trim()));
       else {
@@ -172,6 +172,8 @@ async function checkClientSetup() {
       assert.equal(backups.length, 1);
       assert.equal(await readFile(path.join(path.dirname(target), backups[0]), 'utf8'), old);
     }
+    assert.equal(existsSync(path.join(cwd, 'opencode/skills')), false);
+    assert.equal(existsSync(path.join(cwd, '.agents')), false);
     const jsonc = path.join(cwd, 'opencode/opencode.jsonc');
     await rm(jsonc.slice(0, -1));
     for (const source of [
@@ -181,10 +183,10 @@ async function checkClientSetup() {
       await writeFile(jsonc, source);
       await run('opencode');
       const next = await readFile(jsonc, 'utf8');
-      for (const text of ['keep', '"other"', '"computer-use"']) assert.ok(next.includes(text));
+      for (const text of ['keep', '"other"', '"cu-mcp"']) assert.ok(next.includes(text));
       assert.match((await run('opencode')).text, /Already configured/);
     }
-    for (const source of ['{', '{"mcp":false}', '{"mcp":{"servers":{"computer-use":{"command":["mine"]}}}}']) {
+    for (const source of ['{', '{"mcp":false}', '{"mcp":{"servers":{"cu-mcp":{"command":["mine"]}}}}']) {
       await writeFile(jsonc, source);
       await assert.rejects(run('opencode'), { code: 'CONFIG_CONFLICT' });
       assert.equal(await readFile(jsonc, 'utf8'), source);
@@ -237,8 +239,8 @@ export async function runM1ClientMatrix() {
           const raw = await readFile(full, 'utf8');
           assert.doesNotMatch(raw, LEAK_PATTERN, `Leaked local path in ${file}`);
           const parsed = JSON.parse(raw);
-          const entry = parsed.mcpServers?.['computer-use'];
-          assert.ok(entry && typeof entry.command === 'string' && Array.isArray(entry.args), `Invalid mcpServers.computer-use in ${file}`);
+          const entry = parsed.mcpServers?.['cu-mcp'];
+          assert.ok(entry && typeof entry.command === 'string' && Array.isArray(entry.args), `Invalid mcpServers.cu-mcp in ${file}`);
           assert.ok(entry.args.length >= 1, `Empty args in ${file}`);
           checked.push(file);
         }
@@ -247,7 +249,7 @@ export async function runM1ClientMatrix() {
         assert.ok(existsSync(codexTomlPath), 'Missing codex.toml');
         const tomlRaw = await readFile(codexTomlPath, 'utf8');
         assert.doesNotMatch(tomlRaw, LEAK_PATTERN, 'Leaked local path in codex.toml');
-        assert.match(tomlRaw, /^\[mcp_servers\.computer-use\]/m);
+        assert.match(tomlRaw, /^\[mcp_servers\.cu-mcp\]/m);
         assert.match(tomlRaw, /^command\s*=\s*['"][^'"]+['"]/m);
         assert.match(tomlRaw, /^args\s*=\s*\[[^\]]+server\.mjs[^\]]*\]/m);
         checked.push('codex.toml');
@@ -291,13 +293,13 @@ export async function runM1ClientMatrix() {
           assert.equal(tools.length, 26);
 
           const enableDesktop = await disableDesktopForOfflineHealth(client, env);
-          const health = await client.call(`${PFX}health`, {});
+          const health = await client.call(`health`, {});
           assert.notEqual(health.isError, true);
           assert.equal(JSON.parse(health.content[0].text).computerUseEnabled, false);
           await enableDesktop();
-          const windows = await client.call(`${PFX}list_windows`, { maxWindows: 5 });
+          const windows = await client.call(`list_windows`, { maxWindows: 5 });
           assert.notEqual(windows.isError, true);
-          const shot = await client.call(`${PFX}screenshot`, {});
+          const shot = await client.call(`screenshot`, {});
           assert.notEqual(shot.isError, true);
           const imgPart = shot.content.find((c) => c.type === 'image');
           assert.ok(imgPart && imgPart.mimeType === 'image/png', 'Inline screenshot must return MCP image/png block');
@@ -314,12 +316,12 @@ export async function runM1ClientMatrix() {
 
           // Dynamic pruning & notification refresh
           const beforeNotifs = client.notifications.length;
-          const dis = await client.call(`${PFX}tools`, { operation: 'disable', names: ['drag'] });
+          const dis = await client.call(`tools`, { operation: 'disable', names: ['drag'] });
           assert.notEqual(dis.isError, true);
           assert.ok(client.notifications.length > beforeNotifs, 'Disabling a tool must emit tools/list_changed');
           const afterDisable = (await client.request('tools/list', {}, 10000)).tools;
           assert.equal(afterDisable.length, 25);
-          const rst = await client.call(`${PFX}tools`, { operation: 'reset' });
+          const rst = await client.call(`tools`, { operation: 'reset' });
           assert.notEqual(rst.isError, true);
           assert.equal((await client.request('tools/list', {}, 10000)).tools.length, 26);
           assert.equal(client.invalidStdoutLines, 0);
@@ -334,7 +336,7 @@ export async function runM1ClientMatrix() {
         });
         try {
           await fileClient.init(15000, { clientInfo: { name: 'claude-code-file-img-sim', version: '1.0.0' } });
-          const shot = await fileClient.call(`${PFX}screenshot`, {});
+          const shot = await fileClient.call(`screenshot`, {});
           assert.notEqual(shot.isError, true);
           assert.equal(shot.content.some((c) => c.type === 'image'), false, 'file mode must omit inline image block');
           const meta = JSON.parse(shot.content[0].text);
@@ -390,14 +392,14 @@ export async function runM1ClientMatrix() {
           }
 
           // Check keypress.thenKeys 2D array shape
-          const keypress = tools.find((t) => t.name === `${PFX}keypress`);
+          const keypress = tools.find((t) => t.name === `keypress`);
           const thenKeys = keypress.inputSchema.properties.thenKeys;
           assert.equal(thenKeys.type, 'array');
           assert.equal(thenKeys.items.type, 'array');
           assert.equal(thenKeys.items.items.type, 'string');
 
           // Check batch open-object maps: steps[].arguments, testCase.parameters, testCase.values
-          const batch = tools.find((t) => t.name === `${PFX}batch`);
+          const batch = tools.find((t) => t.name === `batch`);
           const openMaps = collectOpenMapPaths(batch.inputSchema).sort();
           assert.deepEqual(openMaps, [
             'steps[].arguments',
@@ -406,20 +408,20 @@ export async function runM1ClientMatrix() {
           ]);
 
           // Valid batch call with nested step arguments executes cleanly against fake worker
-          const batchOk = await client.call(`${PFX}batch`, {
+          const batchOk = await client.call(`batch`, {
             nativeWindowHandle: 1001,
             steps: [{ action: 'wait', arguments: { milliseconds: 1 } }],
           });
           assert.notEqual(batchOk.isError, true, JSON.stringify(batchOk));
 
           // Valid batch.testCase call (list) exercises the testCase branch
-          const tcList = await client.call(`${PFX}batch`, {
+          const tcList = await client.call(`batch`, {
             testCase: { operation: 'list' },
           });
           assert.notEqual(tcList.isError, true, JSON.stringify(tcList));
 
           // Invalid 2D thenKeys (flat string instead of string[]) rejected by server validation
-          const badThenKeys = await client.call(`${PFX}keypress`, {
+          const badThenKeys = await client.call(`keypress`, {
             keys: ['a'],
             thenKeys: ['b'],
           });
@@ -460,7 +462,7 @@ export async function runM1ClientMatrix() {
           const emptyObjectPropsTools = tools
             .filter((t) => Object.keys(t.inputSchema.properties || {}).length === 0)
             .map((t) => t.name);
-          assert.deepEqual(emptyObjectPropsTools, [`${PFX}health`]);
+          assert.deepEqual(emptyObjectPropsTools, [`health`]);
 
           const openMapInventory = {};
           for (const tool of tools) {
@@ -468,11 +470,11 @@ export async function runM1ClientMatrix() {
             if (maps.length > 0) openMapInventory[tool.name] = maps.sort();
           }
           assert.deepEqual(openMapInventory, {
-            [`${PFX}batch`]: ['steps[].arguments', 'testCase.parameters', 'testCase.values'],
+            [`batch`]: ['steps[].arguments', 'testCase.parameters', 'testCase.values'],
           });
 
           // Verify tools.describe returns complete schema for batch
-          const described = await client.call(`${PFX}tools`, { operation: 'describe', names: ['batch'] });
+          const described = await client.call(`tools`, { operation: 'describe', names: ['batch'] });
           assert.notEqual(described.isError, true);
           const batchFull = JSON.parse(described.content[0].text);
           assert.deepEqual(collectOpenMapPaths(batchFull.inputSchema).sort(), [
@@ -517,8 +519,8 @@ export async function runM1ClientMatrix() {
         try {
           await client.init(15000, { clientInfo: { name: 'gemini-relaxed-sim', version: '1.0.0' } });
           const { tools } = await client.request('tools/list', {}, 10000);
-          const health = tools.find((t) => t.name === `${PFX}health`);
-          const batch = tools.find((t) => t.name === `${PFX}batch`);
+          const health = tools.find((t) => t.name === `health`);
+          const batch = tools.find((t) => t.name === `batch`);
           const healthOmittedEmpty = !Object.hasOwn(health.inputSchema, 'properties');
           const batchOpenMaps = collectOpenMapPaths(batch.inputSchema);
 
@@ -536,7 +538,7 @@ export async function runM1ClientMatrix() {
           }
 
           // When W5 lands: tools.describe MUST still expose complete schema & server validation stays strict!
-          const described = await client.call(`${PFX}tools`, { operation: 'describe', names: ['batch'] });
+          const described = await client.call(`tools`, { operation: 'describe', names: ['batch'] });
           assert.notEqual(described.isError, true);
           const batchFull = JSON.parse(described.content[0].text);
           assert.equal(collectOpenMapPaths(batchFull.inputSchema).length, 3);
@@ -581,7 +583,7 @@ export async function runM1ClientMatrix() {
           assert.equal(initFramed.protocolVersion, '2025-06-18');
           assert.equal((await framedClient.request('tools/list', {}, 10000)).tools.length, 26);
           await disableDesktopForOfflineHealth(framedClient, env);
-          const h = await framedClient.call(`${PFX}health`, {});
+          const h = await framedClient.call(`health`, {});
           assert.notEqual(h.isError, true);
           assert.equal(JSON.parse(h.content[0].text).computerUseEnabled, false);
 

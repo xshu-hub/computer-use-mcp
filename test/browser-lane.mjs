@@ -65,13 +65,13 @@ const site = `http://127.0.0.1:${server.address().port}`, otherSite = `http://lo
 const profiles = realpathSync.native(await mkdtemp(path.join(os.tmpdir(), 'wcu-browser-lane-')));
 const foreground = () => Number(spawnSync('powershell.exe', ['-NoProfile', '-Command',
   "Add-Type -Name Fg -Namespace W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern System.IntPtr GetForegroundWindow();'; [W.Fg]::GetForegroundWindow().ToInt64()"], { encoding: 'utf8', windowsHide: true }).stdout.trim());
-const prefix = 'windows_computer_use_', steps = [];
+const steps = [];
 const mode = process.env.WCU_BROKER_MODE ?? 'off';
 const agentFixture = await browserFixture(mode, { WCU_BROWSER_PROFILE: profiles, WCU_ALLOWED_UPLOAD_ROOTS: profiles });
 const client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], { env: agentFixture.env });
 async function call(tool, args, { error } = {}) {
   const started = performance.now();
-  const response = await client.call(prefix + tool, args);
+  const response = await client.call(tool, args);
   const text = response.content.filter(item => item.type === 'text').map(item => item.text);
   steps.push({ tool, args, wallMs: Math.round(performance.now() - started), isError: Boolean(response.isError) });
   if (error) { assert.equal(response.isError, true, `${tool} should fail: ${text.join('\n')}`); assert.match(text.join('\n'), error); return text.join('\n'); }
@@ -88,7 +88,7 @@ try {
   const listed = (await client.request('tools/list')).tools;
   assert.equal(listed.length, TOOL_NAMES.length, 'The browser lane adds no tool');
   for (const tool of ['snapshot', 'accessibility_tree', 'find', 'type_text', 'keypress', 'scroll', 'screenshot', 'wait_for', 'activate_window', 'close_window'])
-    assert.ok(listed.find(item => item.name === prefix + tool).inputSchema.properties.browserTab, `${tool} accepts browserTab`);
+    assert.ok(listed.find(item => item.name === tool).inputSchema.properties.browserTab, `${tool} accepts browserTab`);
   const before = foreground();
   const initial = (await call('list_windows', {})).meta.browserLane;
   assert.equal(initial.agent.state, 'notStarted');
@@ -230,7 +230,7 @@ try {
   const slow = call('click', { elementId: idOf(controls, /button "慢请求"/) });
   await delay(100);
   const queuedId = client.next;
-  const queued = client.request('tools/call', { name: prefix + 'set_value', arguments: { elementId: idOf(controls, /textbox "第一"/), value: '不该写入' } });
+  const queued = client.request('tools/call', { name: 'set_value', arguments: { elementId: idOf(controls, /textbox "第一"/), value: '不该写入' } });
   await delay(80);
   client.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: queuedId } }) + '\n');
   const cancelled = await queued; await slow;
@@ -286,13 +286,13 @@ try {
   let listing, own;
   for (let i = 0; i < 20 && !own; i++) {
     if (i) await delay(500);
-    listing = JSON.parse((await connected.call(prefix + 'list_windows', {})).content[0].text).browserLane;
+    listing = JSON.parse((await connected.call('list_windows', {})).content[0].text).browserLane;
     own = listing.browsers.find(browser => browser.source === 'configured');
     if (!own && !listing.waitingForPermission) break;
   }
   assert.ok(own, `the configured browser at ${endpoint} is listed: ${JSON.stringify(listing)}`);
   assert.ok(own.tabs.some(item => item.url === 'about:blank'), 'its existing blank tab is listed');
-  const opened = await connected.call(prefix + 'set_value', { elementId: own.newTab, value: site + '/page2' });
+  const opened = await connected.call('set_value', { elementId: own.newTab, value: site + '/page2' });
   assert.ok(!opened.isError, JSON.stringify(opened));
   assert.match(opened.content[1].text, /heading "第二页内容"/);
   const pages = await fetch(endpoint + '/json/list').then(response => response.json());

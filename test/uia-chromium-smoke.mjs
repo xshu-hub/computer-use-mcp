@@ -21,7 +21,7 @@ async function makeClient(root,powershell,label,overrides={}){
   clients.push(client);await client.init();return client;
 }
 async function call(client,action,args){
-  const start=performance.now();const response=await client.call('windows_computer_use_'+action,args);
+  const start=performance.now();const response=await client.call(action,args);
   assert.ok(!response.isError,JSON.stringify(response));
   const r=JSON.parse(response.content.find(x=>x.type==='text').text);
   assert.equal(r.ok,true);results.push({action,args,result:r,wallMs:Math.round(performance.now()-start)});return r;
@@ -32,8 +32,8 @@ try{
   for(const powershell of (process.env.WINDOWS_CU_POWERSHELL?[process.env.WINDOWS_CU_POWERSHELL]:['powershell.exe','pwsh'])){
     const client=await makeClient(path.join(import.meta.dirname,'..'),powershell,'cached');
     const tools=await client.request('tools/list');
-    assert.equal(tools.tools.find(x=>x.name==='windows_computer_use_element_info').inputSchema.properties.detailLevel.default,'compact');
-    for(const name of ['snapshot','accessibility_tree','find']) assert.equal(tools.tools.find(x=>x.name==='windows_computer_use_'+name).inputSchema.properties.treeTimeoutMs.default,5000);
+    assert.equal(tools.tools.find(x=>x.name==='element_info').inputSchema.properties.detailLevel.default,'compact');
+    for(const name of ['snapshot','accessibility_tree','find']) assert.equal(tools.tools.find(x=>x.name===name).inputSchema.properties.treeTimeoutMs.default,5000);
     const target={nativeWindowHandle:ready.hwnd,includeOffscreen:true};
     if(process.env.WCU_BASELINE_ROOT){
       const baseline=await makeClient(process.env.WCU_BASELINE_ROOT,powershell,'baseline');
@@ -60,7 +60,7 @@ try{
       WCU_BROWSER_PROFILE:path.join(artifacts,'failed-agent-profile'),WCU_BROWSER_SIGNIN:'0',
       WCU_BROWSER_ATTACH_USER:'0',WCU_BROWSER_CDP_URL:'',WCU_BROWSER_BIDI_URL:'',
     });
-    const launch=await brokenLane.call('windows_computer_use_set_value',{elementId:'new-tab',value:'https://example.test'});
+    const launch=await brokenLane.call('set_value',{elementId:'new-tab',value:'https://example.test'});
     assert.equal(launch.isError,true);assert.match(launch.content[0].text,/BROWSER_LANE_UNAVAILABLE/);
     // The fixture is shown (inactive). Hidden windows stay out of the list: on
     // a busy desktop they alone can fill the 200 entries before the fixture.

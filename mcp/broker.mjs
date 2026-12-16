@@ -458,7 +458,7 @@ function createDesktopDomain({ services, desktop, startup, createDesktopExecutor
         // browser discovery separately. A locally reserved desktop cannot
         // contribute any windows. Avoid loading the desktop executor or
         // starting native helpers just to report that it was skipped.
-        if (payload?.mergeDiscovery === true && payload.name === 'windows_computer_use_list_windows' &&
+        if (payload?.mergeDiscovery === true && payload.name === 'list_windows' &&
             payload.sessionCapabilities?.computerUse === true && payload.sessionCapabilities.browser === false &&
             desktop.hasLocalReservation() && services.config.current().config.computerUseEnabled !== false &&
             isWindowListQuery(payload.arguments)) {

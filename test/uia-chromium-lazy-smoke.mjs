@@ -32,7 +32,7 @@ async function stopFixture(fixture){
 }
 const client=new McpTestClient(process.execPath,[path.join(import.meta.dirname,'../mcp/server.mjs')],{env});
 async function call(action,args){
-  const start=performance.now();const response=await client.call('windows_computer_use_'+action,args);
+  const start=performance.now();const response=await client.call(action,args);
   assert.ok(!response.isError,JSON.stringify(response));
   const r=JSON.parse(response.content.find(x=>x.type==='text').text);
   assert.equal(r.ok,true);results.push({action,args,result:r,wallMs:Math.round(performance.now()-start)});return r;
@@ -61,7 +61,7 @@ try{
   const pointWindow=await startFixture('point');
   const box=(await call('list_windows',{maxWindows:200})).windows.find(w=>w.nativeWindowHandle===pointWindow.ready.hwnd)?.boundingBox;
   assert.ok(box,'Fixture window not listed');
-  const response=await client.call('windows_computer_use_element_info',{nativeWindowHandle:pointWindow.ready.hwnd,x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height*0.6)});
+  const response=await client.call('element_info',{nativeWindowHandle:pointWindow.ready.hwnd,x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height*0.6)});
   let pointSummary='cold point check skipped: another window covers the fixture';
   if(!(response.isError&&/occluded/.test(response.content[0].text))){
     assert.ok(!response.isError,JSON.stringify(response));

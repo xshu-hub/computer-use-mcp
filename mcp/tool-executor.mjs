@@ -1,11 +1,56 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { ELEMENT_ID } from './catalog.mjs';
+import { ELEMENT_ID, INPUT_ACTIONS } from './catalog.mjs';
 import { projectToolList } from './schema-compat.mjs';
 import { STOPPED } from './takeover.mjs';
 
+// This describes the effect of one call, never the entire user task. A
+// successful dispatch alone cannot establish the state of the destination.
+export function actionStatus(data, failed = false) {
+  if (data?.stopReason === 'unconfirmed') return 'uncertain';
+  if (failed || data?.ok === false) return 'failed';
+  if (data?.conclusive === false) return 'uncertain';
+  if (data?.timedOut || data?.verification === 'timeout') return 'failed';
+  if (data?.action === 'batch' && data.steps?.length) {
+    if (data.steps.some(step => step.actionStatus === 'uncertain')) return 'uncertain';
+    if (data.steps.every(step => step.actionStatus === 'verified')) return 'verified';
+  }
+  if (data?.verification === 'unconfirmed' || data?.verified === false ||
+      data?.dialog || data?.stillLoading || data?.closed === false || data?.activated === false) return 'uncertain';
+  if (data?.verification === 'observed' || data?.verified === true) return 'verified';
+  return 'executed';
+}
+
+function describeOutcome(action, result) {
+  const failed = result?.isError === true;
+  if (!failed && !INPUT_ACTIONS.has(action) && !['launch_app', 'wait_for', 'batch'].includes(action)) return result;
+  const first = result?.content?.[0];
+  let data;
+  if (first?.type === 'text' && typeof first.text === 'string' && first.text.startsWith('{')) {
+    try { data = JSON.parse(first.text); } catch { /* preserve plain-text errors */ }
+  }
+  if (!failed && (!data || (action === 'batch' && data.action !== 'batch'))) return result;
+  const status = actionStatus(data, failed);
+  if (data) {
+    data.actionStatus = status;
+    if ((status === 'executed' || status === 'uncertain') && !data.verificationNote) {
+      data.verificationNote = 'Read the target again to confirm the effect. Do not repeat a submission to check it.';
+    }
+    first.text = JSON.stringify(data);
+  }
+  result._meta = { ...result._meta, 'computer-use-mcp/actionStatus': status };
+  return result;
+}
+
 export function toolError(error) {
-  const message = error?.message ?? String(error);
-  return { isError: true, content: [{ type: 'text', text: message === 'COMPUTER_USE_STOPPED_BY_USER' ? STOPPED : message }] };
+  let message = error?.message ?? String(error);
+  if (/^BROWSER_ELEMENT_STALE\b/.test(message) && !message.includes('Discard stale IDs')) {
+    message += ' Discard stale IDs. Stop this sequence and read the same tab again before another action.';
+  }
+  if (/OCR language .* is not installed/i.test(message) && !message.includes('Omit language')) {
+    message += ' Omit language to use the Windows default. This OCR call did not verify the result.';
+  }
+  return { isError: true, _meta: { 'computer-use-mcp/actionStatus': 'failed' },
+    content: [{ type: 'text', text: message === 'COMPUTER_USE_STOPPED_BY_USER' ? STOPPED : message }] };
 }
 
 export function createToolExecutor({ listTools, callTool, listResources, readResource, listPrompts, getPrompt,
@@ -29,7 +74,7 @@ export function createToolExecutor({ listTools, callTool, listResources, readRes
           throw new Error(context.takeoverError || 'COMPUTER_USE_CANCELLED_AFTER_CURRENT_ACTION');
         }
         if (!context.inputRequired) await context.notifyProgress(1, { total: 1 });
-        return result;
+        return describeOutcome(name, result);
       } catch (failure) {
         error = failure;
         return toolError(context.takeoverError || failure);

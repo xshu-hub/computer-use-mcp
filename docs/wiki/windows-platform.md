@@ -33,7 +33,7 @@ Windows does not provide an OS-wide per-app prompt for standard same-integrity U
 
 - **Privilege boundary**: desktop input checks process identity and Windows integrity level and refuses elevated targets (`ELEVATED_TARGET_DENIED`).
 - **Approval gates**: `policy.approvalMode` defaults to `prompt` via `policy.approvalChannel` (`auto`, `elicitation`, or `native`). Argument-bearing launches, shortcuts, unapproved `file://` navigation, uploads outside allowed roots, remote-debugging browser attachment, workflow recording/saving, and risky v2 workflow steps require explicit approval or narrow operator allowlists.
-- **Emergency stop and failsafe**: desktop foreground input is guarded by `Esc` (or `control.stopShortcut`) and the physical top-left corner failsafe (`failsafe.cornerEnabled` defaults to `true`). Connected browsers can be stopped from the Computer Use MCP extension toolbar or debugging banner, and `computer-use-mcp stop` / `resume` manage local stop generations.
+- **Emergency stop and failsafe**: desktop foreground input is guarded by `Esc` (or `control.stopShortcut`) and the physical top-left corner failsafe (`failsafe.cornerEnabled` defaults to `true`). Connected browsers can be stopped from the Computer Use MCP extension toolbar or debugging banner, and `cu-mcp stop` / `resume` manage local stop generations.
 - **Self-learning default**: `learning.mode` defaults to `explicit`, so notes are recorded only when the user asks.
 
 See [Architecture](architecture.md), [Safety](safety.md), and [MCP tools](mcp-tools.md) for implementation details and tool contracts.

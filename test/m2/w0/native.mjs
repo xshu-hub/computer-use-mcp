@@ -157,7 +157,7 @@ try {
     listWindows: async () => ({ browsers: [{ id: 'browser-1', processId: 77, tabs: [{ id: 'tab-1', title: 'Private tab', url: 'https://private.invalid/' }] }] }),
     health: async () => { throw new Error('Confidential browser error'); },
   } });
-  const call = (action, args = {}) => app.executor.callTool(app.createContext({}), 'windows_computer_use_' + action, args);
+  const call = (action, args = {}) => app.executor.callTool(app.createContext({}), action, args);
   try {
     const nativeAndBrowser = JSON.parse((await call('list_windows')).content[0].text);
     assert.deepEqual(nativeAndBrowser.windows, [{ nativeWindowHandle: 451, browser: 'browser-1' }]);
@@ -181,7 +181,7 @@ try {
   const planApp = createServerConnection({ getConfig: () => planConfig, getBinding: () => ({ trustedTurn: true, turnId: '5' }),
     browser: { health: async () => ({ enabled: true }) } });
   try {
-    const send = tool => planApp.executor.callTool(planApp.createContext({}), 'windows_computer_use_' + tool, {});
+    const send = tool => planApp.executor.callTool(planApp.createContext({}), tool, {});
     assert.equal((await send('health')).isError, undefined);
     assert.equal((await send('wait')).error.message, PLAN_REQUIRED);
   } finally { await planApp.close(); }
@@ -191,7 +191,7 @@ try {
     await withStandaloneSession({ env: { WCU_TEST_LEGACY_BACKEND: '1', WCU_LOCALE: locale } },
       async ({ client, control, dataRoot }) => {
         await control('session.begin', { turn: 1 });
-        await client.call('windows_computer_use_wait', { milliseconds: 1 });
+        await client.call('wait', { milliseconds: 1 });
         const { controlRoot } = resolveDataPaths({ ...process.env, WCU_DATA_DIR: dataRoot });
         const instance = readdirSync(controlRoot).find(name => name.startsWith('wcu-'));
         const activity = JSON.parse(readFileSync(path.join(controlRoot, instance, 'activity.json'), 'utf8'));

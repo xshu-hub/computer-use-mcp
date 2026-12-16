@@ -477,21 +477,21 @@ export async function assertStandaloneSessionIsolation({ browserOnly = false, la
       assert.equal(state.browser, true);
       await first.control('session.set', { computerUse: false, browser: false });
       const names = async session => (await session.client.request('tools/list')).tools.map(tool => tool.name);
-      const manager = 'windows_computer_use_tools';
+      const manager = 'tools';
       if (lazy) {
         await first.client.call(manager, { operation: 'enable', names: ['*'] });
         await second.client.call(manager, { operation: 'enable', names: ['*'] });
       }
       assert.deepEqual(await names(first), [manager]);
-      assert.ok((await names(second)).includes('windows_computer_use_wait'));
-      const denied = await first.client.call('windows_computer_use_wait', { milliseconds: 1 });
+      assert.ok((await names(second)).includes('wait'));
+      const denied = await first.client.call('wait', { milliseconds: 1 });
       assert.equal(denied.isError, true);
       assert.match(toolErrorText(denied), /WCU_COMPUTER_USE_DISABLED/);
       if (toggleBack) {
         await first.control('session.set', { computerUse: true, browser: true });
         assert.equal((await first.control('session.status')).connectionId, state.connectionId);
         if (lazy) await first.client.call(manager, { operation: 'enable', names: ['*'] });
-        assert.ok((await names(first)).includes('windows_computer_use_wait'));
+        assert.ok((await names(first)).includes('wait'));
       }
     });
   });

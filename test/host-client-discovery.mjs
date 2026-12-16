@@ -30,13 +30,14 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
   // 1. Standalone entry points and declared package dependencies
   assert.equal(pkg.name, '@xshu/computer-use-mcp');
   assert.equal(pkg.type, 'module');
-  for (const binName of ['computer-use-mcp', 'wcu-mcp']) {
+  assert.deepEqual(Object.keys(pkg.bin), ['cu-mcp'], 'Do not claim another package’s global command');
+  for (const binName of Object.keys(pkg.bin)) {
     const rel = pkg.bin?.[binName];
     assert.ok(rel, `Missing package.json bin.${binName}`);
     assert.ok(existsSync(path.join(root, rel)), `bin.${binName} target missing: ${rel}`);
     assert.ok((pkg.files || []).includes(rel), `bin.${binName} target must be in package.json:files: ${rel}`);
   }
-  const serverEntry = path.join(root, pkg.bin['computer-use-mcp']);
+  const serverEntry = path.join(root, pkg.bin['cu-mcp']);
   for (const depGroup of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
     assert.deepEqual(pkg[depGroup] ?? {}, pkg.wcuPackaging.lockedVersions[depGroup] ?? {},
       'Unexpected runtime dependencies in ' + depGroup);
@@ -59,7 +60,8 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
     assert.equal(JSON.parse(version.stdout).version, pkg.version);
     const help = invoke('browser', '--help');
     assert.equal(help.status, 0, help.stderr);
-    assert.match(help.stdout, /Usage:/);
+    assert.match(help.stdout, /browser check/);
+    assert.doesNotMatch(help.stdout, /http pair|workflow import/);
     for (const [args, code] of [
       [['unrecognized-command'], 'UNKNOWN_COMMAND'],
       [['serve', '--http', '--stdio'], 'INVALID_ARGUMENTS'],
@@ -85,7 +87,7 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
       });
       try {
         const init = await client.init(15000);
-        assert.equal(init.serverInfo.name, 'computer-use-mcp');
+        assert.equal(init.serverInfo.name, 'cu-mcp');
         assert.equal(init.serverInfo.title, 'Computer Use MCP');
         const { tools } = await client.request('tools/list', {}, 15000);
         const { resources } = await client.request('resources/list', {}, 15000);
@@ -110,7 +112,7 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
           }
         }
         for (const tool of tools) {
-          assert.ok(tool.name.startsWith('windows_computer_use_'), tool.name);
+          assert.ok(TOOL_NAMES.includes(tool.name), tool.name);
           assert.equal(tool.inputSchema?.type, 'object', tool.name);
           assert.equal(tool.inputSchema?.additionalProperties, false, tool.name);
           for (const forbidden of ['oneOf', 'anyOf', 'allOf', 'not']) {
@@ -152,7 +154,7 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
       passed: true,
       suite: 'host-client-discovery',
       version: pkg.version,
-      entry: pkg.bin['computer-use-mcp'],
+      entry: pkg.bin['cu-mcp'],
       durationMs: Math.round(performance.now() - started),
       presets: { full, lite, lazy, custom },
     };

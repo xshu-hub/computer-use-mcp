@@ -940,7 +940,7 @@ async function createExtensionHarness() {
     );
 
     // P0: Missing metadata fails closed at policy check!
-    const missingMetaPrep = prepareApprovalCheck('windows_computer_use_batch', { browserTab: 'tmissing', testCase: { operation: 'run', name: 'ZeroRiskPersonalFlow' } }, env, 'zh');
+    const missingMetaPrep = prepareApprovalCheck('batch', { browserTab: 'tmissing', testCase: { operation: 'run', name: 'ZeroRiskPersonalFlow' } }, env, 'zh');
     assert.equal(missingMetaPrep.decision.kind, 'deny', 'Missing tab identity/origin must fail closed');
 
     // P0: Cross-site workflow (2 distinct origins) fails closed for personal browser replay!
@@ -955,11 +955,11 @@ async function createExtensionHarness() {
     });
     await writeDraft(crossSiteDraft, env);
     await saveDraftAsWorkflow({ draftId: crossSiteDraft.draftId, name: 'CrossSiteFlow' }, env);
-    const crossPrep = prepareApprovalCheck('windows_computer_use_batch', { browserTab: 't2', testCase: { operation: 'run', name: 'CrossSiteFlow' } }, env, 'zh');
+    const crossPrep = prepareApprovalCheck('batch', { browserTab: 't2', testCase: { operation: 'run', name: 'CrossSiteFlow' } }, env, 'zh');
     assert.equal(crossPrep.decision.kind, 'deny', 'Multi-origin workflow must fail closed in personal browser replay');
 
     const runArgs = { browserTab: 't2', testCase: { operation: 'run', name: 'ZeroRiskPersonalFlow' } };
-    const prep = prepareApprovalCheck('windows_computer_use_batch', runArgs, env, 'zh');
+    const prep = prepareApprovalCheck('batch', runArgs, env, 'zh');
     assert.equal(prep.decision.kind, 'ask', 'Zero-risk workflow on personal extension tab MUST still ask');
     assert.equal(prep.isWorkflowGate, true, 'Personal replay gate must set isWorkflowGate=true (never skipped by full-access preset)');
     assert.match(prep.decision.displayReason, /你本人的浏览器/);
@@ -972,13 +972,13 @@ async function createExtensionHarness() {
 
     // Plain policyApproved=true without personalReplay signed grant MUST be rejected!
     assert.throws(
-      () => assertOperation('windows_computer_use_batch', runArgs, { env, approved: true }),
+      () => assertOperation('batch', runArgs, { env, approved: true }),
       /WCU_APPROVAL_REQUIRED/
     );
 
     // Mint valid one-time grant bound to tab t2 / browser b2 / connectionId 2 / tabGeneration tgt-2 / documentVersion 3 / digest.
-    const token = mintGrant('windows_computer_use_batch', runArgs, secret, Date.now(), { env, reqs: prep.reqs });
-    const consumed = consumeGrantSnapshot(token, 'windows_computer_use_batch', runArgs, secret, new Map(), Date.now(), undefined, { env });
+    const token = mintGrant('batch', runArgs, secret, Date.now(), { env, reqs: prep.reqs });
+    const consumed = consumeGrantSnapshot(token, 'batch', runArgs, secret, new Map(), Date.now(), undefined, { env });
     assert.equal(consumed.ok, true);
     assert.ok(consumed.grants.personalWorkflowRuns.has('ZeroRiskPersonalFlow'));
 
@@ -1328,20 +1328,20 @@ async function createExtensionHarness() {
         }
       }
     }));
-    const noDocPrep = prepareApprovalCheck('windows_computer_use_batch', { browserTab: 'tnodoc', testCase: { operation: 'run', name: 'NavWaitFlow' } }, env, 'zh');
+    const noDocPrep = prepareApprovalCheck('batch', { browserTab: 'tnodoc', testCase: { operation: 'run', name: 'NavWaitFlow' } }, env, 'zh');
     assert.equal(noDocPrep.decision.kind, 'deny', 'Missing documentVersion must fail closed at policy check');
     assert.throws(
-      () => assertOperation('windows_computer_use_batch', { browserTab: 'tnodoc', testCase: { operation: 'run', name: 'NavWaitFlow' } }, { env, approved: true }),
+      () => assertOperation('batch', { browserTab: 'tnodoc', testCase: { operation: 'run', name: 'NavWaitFlow' } }, { env, approved: true }),
       /WCU_POLICY_DENIED/
     );
 
     // 7b. Missing documentVersion on forged grant object MUST be rejected by executeBrowserWorkflow!
     const goodArgs = { browserTab: 'tgood', testCase: { operation: 'run', name: 'NavWaitFlow' } };
-    const goodPrep = prepareApprovalCheck('windows_computer_use_batch', goodArgs, env, 'zh');
+    const goodPrep = prepareApprovalCheck('batch', goodArgs, env, 'zh');
     assert.equal(goodPrep.decision.kind, 'ask');
     assert.equal(goodPrep.reqs.workflowRunEntries[0].documentVersion, 5);
-    const goodTok = mintGrant('windows_computer_use_batch', goodArgs, secret, Date.now(), { env, reqs: goodPrep.reqs });
-    const goodGrant = consumeGrantSnapshot(goodTok, 'windows_computer_use_batch', goodArgs, secret, new Map(), Date.now(), undefined, { env }).grants;
+    const goodTok = mintGrant('batch', goodArgs, secret, Date.now(), { env, reqs: goodPrep.reqs });
+    const goodGrant = consumeGrantSnapshot(goodTok, 'batch', goodArgs, secret, new Map(), Date.now(), undefined, { env }).grants;
 
     const extTab = {
       key: 'tgood', targetId: 'tgt-good', url: 'https://erp.example.test/start', title: 'Start', closed: false,
@@ -1542,9 +1542,9 @@ async function createExtensionHarness() {
       tabs: { tsv: { requiresApproval: false, approved: true, source: 'extension', browserKey: 'b2', connectionId: 'c2', tabGeneration: 'tgt-sv', documentVersion: 2, workflowRecording: true, workflowReplay: true, origin: 'https://erp.example.test', label: 'SV' } }
     }));
     const runArgs = { browserTab: 'tsv', testCase: { operation: 'run', name: 'SetValFlow' } };
-    const prep = prepareApprovalCheck('windows_computer_use_batch', runArgs, env, 'zh');
-    const tok = mintGrant('windows_computer_use_batch', runArgs, secret, Date.now(), { env, reqs: prep.reqs });
-    const grants = consumeGrantSnapshot(tok, 'windows_computer_use_batch', runArgs, secret, new Map(), Date.now(), undefined, { env }).grants;
+    const prep = prepareApprovalCheck('batch', runArgs, env, 'zh');
+    const tok = mintGrant('batch', runArgs, secret, Date.now(), { env, reqs: prep.reqs });
+    const grants = consumeGrantSnapshot(tok, 'batch', runArgs, secret, new Map(), Date.now(), undefined, { env }).grants;
     const extTab = { key: 'tsv', targetId: 'tgt-sv', url: 'https://erp.example.test/form', closed: false, browser: { source: 'extension', key: 'b2', connectionId: 'c2', status: 'connected', workflowRecording: true, workflowReplay: true, cdp: { closed: false } } };
 
     for (const [extReason, expectedReason] of [['set_value_exception', 'WORKFLOW_SET_VALUE_FAILED'], ['control_readonly', 'WORKFLOW_MANUAL_BARRIER'], ['unsupported_control', 'WORKFLOW_MANUAL_BARRIER']]) {

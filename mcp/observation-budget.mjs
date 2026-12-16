@@ -32,6 +32,9 @@ export function validateDomainToolResult(result) {
   return result;
 }
 
+const CONTROL_STATES = ['checked', 'toggleState', 'selected', 'expanded', 'expandCollapseState',
+  'readOnly', 'rangeValue', 'rangeMinimum', 'rangeMaximum'];
+
 // A summary node: what identifies it and its state, no box or class.
 export function summarizeTree(node, root = true) {
   if (!node || typeof node !== 'object') return node;
@@ -41,6 +44,7 @@ export function summarizeTree(node, root = true) {
   if (node.isEnabled === false) out.disabled = true;
   if (node.hasKeyboardFocus === true) out.focused = true;
   if (node.isOffscreen === true) out.offscreen = true;
+  for (const key of CONTROL_STATES) if (Object.hasOwn(node, key)) out[key] = node[key];
   if (root && node.nativeWindowHandle) out.nativeWindowHandle = node.nativeWindowHandle;
   if (Array.isArray(node.children) && node.children.length) out.children = node.children.map(child => summarizeTree(child, false));
   return out;
@@ -211,7 +215,7 @@ export async function budgetOcr(result, maxBytes, { save = spill } = {}) {
 // controls added, removed and changed since it. A missing base, another window,
 // another view, a truncated tree, or a change to more than 40 % of the controls
 // returns the whole tree, saying why.
-const DELTA_FIELDS = ['name', 'controlType', 'value', 'isEnabled', 'isOffscreen', 'hasKeyboardFocus', 'disabled', 'focused', 'offscreen'];
+const DELTA_FIELDS = ['name', 'controlType', 'value', 'isEnabled', 'isOffscreen', 'hasKeyboardFocus', 'disabled', 'focused', 'offscreen', ...CONTROL_STATES];
 function flatten(tree) {
   const nodes = new Map();
   const walk = (node, parentId) => {

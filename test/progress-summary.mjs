@@ -101,11 +101,11 @@ installActivity({on:(name,fn)=>handlers[name]=fn,effect:fn=>disposers.push(fn())
   }}});
 const session={id:'activity'},agent={session,phase:{kind:'running',turn:1}};
 try{
-  await handlers['tools/execute']({name:'windows_computer_use_snapshot',agent,arguments:{private:'SECRET'}},async()=>true);
+  await handlers['tools/execute']({name:'snapshot',agent,arguments:{private:'SECRET'}},async()=>true);
   assert.equal(requested,0);
   handlers['session/event']({id:'other'},{type:'assistant/chunk',data:{turn:1,chunk:{type:'text-delta',text:'OTHER_SESSION_SECRET'}}});
   liveSettings={...liveSettings,progressOverlayMode:'summary'};
-  await handlers['tools/execute']({name:'windows_computer_use_wait',agent},async()=>true);await settle();
+  await handlers['tools/execute']({name:'wait',agent},async()=>true);await settle();
   assert.ok(requested>0);assert.equal(JSON.parse(await readFile(activityFile,'utf8')).progress.summary,'正在检查页面。');
   assert.ok(!(await readFile(activityFile,'utf8')).includes('SECRET'),'Call arguments never reach the overlay data');
   const before=requested;handlers['session/event'](session,{type:'turn/end',data:{turn:1,reason:{kind:'completed'}}});await settle();
@@ -125,7 +125,7 @@ try{
   const send=(attemptId,text)=>{for(let at=0;at<text.length;at+=97)stream({type:'chunk',attemptId,chunk:{type:'text-delta',text:text.slice(at,at+97)}});};
   const finish=turn=>{on['session/event'](who,{type:'turn/end',data:{turn,reason:{kind:'completed'}}});return JSON.parse(readFileSync(file,'utf8')).progress;};
   try{
-    await on['tools/execute']({name:'mcp__wincu__windows_computer_use_wait',arguments:{},agent:running(1),signal:new AbortController().signal},async()=>true);
+    await on['tools/execute']({name:'mcp__cu-mcp__wait',arguments:{},agent:running(1),signal:new AbortController().signal},async()=>true);
     stream({type:'start',attemptId:'r1',turn:1,step:2});send('r1',reply);
     await new Promise(resolve=>setTimeout(resolve,1100));
     const streaming=JSON.parse(readFileSync(file,'utf8')).progress.steps.at(-1).reply;
@@ -134,7 +134,7 @@ try{
     assert.ok(last.reply.startsWith('ReplyLine0000.'),'A finished long reply starts at its beginning');
     assert.ok(last.reply.endsWith('…'));assert.equal(last.reply.length,1200);assert.equal(done.reply,last.reply);
     // A retried attempt's start is dropped with its text, and a short reply is unchanged.
-    await on['tools/execute']({name:'mcp__wincu__windows_computer_use_wait',arguments:{},agent:running(2),signal:new AbortController().signal},async()=>true);
+    await on['tools/execute']({name:'mcp__cu-mcp__wait',arguments:{},agent:running(2),signal:new AbortController().signal},async()=>true);
     stream({type:'start',attemptId:'r2',turn:2,step:3});send('r2','ABANDONED_START '+reply);
     stream({type:'end',attemptId:'r2',outcome:{kind:'abandoned'}});
     stream({type:'start',attemptId:'r3',turn:2,step:3});send('r3','Short final reply.');
@@ -227,7 +227,7 @@ try{
   try {
     // Without a trusted turn boundary, PLAN_REQUIRED must NOT block standalone desktop calls.
     const noTurnCall = tracker.onCallStart({
-      tool: 'windows_computer_use_click',
+      tool: 'click',
       requestId: 'c1',
       scopeKey: 'desktop',
       progressToken: 'tok-1',
@@ -240,7 +240,7 @@ try{
     const blocked = tracker.onCallStart({
       sessionId: 's1',
       turn: 1,
-      tool: 'windows_computer_use_click',
+      tool: 'click',
       requestId: 'c2',
       scopeKey: 'desktop',
     });
@@ -251,7 +251,7 @@ try{
     const planCall = tracker.onCallStart({
       sessionId: 's1',
       turn: 1,
-      tool: 'windows_computer_use_click',
+      tool: 'click',
       requestId: 'c3',
       scopeKey: 'desktop',
       args: { plan: ['Open settings', 'Verify toggle', 'Report result'], task: 1 },
@@ -260,8 +260,8 @@ try{
     tracker.onCallEnd({ callKey: planCall.callKey, ok: true });
 
     // Concurrent browser sessions execute simultaneously without COMPUTER_USE_BUSY.
-    const b1 = tracker.onCallStart({ sessionId: 's1', turn: 1, tool: 'windows_computer_use_screenshot', requestId: 'b1', scopeKey: 'browser:alpha', browserSession: 'alpha', progressToken: 'p-a' });
-    const b2 = tracker.onCallStart({ sessionId: 's1', turn: 1, tool: 'windows_computer_use_screenshot', requestId: 'b2', scopeKey: 'browser:beta', browserSession: 'beta', progressToken: 'p-b' });
+    const b1 = tracker.onCallStart({ sessionId: 's1', turn: 1, tool: 'screenshot', requestId: 'b1', scopeKey: 'browser:alpha', browserSession: 'alpha', progressToken: 'p-a' });
+    const b2 = tracker.onCallStart({ sessionId: 's1', turn: 1, tool: 'screenshot', requestId: 'b2', scopeKey: 'browser:beta', browserSession: 'beta', progressToken: 'p-b' });
     assert.equal(b1.allowed, true);
     assert.equal(b2.allowed, true);
     assert.equal(tracker.getState().activeCallCount, 2);

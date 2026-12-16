@@ -12,9 +12,8 @@ import { createHostPortRegistry, listControlInstances, sendControlCommand } from
 import { createLegacyProtocol } from '../../../mcp/protocol.mjs';
 import { McpTestClient } from '../../mcp-test-client.mjs';
 
-const prefix = 'windows_computer_use_';
 const rpc = (id, method, params = {}) => ({ jsonrpc: '2.0', id, method, params });
-const tool = (id, name, args = {}, meta) => rpc(id, 'tools/call', { name: prefix + name, arguments: args, _meta: meta });
+const tool = (id, name, args = {}, meta) => rpc(id, 'tools/call', { name: name, arguments: args, _meta: meta });
 const reply = value => ({ content: [{ type: 'text', text: value }] });
 const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:WCU_)/i.test(key)));
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-d1-application-'));
@@ -91,7 +90,7 @@ try {
   const first = requests[0];
   assert.equal(first.domain, 'browser');
   assert.equal(first.op, 'tool.call');
-  assert.deepEqual(first.payload, { name: prefix + 'set_value', arguments: args, grants: null,
+  assert.deepEqual(first.payload, { name: 'set_value', arguments: args, grants: null,
     sessionCapabilities: { computerUse: false, browser: true }, imageMode: 'file' });
   assert.deepEqual({ ...first.ctx, signal: undefined, deadlineMonoMs: undefined, deadlineMs: undefined }, {
     connectionId: 'a', principal: 'http-client:a', requestId: 4, browserSession: 'ExactCase', turnId: null,
@@ -210,9 +209,9 @@ try {
     trustedTurn: false, configRevision: 1, stopGeneration: 0, deadlineMs: Date.now() + 10000,
     deadlineMonoMs: performance.now() + 10000, signal: new AbortController().signal };
   const capabilities = { computerUse: false, browser: true };
-  assert.equal((await execute({ name: prefix + 'wait', arguments: { milliseconds: 1 }, grants: null,
+  assert.equal((await execute({ name: 'wait', arguments: { milliseconds: 1 }, grants: null,
     sessionCapabilities: capabilities }, ctx)).isError, undefined);
-  assert.match((await execute({ name: prefix + 'set_value', arguments: args, grants: null,
+  assert.match((await execute({ name: 'set_value', arguments: args, grants: null,
     sessionCapabilities: capabilities }, ctx)).content[0].text, /browser domain/);
   await execute.close();
 
@@ -234,7 +233,7 @@ try {
     transportInfo: ctx, createDesktopExecutor: createBrokerDesktopExecutor,
   });
   try {
-    const result = await desktopAdapter.request('desktop', 'tool.call', { name: prefix + 'health', arguments: {}, grants: null,
+    const result = await desktopAdapter.request('desktop', 'tool.call', { name: 'health', arguments: {}, grants: null,
       sessionCapabilities: { computerUse: true, browser: false } }, ctx);
     assert.equal(result.isError, undefined, result.content[0].text);
     assert.equal(JSON.parse(result.content[0].text).syntheticWorker, true);
@@ -255,7 +254,7 @@ try {
     const alice = { ...ctx, principal: 'http-client:alice', connectionId: 'alice' };
     const bob = { ...ctx, principal: 'http-client:bob', connectionId: 'bob' };
     const tree = async (scope, treeDeltaBase, nativeWindowHandle = 42) => {
-      const result = await scopedDesktop({ name: prefix + 'accessibility_tree',
+      const result = await scopedDesktop({ name: 'accessibility_tree',
         arguments: { nativeWindowHandle, treeDeltaBase }, grants: null,
         sessionCapabilities: { computerUse: true, browser: false } }, scope);
       assert.equal(result.isError, undefined, result.content[0].text);
@@ -286,8 +285,8 @@ try {
   const client = new McpTestClient(process.execPath, [server], { cwd: root, env: { ...env, WCU_BROWSER_LANE: 'off' } });
   try {
     await client.init();
-    assert.equal((await client.call(prefix + 'wait', { milliseconds: 1 })).isError, undefined);
-    const health = await client.call(prefix + 'health', {});
+    assert.equal((await client.call('wait', { milliseconds: 1 })).isError, undefined);
+    const health = await client.call('health', {});
     assert.equal(health.isError, undefined);
     assert.equal(JSON.parse(health.content[0].text).computerUseEnabled, false);
     const controlRoot = startup().paths.controlRoot;
@@ -298,7 +297,7 @@ try {
     }
     assert.ok(instance);
     const receipt = (await sendControlCommand({ controlRoot, action: 'diagnostics.recent', env })).result;
-    assert.deepEqual(receipt.calls.map(call => call.tool), [prefix + 'wait', prefix + 'health']);
+    assert.deepEqual(receipt.calls.map(call => call.tool), ['wait', 'health']);
     assert.ok(receipt.calls.every(call => call.outcome === 'ok' && Number.isFinite(call.durationMs)));
     const { stdout } = await promisify(execFile)(process.execPath, [cli, 'config', 'get', 'concurrency.brokerMode'], { cwd: root, env });
     assert.equal(JSON.parse(stdout).value, 'off');

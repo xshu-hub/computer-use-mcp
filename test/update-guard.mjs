@@ -110,7 +110,7 @@ if (process.platform === 'win32') {
   control.disabledForTest = false;
   try {
     await client.init();
-    const listed = await client.call('windows_computer_use_list_windows', {});
+    const listed = await client.call('list_windows', {});
     assert.ok(!listed.isError, 'the installed copy answers: ' + JSON.stringify(listed.content?.[0]?.text ?? '').slice(0, 300));
     await control.command('status');
     const { probeReplaceable: probeInstalled } = await import(pathToFileURL(path.join(installed, 'mcp', 'update-guard.mjs')).href);

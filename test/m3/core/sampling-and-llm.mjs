@@ -354,7 +354,7 @@ test('application HTTP session carries parsed LLM and request-local sampling for
   });
   assert.equal(context.llm.endpoint, loopback.endpoint);
   assert.equal(context.llm.getCredential(), '');
-  await session.executor.callTool(context, 'windows_computer_use_wait', { milliseconds: 1 });
+  await session.executor.callTool(context, 'wait', { milliseconds: 1 });
   assert.equal(seen.at(-1).llm.provider, 'openai-compatible');
   assert.equal(seen.at(-1).requestId, 20);
   await assert.rejects(seen.at(-1).sampleMessage(prompt), { code: 'WCU_SAMPLING_UNAVAILABLE' });
@@ -422,7 +422,7 @@ for (const protocol of ['legacy', 'modern']) {
     const store = createHttpPairingStore({ controlRoot: startup.paths.controlRoot, env });
     const client = await store.pair({ label: 'Sampling test' });
     const other = await store.pair({ label: 'Other principal' });
-    const name = 'windows_computer_use_wait';
+    const name = 'wait';
     let executions = 0;
     const listener = await serveHttp({ startup, env, protocol, port: 0,
       ...(protocol === 'modern' && { loadModernSdk: () => importSdk('@modelcontextprotocol/server') }),

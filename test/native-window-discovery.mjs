@@ -11,7 +11,7 @@ const utility=path.join(moduleRoot,'Microsoft.PowerShell.Utility');await mkdir(u
 await writeFile(path.join(utility,'Microsoft.PowerShell.Utility.psd1'),"@{ModuleVersion='99.0.0';RootModule='Microsoft.PowerShell.Utility.psm1';FunctionsToExport=@('Add-Type','ConvertFrom-Json');CmdletsToExport=@();AliasesToExport=@()}\n");
 await writeFile(path.join(utility,'Microsoft.PowerShell.Utility.psm1'),"function Add-Type { throw 'SHADOW_UTILITY_SELECTED' }; function ConvertFrom-Json { throw 'SHADOW_UTILITY_SELECTED' }\n");
 const client=new McpTestClient(process.execPath,[fileURLToPath(new URL('../mcp/server.mjs',import.meta.url))],{env:{...process.env,PSModulePath:moduleRoot,WINDOWS_CU_POWERSHELL:process.env.WINDOWS_CU_POWERSHELL||'pwsh'}});
-const call=(name,args)=>client.request('tools/call',{name:'windows_computer_use_'+name,arguments:args},15000);
+const call=(name,args)=>client.request('tools/call',{name:name,arguments:args},15000);
 try{
   await client.init();
   let sample;

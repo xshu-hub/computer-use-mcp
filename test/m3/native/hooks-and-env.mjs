@@ -212,7 +212,7 @@ async function backendIdle() {
           WCU_SETTINGS_JSON: JSON.stringify({ computerUseEnabled: true, browser: { enabled: false } }) },
       });
       const pids = async () => (await readFile(counter, 'utf8')).trim().split(/\s+/).map(item => Number(item.slice(6)));
-      const probe = async () => parseToolJson(await client.call('windows_computer_use_list_windows', {}));
+      const probe = async () => parseToolJson(await client.call('list_windows', {}));
       try {
         await client.init();
         await probe();

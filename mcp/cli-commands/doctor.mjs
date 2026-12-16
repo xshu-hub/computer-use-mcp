@@ -1,7 +1,7 @@
 // Standalone CLI command module for `doctor` diagnostics & bounded redacted
 // multi-instance `diagnostics.recent` aggregation (M2 D2, contracts-m2 §1/§5).
 // Supports:
-//   computer-use-mcp doctor [--instance <id>] [--vision] [--export <path>]
+//   cu-mcp doctor [--instance <id>] [--vision] [--export <path>]
 import { redactedConfigSummary } from '../config.mjs';
 import {
   browserVersions,

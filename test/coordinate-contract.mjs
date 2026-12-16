@@ -137,11 +137,11 @@ try {
   const listed = (await client.request('tools/list')).tools;
   const byName = new Map(listed.map(t => [t.name, t]));
   for (const short of ['click', 'double_click', 'move', 'drag', 'scroll', 'element_info', 'move_window']) {
-    const tool = byName.get(`windows_computer_use_${short}`);
+    const tool = byName.get(short);
     assert.ok(tool, `Missing tool ${short}`);
     assert.match(tool.description, /physical/i, `${short} advertised description must mention physical pixels`);
     assert.match(tool.description, /not DPI-scaled/i, `${short} advertised description must state not DPI-scaled`);
-    const described = JSON.parse((await client.call('windows_computer_use_tools', { operation: 'describe', names: [short] })).content[0].text);
+    const described = JSON.parse((await client.call('tools', { operation: 'describe', names: [short] })).content[0].text);
     assert.match(described.description, /physical/i, `${short} full description must mention physical pixels`);
     if (short !== 'drag') {
       assert.match(described.inputSchema.properties.x.description, /physical/i, `${short}.x schema must mention physical pixels`);
@@ -153,10 +153,10 @@ try {
       assert.match(described.description, /CSS/i, `${short} must contrast browserTab CSS viewport pixels`);
     }
   }
-  const healthTool = byName.get('windows_computer_use_health');
+  const healthTool = byName.get('health');
   assert.match(healthTool.description, /dpiScale/i);
 
-  const healthResp = await client.call('windows_computer_use_health', {});
+  const healthResp = await client.call('health', {});
   assert.notEqual(healthResp.isError, true, JSON.stringify(healthResp));
   liveHealth = JSON.parse(healthResp.content[0].text);
   assert.equal(liveHealth.coordinateSpace, 'physical-pixels');

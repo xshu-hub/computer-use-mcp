@@ -20,7 +20,7 @@ import { startHttpFixture } from './http-fixture.mjs';
 import { assertTarballZeroNodeModules, buildZeroInjectionEnv } from './prod-entry-framework.mjs';
 
 const scratch = await mkdtemp(path.join(os.tmpdir(), 'wcu-m3-prod-'));
-const waitTool = 'windows_computer_use_wait';
+const waitTool = 'wait';
 const summaryText = 'Synthetic progress from the associated client.';
 const answer = { role: 'assistant', content: { type: 'text', text: summaryText }, model: 'offline-client' };
 const reviewApp = 'win:notepad';

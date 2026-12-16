@@ -5,6 +5,7 @@
 // drags the file there. Nothing leaves this computer unless the user attaches
 // it. Local paths, the user name and the computer name are replaced, typed
 // text is kept as its length only, and no screenshot is added.
+import { hostToolName as shortName, isHostTool as desktopCall } from './catalog.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { existsSync, lstatSync, fstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs';
 import os from 'node:os';
@@ -75,8 +76,6 @@ function omitSensitiveLine(line) {
     || (normalized !== line && (normalized.search(WINDOWS_PATH) >= 0 || WINDOWS_PATH_ON_SLASHES.test(normalized)));
 }
 
-const desktopCall = name => /^(?:mcp__wincu__)?windows_computer_use_[a-z_]+$/.test(String(name ?? ''));
-const shortName = name => String(name ?? '').replace(/^(?:mcp__wincu__)?windows_computer_use_/, '');
 const parseArgs = value => {
   if (typeof value === 'string') try { return JSON.parse(value); } catch { return {}; }
   return value && typeof value === 'object' ? value : {};

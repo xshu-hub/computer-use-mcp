@@ -92,7 +92,7 @@ const results = [];
 async function call(client, label, fixture) {
   const args = { nativeWindowHandle: fixture.ready.hwnd, viewMode: 'raw', detailLevel: 'compact', maxDepth: 12, maxNodes: 300 };
   const start = performance.now();
-  const response = await client.call('windows_computer_use_accessibility_tree', args);
+  const response = await client.call('accessibility_tree', args);
   const wallMs = Math.round(performance.now() - start);
   assert.ok(!response.isError, `${label}/${fixture.page}: ${JSON.stringify(response)}`);
   const text = response.content.find(c => c.type === 'text')?.text;

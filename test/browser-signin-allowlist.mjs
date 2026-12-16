@@ -151,35 +151,35 @@ import { McpTestClient } from './mcp-test-client.mjs';
   assert.ok(promptInstr.includes('"agent:new-tab"'), 'Routing instructions must recommend agent:new-tab for external isolated opens');
 
   // Synchronous policy tightening gate in mcp/policy.mjs (pre-execute & execute)
-  assert.equal(isBrowserSignInGatedCall('windows_computer_use_set_value', { elementId: 'new-tab', value: 'https://example.com' }), true);
-  assert.equal(isBrowserSignInGatedCall('windows_computer_use_list_windows', {}), true);
-  assert.equal(isBrowserSignInGatedCall('windows_computer_use_click', { nativeWindowHandle: 123 }), false);
+  assert.equal(isBrowserSignInGatedCall('set_value', { elementId: 'new-tab', value: 'https://example.com' }), true);
+  assert.equal(isBrowserSignInGatedCall('list_windows', {}), true);
+  assert.equal(isBrowserSignInGatedCall('click', { nativeWindowHandle: 123 }), false);
   {
     let pending = true;
     const hooks = {};
     const fakeCtx = { on: (name, fn) => { hooks[name] = fn; return () => {}; } };
     installHostPolicy(fakeCtx, { browserSignInPending: () => pending });
     const preDenied = await hooks['tools/pre-execute'](
-      { name: 'windows_computer_use_set_value', arguments: JSON.stringify({ elementId: 'new-tab', value: 'https://github.com' }) },
+      { name: 'set_value', arguments: JSON.stringify({ elementId: 'new-tab', value: 'https://github.com' }) },
       async () => ({ kind: 'allow' })
     );
     assert.equal(preDenied.kind, 'deny');
     assert.match(preDenied.reason, /WCU_BROWSER_SIGNIN_APPLYING/);
     const preDesktopOk = await hooks['tools/pre-execute'](
-      { name: 'windows_computer_use_click', arguments: JSON.stringify({ nativeWindowHandle: 123 }) },
+      { name: 'click', arguments: JSON.stringify({ nativeWindowHandle: 123 }) },
       async () => ({ kind: 'allow' })
     );
     assert.equal(preDesktopOk.kind, 'allow');
     await assert.rejects(
       () => hooks['tools/execute'](
-        { name: 'windows_computer_use_click', arguments: JSON.stringify({ browserTab: 't1', elementId: 't1:1' }) },
+        { name: 'click', arguments: JSON.stringify({ browserTab: 't1', elementId: 't1:1' }) },
         async () => ({ ok: true })
       ),
       /WCU_BROWSER_SIGNIN_APPLYING/
     );
     pending = false;
     const preAllowed = await hooks['tools/pre-execute'](
-      { name: 'windows_computer_use_set_value', arguments: JSON.stringify({ elementId: 'new-tab', value: 'https://github.com' }) },
+      { name: 'set_value', arguments: JSON.stringify({ elementId: 'new-tab', value: 'https://github.com' }) },
       async () => ({ kind: 'allow' })
     );
     assert.equal(preAllowed.kind, 'allow');
@@ -385,7 +385,7 @@ async function startServer(env = {}) {
 }
 
 async function call(client, tool, args, expectErrorPattern) {
-  const response = await client.call('windows_computer_use_' + tool, args);
+  const response = await client.call(tool, args);
   const fullText = response.content.map(c => c.text ?? '').join('\n');
   if (expectErrorPattern) {
     assert.equal(response.isError, true, `Expected error matching ${expectErrorPattern}, got OK: ${fullText}`);

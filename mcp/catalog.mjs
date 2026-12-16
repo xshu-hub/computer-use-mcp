@@ -40,6 +40,13 @@ export const TOOL_CATALOG = Object.freeze([
 ].map(Object.freeze));
 
 export const TOOL_NAMES = Object.freeze(TOOL_CATALOG.map(tool=>tool.name));
+// Host hooks can see a namespaced call. The MCP wire accepts only catalog names.
+export function hostToolName(name) {
+  return typeof name === 'string' ? name.replace(/^mcp__cu-mcp__/, '') : '';
+}
+export function isHostTool(name) {
+  return TOOL_NAMES.includes(hostToolName(name));
+}
 export const LITE_TOOL_NAMES = Object.freeze(TOOL_CATALOG.filter(tool=>tool.lite).map(tool=>tool.name));
 export const DESKTOP_ONLY_TOOLS = new Set(TOOL_CATALOG.filter(tool=>tool.desktopOnly).map(tool=>tool.name));
 export const BROWSER_CAPABLE_TOOLS = new Set(TOOL_CATALOG.filter(tool=>tool.browserCapable).map(tool=>tool.name));
@@ -90,8 +97,7 @@ export const BACKGROUND_FIRST = new Set(TOOL_CATALOG.filter(tool=>tool.backgroun
 export const INTERRUPTIBLE_ACTIONS = new Set(TOOL_CATALOG.filter(tool=>tool.interruptible).flatMap(tool=>[tool.name,tool.backend??tool.name]));
 const byAction = new Map(TOOL_CATALOG.flatMap(tool=>[[tool.name,tool],...(tool.backend?[[tool.backend,tool]]:[])]));
 export function isToolAvailableForComponents(name,{computerUseEnabled=true,browserEnabled=true}={}) {
-  const short=String(name??'').replace(/^windows_computer_use_/,'');
-  const tool=byAction.get(short);
+  const tool=byAction.get(name);
   if(!tool)return false;
   if(tool.management)return true;
   if(tool.desktopOnly)return Boolean(computerUseEnabled);
@@ -123,7 +129,7 @@ export function isQuietCall(action,args={}) {
   return action==='click'&&(args.dispatch??'auto')==='auto'&&(args.button??'left')==='left';
 }
 export function toolAnnotations(name) {
-  const tool=byAction.get(String(name).replace(/^windows_computer_use_/,''));
+  const tool=byAction.get(name);
   if(!tool)throw Error('Tool missing from catalog: '+name);
   return {
     readOnlyHint:tool.readOnly===true,
@@ -135,7 +141,8 @@ export function toolAnnotations(name) {
 
 // The first-call plan check is shared by stdio and the progress tracker.
 export function isDesktopTool(name=''){
-  return /^(?:mcp__wincu__)?windows_computer_use_(?!health$|tools$)[a-z_]+$/.test(name);
+  const tool = hostToolName(name);
+  return tool !== 'health' && tool !== 'tools' && TOOL_NAMES.includes(tool);
 }
 
 export const PLAN_REQUIRED="PLAN_REQUIRED: Nothing was done. The first Computer Use MCP call of each turn must include plan, the turn's 3–6 main tasks, short, in the user's language, and task, the 1-based plan task it serves. Repeat this call with plan and task.";

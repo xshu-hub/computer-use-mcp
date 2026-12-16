@@ -5,6 +5,14 @@ import { cp, mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { McpTestClient } from './mcp-test-client.mjs';
+import { actionStatus, toolError } from '../mcp/tool-executor.mjs';
+assert.equal(actionStatus({verification: 'observed'}), 'verified');
+assert.equal(actionStatus({verification: 'sent'}), 'executed');
+assert.equal(actionStatus({verified: false}), 'uncertain');
+assert.equal(actionStatus({verification: 'unconfirmed', timedOut: true, conclusive: false}), 'uncertain');
+assert.equal(actionStatus({verification: 'unconfirmed', timedOut: true, conclusive: true}), 'failed');
+assert.equal(actionStatus({verified: true, ok: false}), 'failed');
+assert.match(toolError(new Error('OCR language en-US is not installed')).content[0].text, /Omit language/);
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-batch-contract-'));
 await copyExtensionFixture(root);
 await cp(new URL('../mcp', import.meta.url), path.join(root, 'mcp'), { recursive: true, filter: source => !/^FILE_(LOG|INDEX|HISTORY)\./.test(path.basename(String(source))) && !String(source).endsWith('.file-log.lock') });
@@ -43,10 +51,13 @@ async function clientCase(label, test, extra = {}) {
   try { await client.init(); await test(client, marker); reports.push(label); }
   finally { client.child.stdin.end(); const timer = setTimeout(() => client.child.kill(), 5000); if (client.child.exitCode === null) await new Promise(resolve => client.child.once('exit', resolve)); clearTimeout(timer); }
 }
-const batch = (client, steps, extra = {}) => client.call('windows_computer_use_batch', { nativeWindowHandle: 101, steps, ...extra });
+const batch = (client, steps, extra = {}) => client.call('batch', { nativeWindowHandle: 101, steps, ...extra });
 await clientCase('complete', async (client, marker) => {
   const result = await batch(client, [step('one'), step('two'), step('three')]);
   assert.equal(result.isError, undefined); assert.equal(data(result).completed, 3);
+  assert.equal(data(result).actionStatus, 'executed');
+  assert.ok(data(result).steps.every(step => step.actionStatus === 'executed'));
+  assert.equal(result._meta['computer-use-mcp/actionStatus'], 'executed');
   assert.equal(result.content.filter(block => block.text === 'Final observation:').length, 1);
   assert.equal((await readFile(marker, 'utf8')).trim().split('\n').length, 3);
 });
@@ -54,6 +65,7 @@ const reason = scenario => scenario === 'close' ? 'targetClosed' : scenario;
 for (const scenario of ['navigation','newWindow','dialog','close','error','unconfirmed']) await clientCase(scenario, async (client, marker) => {
   const result = await batch(client, [step('one'), step(scenario), step('MUST_NOT_RUN')]);
   assert.equal(result.isError, true); assert.equal(data(result).stopReason, reason(scenario));
+  assert.equal(data(result).actionStatus, scenario === 'unconfirmed' ? 'uncertain' : 'failed');
   assert.ok(!(await readFile(marker, 'utf8')).includes('MUST_NOT_RUN'));
   assert.equal(data(result).steps.length, 2);
   assert.equal(data(result).afterLastStep, undefined);
@@ -99,19 +111,19 @@ await clientCase('disabled-action', async (client, marker) => {
 }, { WCU_ENABLED_TOOLS: JSON.stringify(['batch','set_value','accessibility_tree']) });
 await clientCase('cancel-partial-and-concurrency', async (client, marker) => {
   const id = client.next;
-  const pending = client.callWithMeta('windows_computer_use_batch', { nativeWindowHandle: 101,
+  const pending = client.callWithMeta('batch', { nativeWindowHandle: 101,
     steps: [step('one'), { action: 'wait', arguments: { milliseconds: 5000 } }, step('MUST_NOT_RUN')] }, { progressToken: 'batch-wait' });
   await client.waitForNotification(message => message.method === 'notifications/progress' && message.params.message === 'Waiting in batch');
   assert.ok(JSON.parse(await readFile(path.join(root,'cancel-partial-and-concurrency.state.json'),'utf8')).active>=1,'A batch holds its lease between actions');
-  const competing = await client.call('windows_computer_use_click', { x: 1, y: 1, nativeWindowHandle: 101 });
+  const competing = await client.call('click', { x: 1, y: 1, nativeWindowHandle: 101 });
   assert.equal(competing.isError, true); assert.match(competing.content[0].text, /COMPUTER_USE_BUSY/);
-  const other = await client.call('windows_computer_use_wait', { milliseconds: 1 });
+  const other = await client.call('wait', { milliseconds: 1 });
   assert.equal(other.isError, undefined);
   client.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } }) + '\n');
   const result = await pending;
   assert.equal(result.isError, true); assert.equal(data(result).stopReason, 'cancelled');
   assert.equal(data(result).completed, 1); assert.ok(!(await readFile(marker, 'utf8')).includes('MUST_NOT_RUN'));
   assert.equal(JSON.parse(await readFile(path.join(root,'cancel-partial-and-concurrency.state.json'),'utf8')).active,0);
-  assert.equal((await client.call('windows_computer_use_wait', { milliseconds: 1 })).isError, undefined, 'The batch must release its lease after cancellation');
+  assert.equal((await client.call('wait', { milliseconds: 1 })).isError, undefined, 'The batch must release its lease after cancellation');
 });
 console.log(JSON.stringify({ passed: true, cases: reports, root }));

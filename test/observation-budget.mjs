@@ -99,6 +99,17 @@ assert.ok(bytesOf(oversizedMatch) <= 2000 && oversizedMatch.budget.steps.include
 assert.equal(saved.at(-1).matched[0].text, oversizedName);
 
 // Deltas: start, the changes, and each fallback.
+const stateDeltas = new TreeDeltas();
+const stateSnapshot = fields => ({ tree: summarizeTree(node('window', 'Window', 'States', 0, [
+  node('check', 'CheckBox', 'Select', 1, [], fields), node('button', 'Button', 'Apply', 1),
+])) });
+const off = stateSnapshot({ checked: false, toggleState: 'off' });
+assert.equal(off.tree.children[0].checked, false);
+const mixed = stateSnapshot({ checked: null, toggleState: 'indeterminate' });
+assert.equal(mixed.tree.children[0].checked, null);
+const baseId = stateDeltas.apply('start', 'states', off).treeId;
+assert.deepEqual(stateDeltas.apply(baseId, 'states', mixed).delta.changed,
+  [{ id: 'check', checked: null, toggleState: 'indeterminate' }]);
 const deltas = new TreeDeltas(2);
 const key = 'window-4242';
 const first = deltas.apply('start', key, treeResult());
@@ -186,7 +197,7 @@ let lazy;
 const data = result => { assert.ok(!result.isError, result.content[0].text); return JSON.parse(result.content[0].text); };
 try {
   await client.init();
-  const call = (name, args) => client.call('windows_computer_use_' + name, args);
+  const call = (name, args) => client.call(name, args);
   const plain = data(await call('accessibility_tree', { nativeWindowHandle: 4242 }));
   assert.equal(plain.detailLevel, 'compact');
   assert.equal(plain.budget, undefined, 'without the new arguments nothing changes');
@@ -231,7 +242,7 @@ try {
   assert.match((await call('accessibility_tree', { nativeWindowHandle: 4242, maxBytes: 100 })).content[0].text, /INVALID_ARGUMENTS/);
   lazy = makeClient('lazy');
   await lazy.init();
-  const lazyCall = (name, args) => lazy.call('windows_computer_use_' + name, args);
+  const lazyCall = (name, args) => lazy.call(name, args);
   assert.ok(!(await lazyCall('tools', { operation: 'enable', names: ['accessibility_tree', 'snapshot', 'ocr'] })).isError);
   const target = { nativeWindowHandle: 4242 };
   for (const [tool, options] of [['accessibility_tree', target], ['snapshot', { ...target, includeScreenshot: false }], ['ocr', target]]) {

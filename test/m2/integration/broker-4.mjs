@@ -58,8 +58,8 @@ async function discover({ client }) {
   const { serverInfo } = await client.init(15000);
   const { tools } = await client.request('tools/list', {});
   const { resources } = await client.request('resources/list', {});
-  assert.equal(serverInfo.name, 'computer-use-mcp');
-  assert.deepEqual(tools.map(tool => tool.name), ['windows_computer_use_tools']);
+  assert.equal(serverInfo.name, 'cu-mcp');
+  assert.deepEqual(tools.map(tool => tool.name), ['tools']);
   assert.equal(resources.filter(resource => resource.uri.includes('://wiki/')).length, 6);
   assert.ok((await client.request('resources/read', { uri: resources[0].uri })).contents.length);
   assert.equal(client.invalidStdoutLines, 0);
@@ -87,8 +87,8 @@ async function status({ descriptor }) {
 }
 
 async function toolProbe({ client }) {
-  const directory = await client.call('windows_computer_use_tools', { operation: 'list' });
-  const health = await client.call('windows_computer_use_health');
+  const directory = await client.call('tools', { operation: 'list' });
+  const health = await client.call('health');
   assert.equal(directory.isError, undefined, directory.content[0].text);
   assert.equal(health.isError, true);
   assert.match(health.content[0].text, /^WCU_COMPUTER_USE_DISABLED\b/);

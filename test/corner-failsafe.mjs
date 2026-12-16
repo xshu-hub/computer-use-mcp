@@ -132,7 +132,7 @@ async function queryHealth(extraEnv = {}) {
   const client = new McpTestClient(process.execPath, [path.join(root, 'mcp', 'server.mjs')], { env });
   try {
     await client.init();
-    const res = await client.call('windows_computer_use_health', {});
+    const res = await client.call('health', {});
     assert.notEqual(res.isError, true, JSON.stringify(res));
     return JSON.parse(res.content[0].text);
   } finally {

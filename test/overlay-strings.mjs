@@ -19,7 +19,7 @@ for(const file of [...shipped].filter(name=>/^mcp\/.*\.(?:mjs|js)$/.test(name)))
   const source=await readFile(new URL('../'+file,import.meta.url),'utf8');
   for(const [,syntax,target] of source.matchAll(/(from\s*|import\s*\(\s*)['"](\.\.?\/[^'"]+)['"]/g)){
     const url=new URL(target,new URL('../'+file,import.meta.url));
-    const resolved=url.pathname.split('/').slice(-2).join('/');
+    const resolved=decodeURIComponent(url.pathname.slice(new URL('../',import.meta.url).pathname.length));
     if(syntax.startsWith('import') && reserved.has(resolved) && !existsSync(url))continue;
     assert.ok(shipped.has(resolved),`${file} loads ${target}, which package.json "files" leaves out`);
   }
@@ -77,19 +77,19 @@ assert.equal(isDefaultIndicatorText('Robot at work'), false);
 console.log('PASS language tags and the banner default');
 
 // Step names, the summary request and the adjustment preview in English.
-assert.equal(actionLabel('mcp__wincu__windows_computer_use_scroll',{},'en'),'Scroll the window');
-assert.equal(actionLabel('windows_computer_use_scroll',{browserTab:'t1'},'en'),'Scroll the page');
-assert.equal(actionLabel('windows_computer_use_set_value',{elementId:'t1:new-tab'},'en'),'Open a new tab');
-assert.equal(actionLabel('windows_computer_use_batch',{steps:[{action:'click'},{action:'type_text'},{action:'keypress'}]},'en'),'Run 3 actions: Click, Type text and more');
-assert.equal(actionLabel('windows_computer_use_batch',{steps:[{action:'click'}]},'en'),'Run 1 action: Click');
-assert.equal(actionLabel('windows_computer_use_batch',{steps:[{action:'click'},{action:'scroll'}]}),'连续执行 2 个操作：点击、滚动窗口');
+assert.equal(actionLabel('mcp__cu-mcp__scroll',{},'en'),'Scroll the window');
+assert.equal(actionLabel('scroll',{browserTab:'t1'},'en'),'Scroll the page');
+assert.equal(actionLabel('set_value',{elementId:'t1:new-tab'},'en'),'Open a new tab');
+assert.equal(actionLabel('batch',{steps:[{action:'click'},{action:'type_text'},{action:'keypress'}]},'en'),'Run 3 actions: Click, Type text and more');
+assert.equal(actionLabel('batch',{steps:[{action:'click'}]},'en'),'Run 1 action: Click');
+assert.equal(actionLabel('batch',{steps:[{action:'click'},{action:'scroll'}]}),'连续执行 2 个操作：点击、滚动窗口');
 assert.equal(actionLabel('web_search',{},'en'),'Search the web');
 const input=summaryInput({step:2,status:'done',intent:'Check the settings page.',steps:[{step:2,actions:[{label:'Read the page',state:'done'},{label:'Click',state:'error'}],reasoning:'Looking.',reply:'All set.'}]},2400,'en');
 assert.equal(input,'Task status: done; current step 2\nModel output at the start of the task: Check the settings page.\nStep 2: Read the page, Click (error)\n  Model output: Looking.\nReply to the user: All set.');
 assert.ok(!cjk.test(JSON.stringify(previewProgress('en'))));
 assert.equal(previewProgress('zh-CN').steps[0].actions[0].label,'打开新标签页');
 console.log('PASS English step names, summary input and preview');
-assert.equal(actionLabel('windows_computer_use_scroll',{},'ru-RU'),'Прокрутить окно');
-assert.equal(actionLabel('windows_computer_use_scroll',{browserTab:'t1'},'ru-RU'),'Прокрутить страницу');
+assert.equal(actionLabel('scroll',{},'ru-RU'),'Прокрутить окно');
+assert.equal(actionLabel('scroll',{browserTab:'t1'},'ru-RU'),'Прокрутить страницу');
 assert.equal(previewProgress('ru-RU').steps[0].actions[0].label,'Открыть новую вкладку');
 assert.ok(summaryInput({step:1,status:'done',steps:[{step:1,actions:[],reasoning:'Проверено.',reply:'Готово.'}]},2400,'ru-RU').startsWith('Состояние задачи: готово; сейчас шаг 1'));

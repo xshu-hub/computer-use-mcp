@@ -24,7 +24,7 @@ const parent = path.resolve(os.tmpdir());
 const scratch = await mkdtemp(path.join(parent, 'wcu-contract-'));
 const clean = Object.fromEntries(Object.entries(process.env)
   .filter(([key]) => !/^(?:WCU_|NODE_|WINDOWS_CU_|HF_|ELECTRON_)/i.test(key)));
-const manager = 'windows_computer_use_tools';
+const manager = 'tools';
 const custom = ['health', 'wait', 'tools'];
 const settings = value => ({ WCU_SETTINGS_JSON: JSON.stringify(value) });
 const modes = {

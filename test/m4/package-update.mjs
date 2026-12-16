@@ -24,7 +24,7 @@ const boot = async () => {
   try {
     await client.init(15000);
     const { tools } = await client.request('tools/list', {});
-    assert.ok(tools.some(tool => tool.name === 'windows_computer_use_health'));
+    assert.ok(tools.some(tool => tool.name === 'health'));
     return tools.map(tool => tool.name).sort();
   } finally { await client.closeAsync(5000); }
 };

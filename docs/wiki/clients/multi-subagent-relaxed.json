@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "computer-use": {
+    "cu-mcp": {
       "command": "C:\\Program Files\\nodejs\\node.exe",
       "args": [
         "C:\\Tools\\computer-use-mcp\\mcp\\server.mjs",

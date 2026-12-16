@@ -50,7 +50,7 @@ const launch = (extraEnv = {}) =>
   });
 let client = launch();
 async function invoke(name, args = {}, failure = false) {
-  const result = await client.call('windows_computer_use_' + name, args);
+  const result = await client.call(name, args);
   const message = result.content[0].text;
   assert.equal(!!result.isError, failure, message);
   return JSON.parse(message);

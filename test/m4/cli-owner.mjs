@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { withSite } from './fixture-site.mjs';
 import path from 'node:path';
-import { withClient, element, prefix, packageRoot } from './tools-client.mjs';
+import { withClient, element, packageRoot } from './tools-client.mjs';
 
 if (process.argv[2] === '--owner-child') {
   assert.ok(process.send);
@@ -22,9 +22,18 @@ if (process.argv[2] === '--owner-child') {
   process.stdout.write(JSON.stringify(result) + '\n');
   process.disconnect();
 } else {
-  const help = execFileSync(process.execPath, [path.join(packageRoot, 'mcp/cli.mjs'), '--help'],
+  const usage = (...args) => execFileSync(process.execPath, [path.join(packageRoot, 'mcp/cli.mjs'), ...args],
     { windowsHide: true, encoding: 'utf8', timeout: 15000 });
-  for (const hint of ['serve --http', 'http pair', 'http revoke', 'tools/call', 'skills/computer-use/SKILL.md']) {
+  const brief = usage('--help');
+  assert(brief.trim().split(/\r?\n/).length <= 10);
+  for (const name of ['install', 'doctor', 'ui', '--help --all']) assert(brief.includes(name));
+  assert.match(brief, /cu-mcp install/);
+  assert.doesNotMatch(brief, /computer-use-mcp/);
+  assert.doesNotMatch(brief, /http pair|tools\/call|--schema-compat/);
+  assert.equal(usage('help', 'install'), usage('install', '-h'));
+  assert.match(usage('install', '-h'), /--dry-run/);
+  const help = usage('--help', '--all');
+  for (const hint of ['serve --http', 'http pair', 'http revoke', 'tools/call']) {
     assert.ok(help.includes(hint), 'missing CLI guidance for ' + hint);
   }
   const report = await withSite(site => withClient({}, async ({ list, call }) => {
@@ -35,10 +44,9 @@ if (process.argv[2] === '--owner-child') {
       if (!['list', 'describe', 'call'].includes(op) || !args || typeof args !== 'object' || Array.isArray(args)) {
         throw new Error('Invalid command');
       }
-      const tools = (await list()).filter(t => t.name.startsWith(prefix)
-        && allowed.has(t.name.slice(prefix.length)) && t.inputSchema.properties.browserSession);
+      const tools = (await list()).filter(t => allowed.has(t.name) && t.inputSchema.properties.browserSession);
       if (op === 'list') return tools.map(t => t.name);
-      const tool = tools.find(t => t.name === prefix + name);
+      const tool = tools.find(t => t.name === name);
       if (!tool) throw new Error('Unknown tool');
       if (op === 'describe') return tool.inputSchema;
       if (Object.hasOwn(args, 'browserSession')) throw new Error('Owner selects the workspace');
@@ -64,7 +72,7 @@ if (process.argv[2] === '--owner-child') {
       return JSON.parse(stdout);
     }
     const invoke = (name, args, negative) => command('call', name, args, negative);
-    assert.deepEqual((await command('list')).sort(), [...allowed].map(name => prefix + name).sort());
+    assert.deepEqual((await command('list')).sort(), [...allowed].sort());
     assert.match((await invoke('batch', { actions: [] }, true)).error, /Unknown tool/);
     assert.ok((await command('describe', 'set_value')).properties.elementId);
     const opened = await invoke('set_value', { elementId: 'agent:new-tab', value: site.url + '/form/owner' });

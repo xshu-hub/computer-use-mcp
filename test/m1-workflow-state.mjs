@@ -190,7 +190,7 @@ try {
     const priorCases = process.env.WCU_TEST_CASE_DIR;
     process.env.WCU_TEST_CASE_DIR = casesDir;
     const callSave = id => protocol.handle({ jsonrpc: '2.0', id, method: 'tools/call', params: {
-      name: 'windows_computer_use_batch', arguments: { testCase: input },
+      name: 'batch', arguments: { testCase: input },
     } });
     try {
       await protocol.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {

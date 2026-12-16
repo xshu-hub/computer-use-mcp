@@ -12,7 +12,7 @@ try{
  const supported=new Set(['type','properties','additionalProperties','required','items','minItems','maxItems','enum','minLength','maxLength','pattern','minimum','maximum','description','default','title']);
  const visit=schema=>{for(const key of Object.keys(schema))assert(supported.has(key),'Unsupported schema keyword '+key);for(const child of Object.values(schema.properties??{}))visit(child);if(schema.items)visit(schema.items);};
  for(const tool of schemas)visit(tool.inputSchema);
- const keySchema=schemas.find(tool=>tool.name==='windows_computer_use_keypress').inputSchema;
+ const keySchema=schemas.find(tool=>tool.name==='keypress').inputSchema;
  assert.equal(keySchema.properties.thenKeys.maxItems,19);
  assert.equal(keySchema.properties.intervalMs.default,60);
  for(const args of [
@@ -22,17 +22,17 @@ try{
   {keys:['alt','h'],thenKeys:[['o']],browserTab:'t1a'},
   {keys:['alt','h'],thenKeys:[['o']],intervalMs:'60'},
  ]){
-  const result=await client.call('windows_computer_use_keypress',args);assert.equal(result.isError,true);assert.match(text(result),/INVALID_ARGUMENTS/);
+  const result=await client.call('keypress',args);assert.equal(result.isError,true);assert.match(text(result),/INVALID_ARGUMENTS/);
  }
  // plan and task: display-only arguments for the chat's task list. Every tool
  // but health and tools takes them; they are checked, then dropped before the action.
- for(const tool of schemas){const props=tool.inputSchema.properties??{},expected=!['windows_computer_use_health','windows_computer_use_tools'].includes(tool.name);assert.equal(Object.hasOwn(props,'plan'),expected,tool.name);assert.equal(Object.hasOwn(props,'task'),expected,tool.name);}
+ for(const tool of schemas){const props=tool.inputSchema.properties??{},expected=!['health','tools'].includes(tool.name);assert.equal(Object.hasOwn(props,'plan'),expected,tool.name);assert.equal(Object.hasOwn(props,'task'),expected,tool.name);}
  for(const [args,pattern] of [[{milliseconds:1,task:0},/task must be >= 1/],[{milliseconds:1,plan:'x'},/plan must be an array/],[{milliseconds:1,plan:['x'.repeat(41)]},/at most 40/],[{milliseconds:1,plan:Array(9).fill('x')},/too many items/]]){
-  const bad=await client.call('windows_computer_use_wait',args);assert.equal(bad.isError,true);assert.match(text(bad),pattern);
+  const bad=await client.call('wait',args);assert.equal(bad.isError,true);assert.match(text(bad),pattern);
  }
- {const planned=await client.call('windows_computer_use_wait',{milliseconds:1,plan:['打开 Edge','搜索'],task:2});assert.notEqual(planned.isError,true,text(planned));}
+ {const planned=await client.call('wait',{milliseconds:1,plan:['打开 Edge','搜索'],task:2});assert.notEqual(planned.isError,true,text(planned));}
  for(const [args,pattern]of [[{target:''},/at least/],[{target:'x'.repeat(40000)},/at most/],[{target:'fixture.exe',arguments:'x'.repeat(40000)},/at most/]]){
-  const result=await client.call('windows_computer_use_launch_app',args);assert.equal(result.isError,true);assert.match(text(result),pattern);
+  const result=await client.call('launch_app',args);assert.equal(result.isError,true);assert.match(text(result),pattern);
  }
 }finally{client.close();}
 // With the task list grouping calls by itself, the tools take neither argument.
@@ -46,7 +46,7 @@ const broken=path.join(root,'broken');await cp(new URL('../mcp',import.meta.url)
 await copyExtensionFixture(broken);
 await writeFile(path.join(broken,'scripts/windows-uia.ps1'),`param([switch]$Persistent)\n[Console]::WriteLine((@{type='ready';protocol=1;pid=$PID}|ConvertTo-Json -Compress));while($null -ne [Console]::ReadLine()){[Console]::WriteLine('not a JSON response')}`);
 const bad=new McpTestClient(process.execPath,[path.join(broken,'mcp/server.mjs')],{env:{...env,WCU_TEST_LEGACY_BACKEND:'1'}});
-try{await bad.init();const start=Date.now(),result=await bad.call('windows_computer_use_health',{});assert.match(text(result),/WCU_BACKEND_PROTOCOL_ERROR/);assert(Date.now()-start<5000,'Bad response must fail promptly');}finally{bad.close();}
+try{await bad.init();const start=Date.now(),result=await bad.call('health',{});assert.match(text(result),/WCU_BACKEND_PROTOCOL_ERROR/);assert(Date.now()-start<5000,'Bad response must fail promptly');}finally{bad.close();}
 const ps=spawn(process.env.WINDOWS_CU_POWERSHELL??'powershell.exe',['-NoProfile','-STA','-File',path.resolve(import.meta.dirname,'../scripts/windows-uia.ps1'),'-Persistent'],{env,windowsHide:true,stdio:['pipe','pipe','pipe']});
 try{
  const reply=await new Promise((resolve,reject)=>{let buffer='';const timer=setTimeout(()=>reject(Error('Bad request was silently dropped')),10000);ps.stdout.on('data',chunk=>{buffer+=chunk;const line=buffer.split(/\r?\n/).find(line=>line.startsWith('{')&&JSON.parse(line).type!=='ready');if(line){clearTimeout(timer);resolve(JSON.parse(line));}});ps.once('error',reject);ps.stdin.write('not JSON\n');});

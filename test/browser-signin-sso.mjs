@@ -433,7 +433,7 @@ async function startServer(extraEnv = {}) {
 
 async function call(client, tool, args, expectErrorPattern = null) {
   if (process.env.WCU_SSO_TRACE) console.error('[CALL]', tool, JSON.stringify(args).slice(0, 140));
-  const response = await client.call('windows_computer_use_' + tool, args);
+  const response = await client.call(tool, args);
   if (process.env.WCU_SSO_TRACE) console.error('[DONE]', tool, response.isError ? 'ERR' : 'OK');
   if (expectErrorPattern) {
     assert.equal(response.isError, true, `Expected error matching ${expectErrorPattern}, got: ${JSON.stringify(response)}`);

@@ -16,12 +16,11 @@ process.env.NODE_ENV = 'test';
 process.env.WCU_TEST_NO_TAKEOVER = '1';
 const { createServerConnection } = await import('../mcp/server.mjs');
 
-const prefix = 'windows_computer_use_';
 const start = performance.now();
 let next = 0;
 const request = (protocol, method, params) => protocol.handle({ jsonrpc: '2.0', method, params, id: ++next });
 const call = async (protocol, action, args, workspace) => (await request(protocol, 'tools/call', {
-  name: prefix + action, arguments: args, ...(workspace === undefined ? {} : { _meta: { [BROWSER_SESSION_META]: workspace } }),
+  name: action, arguments: args, ...(workspace === undefined ? {} : { _meta: { [BROWSER_SESSION_META]: workspace } }),
 })).result;
 const data = result => { assert.equal(result.isError, undefined, result.content[0].text); return JSON.parse(result.content[0].text); };
 const rejects = (result, pattern) => { assert.equal(result.isError, true); assert.match(result.content[0].text, pattern); };
@@ -198,7 +197,7 @@ test('C-173/C-174/C-176 component ceiling and global stop retain request isolati
   const f = fixture();
   const desktopOnly = f.open({ getBinding: () => ({ browser: false }) });
   const tools = (await request(desktopOnly, 'tools/list')).result.tools;
-  assert.equal(tools.find(t => t.name === prefix + 'snapshot').inputSchema.properties.browserSession, undefined);
+  assert.equal(tools.find(t => t.name === 'snapshot').inputSchema.properties.browserSession, undefined);
   rejects(await call(desktopOnly, 'set_value', { elementId: 'agent:new-tab', value: 'https://example.test/' }), /^WCU_BROWSER_DISABLED/);
 
   const subscriptions = new Set();

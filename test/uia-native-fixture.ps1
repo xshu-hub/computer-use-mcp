@@ -19,7 +19,7 @@ public class InactiveFixtureForm : System.Windows.Forms.Form {
 [void][InactiveFixtureForm]::SetProcessDpiAwarenessContext([IntPtr](-4))
 $form=New-Object InactiveFixtureForm
 $form.Text='WCU isolated native fixture'
-$form.Width=500;$form.Height=300
+$form.Width=500;$form.Height=380
 if ($env:WCU_TEST_WINDOW_X) {
   $form.StartPosition=[System.Windows.Forms.FormStartPosition]::Manual
   $form.Location=New-Object System.Drawing.Point ([int]$env:WCU_TEST_WINDOW_X),80
@@ -31,6 +31,23 @@ $button.Text='Fixture button';$button.Top=80;$button.Left=20
 # Background element actions report what reached the controls.
 $check=New-Object System.Windows.Forms.CheckBox
 $check.Text='Fixture check';$check.Top=120;$check.Left=20;$check.Width=160
+$mixed=New-Object System.Windows.Forms.CheckBox
+$mixed.Text='Mixed state';$mixed.Top=150;$mixed.Left=20;$mixed.Width=160
+$mixed.ThreeState=$true;$mixed.CheckState=[Windows.Forms.CheckState]::Indeterminate
+$marked=New-Object System.Windows.Forms.CheckBox
+$marked.Text='Selected state';$marked.Top=180;$marked.Left=20;$marked.Width=160;$marked.Checked=$true
+$slider=New-Object System.Windows.Forms.TrackBar
+$slider.AccessibleName='Fixture range';$slider.Top=170;$slider.Left=240;$slider.Width=200;$slider.Maximum=42;$slider.Value=7
+$locked=New-Object System.Windows.Forms.TextBox
+$locked.AccessibleName='Read only entry';$locked.Top=220;$locked.Left=20;$locked.ReadOnly=$true
+$masked=New-Object System.Windows.Forms.TextBox
+$masked.AccessibleName='Masked entry';$masked.Top=220;$masked.Left=240;$masked.UseSystemPasswordChar=$true;$masked.Text='MASKED_FIXTURE_VALUE'
+$choices=New-Object System.Windows.Forms.ListBox
+$choices.Top=260;$choices.Left=20;$choices.Height=65
+$choices.Items.AddRange(@('Choice A','Choice B'));$choices.SelectedIndex=1
+$combo=New-Object System.Windows.Forms.ComboBox
+$combo.AccessibleName='Fixture options';$combo.Top=260;$combo.Left=240
+$combo.Items.AddRange(@('Small','Large'));$combo.SelectedIndex=0
 $script:clicks=0
 $button.Add_Click({$script:clicks++;[Console]::WriteLine((@{clicks=$script:clicks}|ConvertTo-Json -Compress))})
 $check.Add_CheckedChanged({[Console]::WriteLine((@{checked=$check.Checked}|ConvertTo-Json -Compress))})
@@ -40,6 +57,7 @@ $lines=New-Object System.Windows.Forms.TextBox
 $lines.Name='fixture-lines';$lines.AccessibleName='Fixture lines';$lines.Multiline=$true;$lines.ScrollBars='Vertical'
 $lines.Top=40;$lines.Left=240;$lines.Width=220;$lines.Height=120;$lines.Text=((1..60|ForEach-Object{"line $_"}) -join "`r`n")
 $form.Controls.Add($edit);$form.Controls.Add($button);$form.Controls.Add($check);$form.Controls.Add($lines)
+$form.Controls.AddRange(@($mixed,$marked,$slider,$locked,$masked,$choices,$combo))
 $timer=New-Object System.Windows.Forms.Timer
 $timer.Interval=100
 $script:last=0

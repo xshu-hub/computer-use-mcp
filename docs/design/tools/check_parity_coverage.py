@@ -12,7 +12,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-PREFIX = "windows_computer_use_"
 TOOL_KEYS = {"name", "description", "inputSchema", "annotations"}
 HINTS = {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"}
 SESSION_TOOLS = {
@@ -160,7 +159,7 @@ def check_catalogues(actual, contract, check_scope):
         for view, names in views.items():
             label = f"{mode}/{view}"
             listing = actual[mode][view]
-            compare([t["name"] for t in listing], [PREFIX + name for name in names], label + ".order")
+            compare([t["name"] for t in listing], names, label + ".order")
             for name, tool in zip(names, listing):
                 where = f"{label}.{name}"
                 check_keys(tool, TOOL_KEYS, where)
@@ -325,7 +324,7 @@ def negative_cases(actual, contract, variables, text):
         reject(label, fragment, lambda: check_runtime(sample, contract))
 
     def tool(sample, name, mode="auto", projection="list"):
-        return next(t for t in sample["catalogues"][mode][projection] if t["name"] == PREFIX + name)
+        return next(t for t in sample["catalogues"][mode][projection] if t["name"] == name)
 
     def props(*args):
         return tool(*args)["inputSchema"]["properties"]

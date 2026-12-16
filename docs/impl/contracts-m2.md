@@ -233,7 +233,7 @@ type ToolCall = {
 
 ## 5. 双时代回环 Streamable HTTP 与多实例诊断
 
-- **入口与互斥**：生产入口为 `computer-use-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]`（默认 `127.0.0.1`、端口 `0`、`legacy`），与 `--stdio` 互斥；`node mcp/server.mjs --http ...` 路由至同一启动器。就绪后在 stderr 打印监听 URL。收到停止信号或同用户 `http stop --instance <id>` 时，先停止接纳新请求，再异步关闭活跃应用会话、传输监听器并注销端口。
+- **入口与互斥**：生产入口为 `cu-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]`（默认 `127.0.0.1`、端口 `0`、`legacy`），与 `--stdio` 互斥；`node mcp/server.mjs --http ...` 路由至同一启动器。就绪后在 stderr 打印监听 URL。收到停止信号或同用户 `http stop --instance <id>` 时，先停止接纳新请求，再异步关闭活跃应用会话、传输监听器并注销端口。
 - **配对与账本**：`http pair --name <label> [--out <private-file>]` 生成唯一 `clientId` 与 32 字节无填充 base64url Bearer 令牌，单次输出至 stdout 或以私有权限、拒覆盖方式原子写入 `--out` 文件。`http list` 只读返回 `clientId/label/createdAt/revokedAt`。`<controlRoot>/http-pairings.json` 通过 `<controlRoot>/http-pairings.lock` 原子更新，全链路采用当前用户私有权限；`tokenDigest` 为完整 Bearer UTF-8 字符串的小写 64 字符 SHA-256，校验使用恒时比较，账本损坏或不可读时拒绝放行：
 
 ```json

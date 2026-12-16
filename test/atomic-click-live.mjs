@@ -18,7 +18,7 @@ const env={...process.env,WCU_TEST_NO_TAKEOVER:'0',WCU_SETTINGS_JSON:JSON.string
 for(const key of ['WCU_CONFIG_FILE','WCU_STATE_FILE','WCU_ACTIVITY_FILE','WCU_LAYOUT_FILE','WCU_APPROVAL_SECRET','WCU_APPROVAL_LEDGER','WCU_HOST_PID'])delete env[key];
 const client=new McpTestClient(process.execPath,[path.join(import.meta.dirname,'../mcp/server.mjs')],{env});
 const until=async fn=>{const end=Date.now()+30000;while(!fn()){assert.equal(fixture.exitCode,null,stderr);if(Date.now()>end)throw Error('Owned fixture timed out');await delay(30)}};
-const call=async(name,args)=>{const r=await client.call('windows_computer_use_'+name,args);assert.notEqual(r.isError,true,JSON.stringify(r).slice(0,1500));return JSON.parse(r.content[0].text)};
+const call=async(name,args)=>{const r=await client.call(name,args);assert.notEqual(r.isError,true,JSON.stringify(r).slice(0,1500));return JSON.parse(r.content[0].text)};
 let report,clickResult,foundControls;
 try{
  await client.init();await until(()=>state.ready);

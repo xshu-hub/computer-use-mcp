@@ -404,7 +404,8 @@ function extractDedicatedEnvOverrides(env = {}, notices = []) {
         if (repaired.repaired.length) notices.push(`Repaired WCU_ENABLED_TOOLS (${repaired.repaired.join('; ')})`);
         if (repaired.entries['tools.enabledTools']) {
           entries['tools.enabledTools'] = repaired.entries['tools.enabledTools'];
-          if (!entries['tools.preset'] || entries['tools.preset'] === 'full') entries['tools.preset'] = 'auto';
+          // An explicit allowlist also limits lite and on-demand startup.
+          entries['tools.preset'] = 'auto';
         }
       } else {
         notices.push('Ignored non-array WCU_ENABLED_TOOLS');
@@ -837,7 +838,8 @@ export function projectConfigToEnv(config, {
 } = {}) {
   const normalized = config?.tools ? config : normalizeConfig(config);
   const settings = projectedSettings ?? nestedToFlatSettings(normalized);
-  const toolMode = settings.toolPreset === 'lazy' ? 'lazy' : settings.mode === 'lite' ? 'lite' : 'full';
+  const toolMode = settings.toolPreset === 'lazy' || (settings.toolPreset === 'custom' && settings.mode === 'lazy' && env.WCU_ENABLED_TOOLS && env.WCU_TOOL_MODE === 'lazy')
+    ? 'lazy' : settings.mode === 'lite' ? 'lite' : 'full';
   const out = {
     ELECTRON_RUN_AS_NODE: '1',
     WCU_COMPUTER_USE_ENABLED: settings.computerUseEnabled ? '1' : '0',

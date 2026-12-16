@@ -25,7 +25,7 @@ const executable = ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Appl
   .find(existsSync);
 assert.ok(executable, 'Chrome or Edge is required');
 async function call(client, tool, args) {
-  const response = await client.call('windows_computer_use_' + tool, args);
+  const response = await client.call(tool, args);
   assert.ok(!response.isError, JSON.stringify(response));
   return { meta: JSON.parse(response.content[0].text), page: response.content[1]?.text ?? '' };
 }
@@ -90,7 +90,7 @@ try {
   // Populate the new server's mapping before trying the old reference.
   const inserted = (await call(second, 'find', { browserTab: current.id, query: 'Inserted', controlType: 'Button' })).meta.results[0];
   assert.ok(inserted);
-  const refused = await second.call('windows_computer_use_click', { elementId: original.id });
+  const refused = await second.call('click', { elementId: original.id });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /BROWSER_ELEMENT_STALE|BROWSER_TAB_NOT_FOUND/);
   assert.doesNotMatch((await call(second, 'accessibility_tree', { browserTab: current.id })).page, /WRONG-INSERTED/);

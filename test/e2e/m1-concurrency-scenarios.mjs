@@ -36,7 +36,6 @@ import {
   spawnEphemeralHolderProcess,
 } from './concurrency-harness.mjs';
 
-const PFX = 'windows_computer_use_';
 
 function parseArgs(argv) {
   let json = false;
@@ -115,11 +114,11 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
             client.requestWithId('101', 'tools/list', {}, 15000),
             client.requestWithId('subagent-res:1', 'resources/list', {}, 15000),
             runMultiAgentWorkload(client, [
-              { agentId: 'a1', id: 'a1:1', tool: `${PFX}tools`, args: { operation: 'list' } },
-              { agentId: 'a2', id: 'a2:1', tool: `${PFX}tools`, args: { operation: 'describe', names: ['health'] } },
-              { agentId: 'a3', id: 203, tool: `${PFX}list_windows`, args: {} },
-              { agentId: 'a4', id: 'a4:1', tool: `${PFX}wait`, args: { milliseconds: 10 } },
-              { agentId: 'a5', id: 205, tool: `${PFX}list_windows`, args: { maxWindows: 5 } },
+              { agentId: 'a1', id: 'a1:1', tool: `tools`, args: { operation: 'list' } },
+              { agentId: 'a2', id: 'a2:1', tool: `tools`, args: { operation: 'describe', names: ['health'] } },
+              { agentId: 'a3', id: 203, tool: `list_windows`, args: {} },
+              { agentId: 'a4', id: 'a4:1', tool: `wait`, args: { milliseconds: 10 } },
+              { agentId: 'a5', id: 205, tool: `list_windows`, args: { maxWindows: 5 } },
             ]),
           ]);
 
@@ -147,14 +146,14 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
               jsonrpc: '2.0',
               id: 'dup-id-1',
               method: 'tools/call',
-              params: { name: `${PFX}list_windows`, arguments: {} },
+              params: { name: `list_windows`, arguments: {} },
             });
             await delay(80);
             client.sendRaw({
               jsonrpc: '2.0',
               id: 'dup-id-1',
               method: 'tools/call',
-              params: { name: `${PFX}list_windows`, arguments: {} },
+              params: { name: `list_windows`, arguments: {} },
             });
             const waitDupDeadline = Date.now() + 2000;
             while (!dupResponses.some((m) => m.error) && Date.now() < waitDupDeadline) {
@@ -200,7 +199,7 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
         try {
           await client.init(15000);
           const { tools } = await client.request('tools/list', {}, 10000);
-          const snapshot = tools.find((t) => t.name === `${PFX}snapshot`);
+          const snapshot = tools.find((t) => t.name === `snapshot`);
           const hasBrowserSession = Boolean(snapshot?.inputSchema?.properties?.browserSession);
           if (!hasBrowserSession) {
             return {
@@ -212,10 +211,10 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
           }
           // When W5+W3 land: verify explicit close_window({browserSession:'default'}) -> INVALID_ARGUMENTS
           // and close_window({browserSession:'nonexistent'}) -> BROWSER_SESSION_NOT_FOUND.
-          const defaultClose = await client.call(`${PFX}close_window`, { browserSession: 'default' });
+          const defaultClose = await client.call(`close_window`, { browserSession: 'default' });
           assert.equal(defaultClose.isError, true);
           assert.match(defaultClose.content[0].text, /INVALID_ARGUMENTS/);
-          const missingClose = await client.call(`${PFX}close_window`, { browserSession: 'nonexistent-w6' });
+          const missingClose = await client.call(`close_window`, { browserSession: 'nonexistent-w6' });
           assert.equal(missingClose.isError, true);
           assert.match(missingClose.content[0].text, /BROWSER_SESSION_NOT_FOUND/);
           return {
@@ -254,11 +253,11 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
               assert.equal(tools.length, 26);
               assert.equal(resources.length, 7);
               for (let i = 0; i < rounds; i++) {
-                const listing = await client.call(`${PFX}list_windows`, {});
+                const listing = await client.call(`list_windows`, {});
                 assert.notEqual(listing.isError, true, `proc ${idx} list_windows ${i}: ${listing.content[0]?.text}`);
                 assert.equal(JSON.parse(listing.content[0].text).windows[0].title, 'Fake Fixture Window');
               }
-              const waitRes = await client.call(`${PFX}wait`, { milliseconds: 5 });
+              const waitRes = await client.call(`wait`, { milliseconds: 5 });
               assert.notEqual(waitRes.isError, true, `proc ${idx} wait: ${waitRes.content[0]?.text}`);
               assert.equal(client.invalidStdoutLines, 0);
               return { proc: idx, durationMs: Math.round(performance.now() - t0) };
@@ -471,17 +470,17 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
         });
         try {
           await client.init(15000);
-          const before = await client.call(`${PFX}list_windows`, {});
+          const before = await client.call(`list_windows`, {});
           assert.notEqual(before.isError, true);
           const pidBefore = JSON.parse(before.content[0].text).windows[0].processId;
           assert.ok(Number.isInteger(pidBefore));
 
           await fake.setFault({ crashOnAction: 'list_windows', writeOwnedInputShard: true });
-          const crashedCall = await client.call(`${PFX}list_windows`, { maxWindows: 5 });
+          const crashedCall = await client.call(`list_windows`, { maxWindows: 5 });
           assert.equal(crashedCall.isError, true, 'Crashing worker call must surface explicit tool error');
 
           await fake.setFault(null);
-          const after = await client.call(`${PFX}list_windows`, {});
+          const after = await client.call(`list_windows`, {});
           assert.notEqual(after.isError, true, 'Server must cleanly respawn worker after crash');
           const pidAfter = JSON.parse(after.content[0].text).windows[0].processId;
           assert.ok(Number.isInteger(pidAfter));
@@ -581,7 +580,7 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
           const inflight = client.requestWithId(
             cancelId,
             'tools/call',
-            { name: `${PFX}find`, arguments: { query: 'needle', ocrFallback: false } },
+            { name: `find`, arguments: { query: 'needle', ocrFallback: false } },
             10000,
           );
           await delay(100);

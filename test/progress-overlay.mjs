@@ -23,7 +23,7 @@ const event = (type, data, who = session) => handlers['session/event'](who, { ty
 const wait = async predicate => { const until = Date.now() + 5000; do { await new Promise(r => setTimeout(r, 100)); await control.sync(); const value = await control.command('status'); if (predicate(value)) return value; } while (Date.now() < until); throw Error('Progress overlay did not update'); };
 try {
   const initial = await control.command('status');
-  await handlers['tools/execute']({ name: 'mcp__wincu__windows_computer_use_wait', arguments: { milliseconds: 1 }, agent }, async () => true);
+  await handlers['tools/execute']({ name: 'mcp__cu-mcp__wait', arguments: { milliseconds: 1 }, agent }, async () => true);
   event('step/start', { step: 3 });
   event('assistant/chunk', { step: 3, chunk: { type: 'reasoning-delta', text: 'Fixture reasoning: inspecting the result.' } });
   event('assistant/chunk', { step: 3, chunk: { type: 'text-delta', text: 'Fixture reply.' } });
@@ -98,7 +98,7 @@ try {
   // Starting a new turn shows the overlay again automatically, even before linger expires.
   event('turn/end', {});
   const turn8={session,phase:{kind:'running',turn:8}};
-  await handlers['tools/execute']({ name: 'mcp__wincu__windows_computer_use_wait', arguments: { milliseconds: 1 }, agent: turn8 }, async () => true);
+  await handlers['tools/execute']({ name: 'mcp__cu-mcp__wait', arguments: { milliseconds: 1 }, agent: turn8 }, async () => true);
   handlers['session/event'](session,{type:'step/start',data:{turn:8,step:1}});
   handlers['session/event'](session,{type:'assistant/chunk',data:{turn:8,step:1,chunk:{type:'text-delta',text:'Fixture reply.'}}});
   status=await wait(value=>value.progressVisible&&value.progressContent.includes('Fixture reply.'));

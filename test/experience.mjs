@@ -223,7 +223,7 @@ function fakeCtx(llm) {
 }
 const session = (id) => ({ id, requestHeader: () => ({ config: { provider: 'test', model: 'm1' } }) });
 async function useComputer(ctx, id, turn, isError = false) {
-  const exec = { name: 'windows_computer_use_find', arguments: {}, agent: { session: session(id), phase: { kind: 'running', turn } } };
+  const exec = { name: 'find', arguments: {}, agent: { session: session(id), phase: { kind: 'running', turn } } };
   for (const handler of ctx.handlers['tools/execute']) await handler(exec, async () => ({ isError }));
 }
 const endTurn = (ctx, id, turn, kind = 'done') => {
@@ -378,14 +378,14 @@ async function closeClient() {
 }
 let client;
 async function invoke(name, args = {}, failure = false) {
-  const result = await client.call('windows_computer_use_' + name, args);
+  const result = await client.call(name, args);
   const message = result.content[0].text;
   assert.equal(!!result.isError, failure, message);
   return failure ? message : JSON.parse(message);
 }
 const batchSchema = async () => {
   const listed = await client.request('tools/list');
-  return (listed.tools ?? listed.result.tools).find((tool) => tool.name === 'windows_computer_use_batch');
+  return (listed.tools ?? listed.result.tools).find((tool) => tool.name === 'batch');
 };
 const channel = () => readFile(path.join(dir, 'server-store', 'calls.jsonl'), 'utf8').catch(() => '');
 try {

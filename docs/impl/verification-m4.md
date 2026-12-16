@@ -6,13 +6,13 @@
 
 | 命令 | 检查范围 |
 | --- | --- |
-| `npm run test:safe` | 包含 Skill 与 Wiki 调用示例、仅使用工具的客户端、管理页双语交互、跨进程工作流、宿主夹具、stdio 和旧版 HTTP 并发及实机入口检查 |
+| `npm run test:safe` | 包含 Wiki 调用示例、仅使用工具的客户端、管理页双语交互、跨进程工作流、宿主夹具、stdio 和旧版 HTTP 并发及实机入口检查 |
 | `node test/m4/host/shared-session.mjs` | 宿主在一条 stdio 连接上分配工作区，校验 4 路和 8 路表单任务的结果归属及单个工作进程退出后的清理 |
 | `node test/m4/fanout.mjs --modern-http` | 现代 HTTP 的临时工作区、保留登录、取消、容量和回收 |
 | `node test/live/native-ocr.mjs` | 用生成的文字位图比对 Windows PowerShell 5.1 和 PowerShell 7 的已安装简体中文 OCR 引擎，无需桌面截图 |
 | `npm run test:m3:strict` | 继承 M2，验证原生组件、传输、性能与打包。未授权的实机项会跳过 |
 
-共享连接示例使用固定任务，无需模型。真实模型宿主测试位于 `test/m4/host/codex.mjs`，另需明确授权和隔离的研究目录。客户端是否支持并行调度、加载 Skill 和传递工作区仍取决于实际宿主。
+共享连接示例使用固定任务，无需模型。真实模型宿主测试位于 `test/m4/host/codex.mjs`，另需明确授权和隔离的研究目录。客户端是否支持并行调度 和传递工作区仍取决于实际宿主。
 
 ## 本地打包与恢复
 

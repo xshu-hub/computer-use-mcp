@@ -29,7 +29,7 @@ const client = new McpTestClient(process.execPath, [path.join(root, 'mcp/server.
   env: { ...process.env, NODE_ENV: 'test', WCU_DATA_DIR: root, WCU_TEST_LEGACY_BACKEND: '1', WCU_WORK_MODE: 'direct',
     WCU_TEST_NO_TAKEOVER: '1', WCU_INDICATOR: '0', WINDOWS_CU_POWERSHELL: process.env.WINDOWS_CU_POWERSHELL || 'powershell.exe' }
 });
-const call = (tool, args = {}) => client.request('tools/call', { name: 'windows_computer_use_' + tool, arguments: args });
+const call = (tool, args = {}) => client.request('tools/call', { name: tool, arguments: args });
 const exists = file => access(file).then(() => true, () => false);
 
 try {

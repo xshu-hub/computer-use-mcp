@@ -4,13 +4,13 @@
 
 当显式选择 Firefox 系浏览器时，Computer Use MCP 通过 WebDriver BiDi 后端进行控制；Chrome 与 Edge 继续使用 CDP。默认选项 `browser.app="default"` 不会自动切换到 Firefox。
 
-下文命令默认使用安装后的 `computer-use-mcp`；在源码目录中可替换为 `node .\mcp\cli.mjs`。
+下文命令默认使用安装后的 `cu-mcp`；在源码目录中可替换为 `node .\mcp\cli.mjs`。
 
 ## 自动无头启动
 
 - 设置 `browser.app="firefox"`（或 `WCU_BROWSER_APP=firefox`）即可选择已安装的 Firefox 系浏览器。
 - 如需指定具体可执行文件（含便携版），设置 `browser.app="custom"` 与 `browser.path`，或设置环境变量 `WCU_BROWSER_EXE`。
-- 使用 `computer-use-mcp browser check "<浏览器可执行文件绝对路径>"` 可在临时配置下验证程序能否正常启动并提供 BiDi 端点。
+- 使用 `cu-mcp browser check "<浏览器可执行文件绝对路径>"` 可在临时配置下验证程序能否正常启动并提供 BiDi 端点。
 
 ### 浏览器发现与识别规则
 
@@ -37,7 +37,7 @@
 
 ## 支持的工作流与限制
 
-- **打开与定位标签页**：调用 `windows_computer_use_set_value`，传入 `elementId: "agent:new-tab"`（或浏览器条目公布的 `<browserId>:new-tab`）与目标 URL，读取返回的 `opened.id` 并传入后续 `browserTab`。并行任务请分配独立 `browserSession`。
+- **打开与定位标签页**：调用 `set_value`，传入 `elementId: "agent:new-tab"`（或浏览器条目公布的 `<browserId>:new-tab`）与目标 URL，读取返回的 `opened.id` 并传入后续 `browserTab`。并行任务请分配独立 `browserSession`。
 - **页面观察与交互**：`list_windows` 列出当前标签页；`accessibility_tree` 与 `snapshot` 返回基于 DOM 启发式规则的大纲（`outlineSource: "DOM heuristics"`），所得元素 ID 支持点击、双击、移动、聚焦、输入、设值、滚动与详情查询。
 - **导航与失效**：页面导航会清空旧文档的元素 ID（复用旧 ID 返回 `BROWSER_ELEMENT_STALE`）。导航超过 15 秒时结果可返回 `stillLoading: true` 与 `navigatingTo`，可继续观察同一标签页。
 - **弹窗处理**：遇到浏览器原生对话框时，使用 `keypress` 发送 `Enter`（确认）或 `Escape`（取消）；`prompt` 弹窗可先用 `type_text` 设置回复文字。
@@ -67,7 +67,7 @@
 
 ## 启动故障排查
 
-先运行 `computer-use-mcp doctor` 与 `computer-use-mcp browser check "<路径>"` 定位问题，再对照下表排查：
+先运行 `cu-mcp doctor` 与 `cu-mcp browser check "<路径>"` 定位问题，再对照下表排查：
 
 | 现象 / 错误 | 排查方式 |
 | --- | --- |

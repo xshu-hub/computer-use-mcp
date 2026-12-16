@@ -2,13 +2,13 @@
 
 [浏览器选择与排障](browser-setup.md) · [工作流录制与重放](workflow-recording-design.md) · [工具加载与上下文](tool-context.md) · [安全说明](wiki/safety.md)
 
-本文说明 Computer Use MCP 的本机管理页、命令行配置、数据目录、并发配额与常用选项。安装后使用 `computer-use-mcp`；在源码目录中可将下文的 `computer-use-mcp` 替换为 `node .\mcp\cli.mjs`。
+本文说明 Computer Use MCP 的本机管理页、命令行配置、数据目录、并发配额与常用选项。安装后使用 `cu-mcp`；在源码目录中可将下文的 `cu-mcp` 替换为 `node .\mcp\cli.mjs`。
 
 ## 本机管理页与命令行
 
-### 本机管理页（`computer-use-mcp ui`）
+### 本机管理页（`cu-mcp ui`）
 
-运行 `computer-use-mcp ui` 可启动仅监听本机回环地址的管理页。页面采用**4 个常用分组 + 可搜索高级设置**结构，高频开关直达，业务参数按需展开：
+运行 `cu-mcp ui` 可启动仅监听本机回环地址的管理页。页面采用**4 个常用分组 + 可搜索高级设置**结构，高频开关直达，业务参数按需展开：
 
 - **常用**：集中展示 4 项最核心开关与模式——`computerUseEnabled`（启用桌面操控）、`desktopTarget`（桌面工作方式）、`browser.enabled`（启用浏览器操控）、`overlay.progressEnabled`（思考与操作浮窗）。
 - **浏览器**：配置浏览器引擎、窗口可见性、保留登录范围及 Computer Use MCP 扩展安装与状态检查，细项参数按需展开。
@@ -23,15 +23,15 @@
 建议先查看生效配置；修改启动项后重启客户端的 MCP 连接，核对生效模式和工具列表：
 
 ```powershell
-computer-use-mcp config show
-computer-use-mcp config get concurrency.maxConcurrentScreenshots
-computer-use-mcp config set concurrency.maxConcurrentScreenshots 2
-computer-use-mcp config validate
-computer-use-mcp doctor
+cu-mcp config show
+cu-mcp config get concurrency.maxConcurrentScreenshots
+cu-mcp config set concurrency.maxConcurrentScreenshots 2
+cu-mcp config validate
+cu-mcp doctor
 ```
 
-- `computer-use-mcp config reset <路径>` 恢复单项默认值；省略路径会重置全部配置。
-- `computer-use-mcp config validate --file <文件>` 可单独校验待部署的 JSON 配置文件。
+- `cu-mcp config reset <路径>` 恢复单项默认值；省略路径会重置全部配置。
+- `cu-mcp config validate --file <文件>` 可单独校验待部署的 JSON 配置文件。
 
 以下配置示例允许 2 个具名无头浏览器工作区并行运行，将同时截图上限设为 2，并保留静默桌面操作入口：
 
@@ -63,9 +63,9 @@ computer-use-mcp doctor
 - **数据导入（可选）**：服务启动时只读取当前独立数据根目录，不会自动扫描其他目录。如需从备份或既有数据目录导入配置与本地数据，先备份并用 `--dry-run` 预览（源目录须包含 `config.json` 或 `settings.json`，可用 `--to` 指定目标目录；迁移命令亦接受绝对路径 `WCU_LEGACY_DATA_DIR` 作为来源，常规启动不读取该变量）：
 
 ```powershell
-computer-use-mcp config migrate --from "D:\BackupData" --dry-run
-computer-use-mcp config migrate --from "D:\BackupData"
-computer-use-mcp config show
+cu-mcp config migrate --from "D:\BackupData" --dry-run
+cu-mcp config migrate --from "D:\BackupData"
+cu-mcp config show
 ```
 
 ## 并发与资源限制
@@ -113,7 +113,7 @@ computer-use-mcp config show
 
 ## 常用运维与诊断命令
 
-- **会话与急停**：`computer-use-mcp session status` 查看运行实例；`computer-use-mcp stop --instance <实例>` 停止指定实例，或 `stop --session <工作区>` 停止具名浏览器工作区；确认停止原因和目标后再执行 `computer-use-mcp resume --instance <实例> --generation <代次>`。
-- **浏览器与扩展**：`computer-use-mcp browser extension status` 检查扩展连接；`computer-use-mcp browser signins list` 查看保留登录的配置，清理前先用 `browser signins prepare-clear` 确认影响范围。
-- **诊断与视觉**：`computer-use-mcp doctor --vision` 检查本地视觉依赖；`computer-use-mcp doctor --export <路径>` 导出诊断报告（分享前请移除本地私密路径与敏感环境信息）。
-- **工作流、笔记与更新**：`computer-use-mcp workflows list` 与 `computer-use-mcp notes list` 查看本地工作流与经验笔记（详见[工作流指南](workflow-recording-design.md)）；`computer-use-mcp update --check` 检查可用更新。
+- **会话与急停**：`cu-mcp session status` 查看运行实例；`cu-mcp stop --instance <实例>` 停止指定实例，或 `stop --session <工作区>` 停止具名浏览器工作区；确认停止原因和目标后再执行 `cu-mcp resume --instance <实例> --generation <代次>`。
+- **浏览器与扩展**：`cu-mcp browser extension status` 检查扩展连接；`cu-mcp browser signins list` 查看保留登录的配置，清理前先用 `browser signins prepare-clear` 确认影响范围。
+- **诊断与视觉**：`cu-mcp doctor --vision` 检查本地视觉依赖；`cu-mcp doctor --export <路径>` 导出诊断报告（分享前请移除本地私密路径与敏感环境信息）。
+- **工作流、笔记与更新**：`cu-mcp workflows list` 与 `cu-mcp notes list` 查看本地工作流与经验笔记（详见[工作流指南](workflow-recording-design.md)）；`cu-mcp update --check` 检查可用更新。

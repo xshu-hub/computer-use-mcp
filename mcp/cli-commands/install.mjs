@@ -9,9 +9,9 @@ import { stdin, stderr } from 'node:process';
 
 const labels = { opencode: 'OpenCode', codex: 'Codex', cursor: 'Cursor',
   'claude-desktop': 'Claude Desktop', gemini: 'Gemini CLI', antigravity: 'Antigravity',
-  chrome: 'Chrome · 个人浏览器扩展 / Personal browser extension', edge: 'Edge · 个人浏览器扩展 / Personal browser extension' };
+  chrome: 'Chrome', edge: 'Edge' };
 const invalid = message => Object.assign(new Error(message), { code: 'INVALID_ARGUMENTS' });
-const conflict = file => Object.assign(new Error('未更改现有配置，请检查 computer-use 条目或文件格式 / Check existing configuration: ' + file), { code: 'CONFIG_CONFLICT' });
+const conflict = file => Object.assign(new Error('未更改现有配置，请检查 cu-mcp 条目或文件格式 / Check existing configuration: ' + file), { code: 'CONFIG_CONFLICT' });
 
 export function clientConfig(client, root) {
   const command = process.execPath;
@@ -22,11 +22,11 @@ export function clientConfig(client, root) {
   const args = fromNpx
     ? [path.join(path.dirname(npm), 'npm-cli.js'), 'exec', '--yes',
         '--package=@xshu/computer-use-mcp@' + JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version,
-        '--', 'computer-use-mcp']
+        '--', 'cu-mcp']
     : [path.join(root, 'mcp', 'server.mjs')];
-  if (client === 'codex') return `[mcp_servers.computer-use]\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify(args)}`;
-  if (client === 'opencode') return { mcp: { servers: { 'computer-use': { type: 'local', command: [command, ...args] } } } };
-  return { mcpServers: { 'computer-use': { command, args } } };
+  if (client === 'codex') return `[mcp_servers.cu-mcp]\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify(args)}`;
+  if (client === 'opencode') return { mcp: { servers: { 'cu-mcp': { type: 'local', command: [command, ...args] } } } };
+  return { mcpServers: { 'cu-mcp': { command, args } } };
 }
 
 function configPath(client, env) {
@@ -67,7 +67,7 @@ function mergeJson(source, config, file) {
   let start = clean.indexOf('{');
   let indent = '  ';
   let [key] = Object.keys(config);
-  while (key !== 'computer-use' && Object.hasOwn(target, key)) {
+  while (key !== 'cu-mcp' && Object.hasOwn(target, key)) {
     target = target[key];
     if (!object(target)) throw conflict(file);
     let depth = 0;
@@ -106,7 +106,7 @@ function mergeConfig(source, config, file) {
   }
   if (source.replaceAll('\r\n', '\n').trimEnd().endsWith(config)) return source;
   // Append one TOML table without rewriting another tool's configuration.
-  if (/^\s*(?:\[\s*)?["']?mcp_servers["']?\s*(?:=|\.\s*["']?computer-use["']?\s*[.\]=])/m.test(source)
+  if (/^\s*(?:\[\s*)?["']?mcp_servers["']?\s*(?:=|\.\s*["']?cu-mcp["']?\s*[.\]=])/m.test(source)
       || source.includes('"""') || source.includes("'''")) throw conflict(file);
   return source + (source ? '\n\n' : '') + config + '\n';
 }
@@ -131,35 +131,41 @@ function save(file, previous, text) {
   }
 }
 
-async function choose() {
+async function choose(zh) {
   const choices = Object.keys(labels);
-  const menu = choices.map((name, i) => `  ${i + 1}. ${labels[name]}`).join('\n');
+  const menu = [zh ? '选择 AI 客户端' : 'Choose your AI client'];
+  for (const [i, name] of choices.entries()) {
+    if (name === 'chrome') menu.push('', zh ? '个人浏览器扩展（可选，专用浏览器无需安装）' : 'Optional extension for your personal browser');
+    menu.push(`  ${i + 1}. ${labels[name]}`);
+  }
   if (!stdin.isTTY) throw invalid('Choose a client with install <name>: ' + choices.join(', '));
   const prompt = createInterface({ input: stdin, output: stderr });
   try {
-    const answer = await prompt.question('选择客户端或浏览器 / Select a client or browser\n' + menu + '\n> ');
+    const answer = await prompt.question(menu.join('\n') + (zh ? '\n请输入编号 > ' : '\nEnter a number > '));
     return choices[Number(answer.trim()) - 1] ?? answer.trim().toLowerCase();
   } finally { prompt.close(); }
 }
 
-async function connector(browser, root, env, dry, extension) {
+async function connector(browser, root, env, dry, extension, zh) {
   const ext = extension ?? await import('../browser-extension-install.mjs');
-  if (!ext.installedBrowsers(env).includes(browser)) throw invalid('未找到浏览器 / Browser not found: ' + browser);
+  if (!ext.installedBrowsers(env).includes(browser)) throw invalid((zh ? '未找到浏览器 ' : 'Browser not found · ') + labels[browser]);
   const page = ext.EXTENSION_PAGES[browser];
-  if (dry) return '预览 / Preview: ' + labels[browser] + ' · ' + page;
+  if (dry) return (zh ? '预览 · ' : 'Preview · ') + labels[browser] + ' · ' + page;
   const result = await ext.installExtensionHost({ pluginRoot: root, browsers: [browser] });
   if (result.nativeHostIssue || !['added', 'kept'].includes(result.registrations?.[browser])) {
-    throw new Error('浏览器通信组件安装失败 / Native host installation failed: ' + (result.nativeHostIssue || browser));
+    throw new Error((zh ? '浏览器通信组件安装失败 · ' : 'Native host installation failed · ') + (result.nativeHostIssue || browser));
   }
   const state = await ext.extensionInProfiles(browser);
-  const ready = '本地连接服务已就绪 / Local connection service ready · ' + labels[browser];
+  const ready = labels[browser] + (zh ? ' · 本地连接服务已就绪' : ' · Local connection service ready');
+  const access = zh ? '在工具栏打开 Computer Use MCP，选择“已有标签页授权范围”。'
+    : 'Open Computer Use MCP in the toolbar and choose “Access to existing tabs”.';
   if (state.installed) {
     const next = !state.enabled
-      ? '请启用已有扩展 / Enable the installed extension'
+      ? (zh ? '请启用已有扩展' : 'Enable the installed extension')
       : result.extensionUpdated
-        ? '请重新加载扩展 / Reload the updated extension'
-        : '已检测到启用的扩展 / Enabled extension detected';
-    return [ready, next, page, '在工具栏打开 Computer Use MCP，选择“已有标签页授权范围”。 / Open Computer Use MCP in the toolbar and choose “Access to existing tabs”.'].join('\n');
+        ? (zh ? '请重新加载扩展' : 'Reload the updated extension')
+        : (zh ? '扩展已启用' : 'Enabled extension detected');
+    return [ready, state.enabled && !result.extensionUpdated ? next : next + ' · ' + page, access].join('\n');
   }
   if (!extension && process.platform === 'win32') {
     const explorer = spawn(path.join(env.SystemRoot, 'explorer.exe'), [result.extension], { detached: true, stdio: 'ignore' });
@@ -168,22 +174,24 @@ async function connector(browser, root, env, dry, extension) {
   }
   return [
     ready,
-    '扩展目录 / Extension folder: ' + result.extension,
-    '在地址栏打开 / Open in address bar: ' + page,
-    '开启' + (browser === 'chrome' ? '开发者模式 → 加载未打包的扩展程序' : '开发人员模式 → 加载解压缩的扩展') + ' → 选择上面的目录。已加载时点击重新加载。',
-    'Enable Developer mode → Load unpacked → select the folder above. If already loaded, select Reload.',
-    '在工具栏打开 Computer Use MCP，确认已开启“允许 AI 操作此浏览器”，再选择授权范围。 / Open Computer Use MCP in the toolbar, check “Allow AI to control this browser” and choose access to existing tabs.',
+    (zh ? '1. 在地址栏打开 ' : '1. Open ') + page,
+    zh ? '2. 开启' + (browser === 'chrome' ? '开发者模式 → 加载未打包的扩展程序' : '开发人员模式 → 加载解压缩的扩展') + '，选择以下目录'
+      : '2. Enable Developer mode → Load unpacked and choose this folder',
+    '   ' + result.extension,
+    '3. ' + access,
   ].join('\n');
 }
 
 export async function install({ positionals, flags, env, root, extension }) {
-  if (positionals.length > 2 || Object.keys(flags).some(key => key !== 'dry-run')
-      || (flags['dry-run'] !== undefined && flags['dry-run'] !== true)) throw invalid('Usage: install [client] [--dry-run]');
-  const client = positionals[1]?.toLowerCase() ?? await choose();
+  if (positionals.length > 2 || Object.entries(flags).some(([key, value]) => key !== 'dry-run' || value !== true)) {
+    throw invalid('Usage: install [client] [--dry-run]');
+  }
+  const zh = /^zh/i.test(env.WCU_LOCALE || Intl.DateTimeFormat().resolvedOptions().locale);
+  const client = positionals[1]?.toLowerCase() ?? await choose(zh);
   if (!Object.hasOwn(labels, client)) throw invalid('可选目标 / Choose: ' + Object.keys(labels).join(', '));
   const dry = flags['dry-run'];
   if (client === 'chrome' || client === 'edge') {
-    return { action: 'install', ok: true, text: await connector(client, root, env, dry, extension) };
+    return { action: 'install', ok: true, text: await connector(client, root, env, dry, extension, zh) };
   }
   const file = configPath(client, env);
   const stat = lstatSync(file, { throwIfNoEntry: false });
@@ -192,7 +200,11 @@ export async function install({ positionals, flags, env, root, extension }) {
   const next = mergeConfig(original ?? '', clientConfig(client, root), file);
   const changed = next !== original;
   const backup = !dry && changed ? save(file, original, next) : null;
-  const status = dry ? '预览 / Preview' : changed ? '已配置，请重启客户端 / Configured, restart client' : '已配置 / Already configured';
-  return { ok: true, action: 'install', text: [status + ' · ' + labels[client], file,
-    ...(backup ? ['备份 / Backup: ' + backup] : [])].join('\n') };
+  const mcpLabel = changed ? (dry ? (zh ? '将配置' : 'Will configure') : (zh ? '已配置' : 'Configured'))
+    : (zh ? '已配置，无需修改' : 'Already configured');
+  const lines = [(dry ? (zh ? '预览 · ' : 'Preview · ') : '') + labels[client] + ' · MCP ' + mcpLabel];
+  if (dry) lines.push('  ' + file);
+  if (backup) lines.push((zh ? '配置备份 · ' : 'Config backup · ') + backup);
+  if (!dry && changed) lines.push(zh ? '重启 ' + labels[client] + ' 后生效。' : 'Restart ' + labels[client] + ' to apply changes.');
+  return { ok: true, action: 'install', text: lines.join('\n') };
 }

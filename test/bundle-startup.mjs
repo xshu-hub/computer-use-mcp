@@ -84,28 +84,28 @@ export async function probeStandaloneEntry({ command, serverPath, cwd, extraEnv 
   const client = new McpTestClient(command, [serverPath], { cwd, env });
   try {
     const init = await timed('connect', () => client.init(15000));
-    assert.equal(init.serverInfo.name, 'computer-use-mcp');
+    assert.equal(init.serverInfo.name, 'cu-mcp');
     assert.equal(init.serverInfo.version, expectedVersion);
 
     const list = await timed('listTools', () => client.request('tools/list', {}, 15000));
     assert.equal(list.tools.length, TOOL_NAMES.length);
 
     const enabled = await timed('enable', () =>
-      client.call('windows_computer_use_tools', { operation: 'enable', names: ['health', 'list_windows', 'wait'] }),
+      client.call('tools', { operation: 'enable', names: ['health', 'list_windows', 'wait'] }),
     );
     assert.notEqual(enabled.isError, true, JSON.stringify(enabled));
 
-    const worker = await timed('worker', () => client.call('windows_computer_use_list_windows', {}));
+    const worker = await timed('worker', () => client.call('list_windows', {}));
     assert.equal(JSON.parse(worker.content[0].text).testFixture, true);
     assert.ok(stagesMs.worker < 10000, `Synthetic worker exceeded 10000ms: ${stagesMs.worker}ms`);
     await disableDesktopForOfflineHealth(client, env, { requireSameProcess: true });
-    const healthReply = await timed('health', () => client.call('windows_computer_use_health', {}));
+    const healthReply = await timed('health', () => client.call('health', {}));
     assert.notEqual(healthReply.isError, true, JSON.stringify(healthReply));
     const health = JSON.parse(healthReply.content[0].text);
     assert.equal(health.ok, true);
     assert.equal(health.computerUseEnabled, false);
 
-    const waitReply = await timed('wait', () => client.call('windows_computer_use_wait', { milliseconds: 1 }));
+    const waitReply = await timed('wait', () => client.call('wait', { milliseconds: 1 }));
     assert.notEqual(waitReply.isError, true, JSON.stringify(waitReply));
 
     const resources = await timed('listResources', () => client.request('resources/list', {}, 15000));
@@ -134,7 +134,7 @@ async function main() {
   const suiteStarted = performance.now();
   const fixture = await makeShippedPackageCopy();
   try {
-    const serverPath = path.join(fixture.installed, fixture.pkg.bin['computer-use-mcp']);
+    const serverPath = path.join(fixture.installed, fixture.pkg.bin['cu-mcp']);
     const electronExe = await resolveElectronBinary();
     const runtimes = [
       { name: 'node', command: process.execPath, extraEnv: {} },

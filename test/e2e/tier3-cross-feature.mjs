@@ -11,7 +11,6 @@ import {
 
 const settingsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/settings.mjs')).href);
 
-const PFX = 'windows_computer_use_';
 
 export const tier3Tests = [
   {
@@ -27,13 +26,13 @@ export const tier3Tests = [
         WCU_COMPUTER_USE_ENABLED: '0',
         WCU_BROWSER_ENABLED: '1',
       }, async ({ client, fake, init }) => {
-        assert.deepEqual((await client.request('tools/list')).tools.map(t => t.name), [`${PFX}tools`]);
+        assert.deepEqual((await client.request('tools/list')).tools.map(t => t.name), [`tools`]);
         assert.doesNotMatch(init.instructions || '', /Excel:/);
-        parseToolJson(await client.call(`${PFX}tools`, { operation: 'enable', names: ['*'] }));
+        parseToolJson(await client.call(`tools`, { operation: 'enable', names: ['*'] }));
         const unlocked = (await client.request('tools/list')).tools.map(t => t.name);
-        assert.equal(unlocked.includes(`${PFX}launch_app`), false);
-        assert.equal(unlocked.includes(`${PFX}ocr`), false);
-        assert.equal(unlocked.includes(`${PFX}set_value`), true);
+        assert.equal(unlocked.includes(`launch_app`), false);
+        assert.equal(unlocked.includes(`ocr`), false);
+        assert.equal(unlocked.includes(`set_value`), true);
         assert.equal(await fake.spawnCount(), 0);
       });
     },
@@ -62,15 +61,15 @@ export const tier3Tests = [
         WCU_BROWSER_ENABLED: '0',
         WCU_SETTINGS_JSON: JSON.stringify({ desktopTarget: 'quiet', browserEnabled: false }),
       }, async ({ client, fake }) => {
-        const health = parseToolJson(await client.call(`${PFX}health`, {}));
+        const health = parseToolJson(await client.call(`health`, {}));
         assert.equal(health.workMode, 'quiet');
         await fake.clearLog();
-        const click = await client.call(`${PFX}click`, { x: 10, y: 10 });
+        const click = await client.call(`click`, { x: 10, y: 10 });
         assert.notEqual(click.isError, true, toolErrorText(click));
         const reqs = await fake.readRequests();
         assert.deepEqual(reqs.map(r => r.action), ['input_state', 'click']);
         assert.equal(reqs[1].args._wcuLowDisruption, true);
-        const browserCall = await client.call(`${PFX}set_value`, { elementId: 'new-tab', value: 'http://127.0.0.1:1/' });
+        const browserCall = await client.call(`set_value`, { elementId: 'new-tab', value: 'http://127.0.0.1:1/' });
         assert.equal(browserCall.isError, true);
         assert.match(toolErrorText(browserCall), /WCU_BROWSER_DISABLED/);
       });

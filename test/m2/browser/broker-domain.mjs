@@ -171,7 +171,7 @@ try {
   // Verify browserNativeConsent is rejected on non-connect calls.
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: d1.tabs[0].id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -184,7 +184,7 @@ try {
   for (const forbidden of ['_wcuApproval', '_wcuTraceScope', 'browserSession']) {
     await assert.rejects(
       adapter.request('browser', 'tool.call', {
-        name: 'windows_computer_use_snapshot',
+        name: 'snapshot',
         arguments: { browserTab: d1.tabs[0].id, [forbidden]: 'tamper' },
         grants: null,
         sessionCapabilities: CAPS,
@@ -239,7 +239,7 @@ try {
   // Unapproved access by f1 fails with WCU_APPROVAL_REQUIRED.
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f1User1.id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -249,7 +249,7 @@ try {
 
   // Approve f1 for User App One -> succeeds and returns valid MCP ToolResult!
   const snapF1 = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f1User1.id },
     grants: emptyGrants({ userTabs: [f1User1.id] }),
     sessionCapabilities: CAPS,
@@ -260,7 +260,7 @@ try {
   // f2 (different frontend, ALSO default workspace!) MUST NOT inherit f1's approval!
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f2User1.id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -271,7 +271,7 @@ try {
   // f4 (named workspace) trying f1's tab ref fails with BROWSER_TAB_NOT_FOUND!
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f1User1.id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -284,7 +284,7 @@ try {
   await delay(30);
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f1User1.id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -295,7 +295,7 @@ try {
 
   // 2. target.resolveApproval + TOCTOU re-verification (pre-lock AND in-lock!)
   const approval1 = await adapter.request('browser', 'target.resolveApproval', {
-    name: 'windows_computer_use_batch',
+    name: 'batch',
     arguments: {
       browserTab: f1User1.id,
       steps: [
@@ -317,7 +317,7 @@ try {
   await delay(30);
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f1User1.id },
       targetRef: approval1.targetRef,
       grants: emptyGrants({ userTabs: [f1User1.id] }),
@@ -332,13 +332,13 @@ try {
   const f3User2 = findTab(list3, 'User App Two');
   // Approve f2 and f3 for User App Two first.
   await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f2User2.id },
     grants: emptyGrants({ userTabs: [f2User2.id] }),
     sessionCapabilities: CAPS,
   }, makeCtx(f2));
   await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f3User2.id },
     grants: emptyGrants({ userTabs: [f3User2.id] }),
     sessionCapabilities: CAPS,
@@ -357,7 +357,7 @@ try {
     release: gate1.promise,
   });
   const reqA = adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f2User2.id },
     grants: null,
     sessionCapabilities: CAPS,
@@ -366,13 +366,13 @@ try {
   // While user-tab-2 is held by f2, f3 queues on SAME physical target (FIFO),
   // while f4 operates on a DIFFERENT physical target (ext-tab-4) concurrently!
   const reqB = adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f3User2.id },
     grants: null,
     sessionCapabilities: CAPS,
   }, makeCtx(f3)).then(() => order.push('done-2'));
   const otherTargetDone = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f4Ext4.id },
     grants: null,
     sessionCapabilities: CAPS,
@@ -387,7 +387,7 @@ try {
   // File delivery must use isolated, asynchronously written PNGs across frontends.
   const images = await Promise.all([[f2, f2User2], [f3, f3User2]].map(async ([scope, tab]) => {
     const reply = await adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_screenshot', arguments: { browserTab: tab.id },
+      name: 'screenshot', arguments: { browserTab: tab.id },
       imageMode: 'file', grants: null, sessionCapabilities: CAPS,
     }, makeCtx(scope));
     validateDomainToolResult(reply);
@@ -407,7 +407,7 @@ try {
   const extBrowserF1 = list1.browserLane.browsers.find(b => b.source === 'extension');
   const extBrowserF2 = list2.browserLane.browsers.find(b => b.source === 'extension');
   const libStart = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_set_value',
+    name: 'set_value',
     arguments: { elementId: `${extBrowserF1.id}:library-bookmarks`, value: 'quarterly report' },
     grants: null,
     sessionCapabilities: CAPS,
@@ -416,7 +416,7 @@ try {
   assert.ok(libReqId);
   // f2 attempts to steal f1's library result -> MUST get status 'expired', zero leak!
   const stolen = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_set_value',
+    name: 'set_value',
     arguments: { elementId: `${extBrowserF2.id}:library-result`, value: libReqId },
     grants: null,
     sessionCapabilities: CAPS,
@@ -426,7 +426,7 @@ try {
   assert.equal(stolen.content.length, 1, 'No library results leaked to f2');
   // f1 collects its own result -> succeeds!
   const collected = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_set_value',
+    name: 'set_value',
     arguments: { elementId: `${extBrowserF1.id}:library-result`, value: libReqId },
     grants: null,
     sessionCapabilities: CAPS,
@@ -445,13 +445,13 @@ try {
   personalCdp.emitDownload('user-tab-2', { guid: 'dl-f3', suggestedFilename: 'f3-budget.pdf', url: 'https://app2.example.test/f3.pdf', finalPath: 'C:\\dl\\f3-budget.pdf' });
   await delay(20);
   const f2SnapDl = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f2User2.id },
     grants: null,
     sessionCapabilities: CAPS,
   }, makeCtx(f2));
   const f3SnapDl = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f3User2.id },
     grants: null,
     sessionCapabilities: CAPS,
@@ -463,10 +463,10 @@ try {
   // Hold series active so tabs stay attached while f1, f2, f3, f4 work on their own MV3 tabs.
   handler.lane.seriesActive = () => true;
   await Promise.all([
-    adapter.request('browser', 'tool.call', { name: 'windows_computer_use_snapshot', arguments: { browserTab: f1Ext1.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f1)),
-    adapter.request('browser', 'tool.call', { name: 'windows_computer_use_snapshot', arguments: { browserTab: f2Ext2.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f2)),
-    adapter.request('browser', 'tool.call', { name: 'windows_computer_use_snapshot', arguments: { browserTab: f3Ext3.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f3)),
-    adapter.request('browser', 'tool.call', { name: 'windows_computer_use_snapshot', arguments: { browserTab: f4Ext4.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f4)),
+    adapter.request('browser', 'tool.call', { name: 'snapshot', arguments: { browserTab: f1Ext1.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f1)),
+    adapter.request('browser', 'tool.call', { name: 'snapshot', arguments: { browserTab: f2Ext2.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f2)),
+    adapter.request('browser', 'tool.call', { name: 'snapshot', arguments: { browserTab: f3Ext3.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f3)),
+    adapter.request('browser', 'tool.call', { name: 'snapshot', arguments: { browserTab: f4Ext4.id }, grants: null, sessionCapabilities: CAPS }, makeCtx(f4)),
   ]);
   const detachedBefore = ext1.detached.length;
   // Kill frontend f1!
@@ -478,7 +478,7 @@ try {
   // Surviving frontends f2, f3, f4 continue working seamlessly on their tabs!
   for (const [scope, tab] of [[f2, f2Ext2], [f3, f3Ext3], [f4, f4Ext4]]) {
     const res = await adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: tab.id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -508,7 +508,7 @@ try {
 
   // Tool call with armEscForBrowser=true arms & disarms Esc cleanly (even on error!).
   await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: f2Ext2.id },
     grants: null,
     sessionCapabilities: CAPS,
@@ -519,7 +519,7 @@ try {
 
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: 'tnonexistent0000' },
       grants: null,
       sessionCapabilities: CAPS,
@@ -580,7 +580,7 @@ try {
   // Old refs from before reconnect MUST fail!
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f2User2.id },
       grants: null,
       sessionCapabilities: CAPS,
@@ -596,7 +596,7 @@ try {
   const f2User2Fresh = findTab(list2After, 'User App Two');
   await assert.rejects(
     adapter.request('browser', 'tool.call', {
-      name: 'windows_computer_use_snapshot',
+      name: 'snapshot',
       arguments: { browserTab: f2User2Fresh.id },
       grants: null,
       sessionCapabilities: CAPS,

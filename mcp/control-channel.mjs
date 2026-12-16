@@ -1,5 +1,6 @@
 // Same-user local control channel, instance registry, host-port registry, and
 // trusted CLI pre-authorization store.
+import { TOOL_NAMES } from './catalog.mjs';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   chmodSync,
@@ -38,7 +39,7 @@ export function createRecentDiagnostics() {
   const calls = [];
   return {
     recordCall({ name, result, error, context }) {
-      if (typeof name !== 'string' || !/^windows_computer_use_[a-z_]{1,40}$/.test(name)) return;
+      if (!TOOL_NAMES.includes(name)) return;
       const failed = Boolean(error || result?.isError);
       const raw = context.takeoverError ?? error?.message ?? (failed ? result?.content?.[0]?.text : '');
       const errorCode = raw ? /^(?:[A-Za-z ]+?: )?((?:COMPUTER_USE|WCU|TOOL|INVALID|PLAN)_[A-Z0-9_]{1,64})(?:\b|:)/.exec(raw)?.[1] : undefined;
@@ -334,7 +335,7 @@ export function createPreAuthStore({
     const id = randomUUID();
     const record = {
       id,
-      tool: tool.trim().replace(/^windows_computer_use_/, ''),
+      tool: tool.trim(),
       canonicalArgs: stableStringify(args ?? {}),
       principal: String(principal || 'local-user'),
       sessionId: String(sessionId || ''),
@@ -369,7 +370,7 @@ export function createPreAuthStore({
     stopGeneration = null,
   } = {}) {
     prune();
-    const normalizedTool = String(tool ?? '').trim().replace(/^windows_computer_use_/, '');
+    const normalizedTool = String(tool ?? '').trim();
     const canonicalArgs = stableStringify(args ?? {});
     const reqPrincipal = String(principal || 'local-user');
     const reqSession = String(sessionId || '');

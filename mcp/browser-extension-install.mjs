@@ -264,14 +264,29 @@ const registered = async (reg, key) => /REG_SZ\s+(.+)\s*$/m.exec((await reg('que
 // Keep unchanged files and registrations. A routine startup needs just a
 // few asynchronous reads and one registry query per installed browser.
 export async function installExtensionHost({ pluginRoot, executable = process.execPath, localAppData, hostName = HOST_NAME, ids = extensionIds(),
-  browsers = installedBrowsers(), pipe = extensionPipe(), reg = runReg, native = true, compile = compileWithCsc, probe = probeNativeHost } = {}) {
+  browsers = installedBrowsers(), pipe, reg = runReg, native = true, compile = compileWithCsc, probe = probeNativeHost } = {}) {
   const paths = extensionPaths(localAppData);
   await mkdir(paths.base, { recursive: true });
   if (process.platform === 'win32' && localAppData === undefined) {
     const powershell = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
     const check = path.join(pluginRoot, 'scripts', 'check-extension-storage.ps1');
     await new Promise((resolve, reject) => execFile(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', check, '-Root', realpathSync.native(paths.base)],
-      { windowsHide: true, timeout: 15000 }, (error, _stdout, stderr) => error ? reject(new Error(stderr.trim() || error.message)) : resolve()));
+      { windowsHide: true, timeout: 15000, encoding: 'utf8' }, (error, _stdout, stderr) => {
+        if (!error) return resolve();
+        const reason = stderr.trim() || error.message;
+        const hint = '无法确认扩展目录权限，请使用当前账户私有的本地 NTFS 目录。';
+        reject(Object.assign(new Error(hint + ' ' + reason), { code: 'WCU-ACL' }));
+      }));
+  }
+  // A browser may launch the native host before the first MCP client starts.
+  // Use the same Windows logon identity as the broker even for CLI-only installs.
+  if (pipe === undefined) {
+    pipe = process.env.WCU_BROWSER_EXTENSION_PIPE;
+    if (!pipe && process.platform === 'win32') {
+      const { resolveBrokerIdentity } = await import('./broker-client.mjs');
+      pipe = extensionPipe(await resolveBrokerIdentity());
+    }
+    pipe ||= extensionPipe();
   }
   await mkdir(paths.host, { recursive: true });
   // Refresh the local extension when the package ships changes, including a new
@@ -464,7 +479,7 @@ export function createBrowserExtensionHandler({ allowed = () => false, stateFile
       response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       response.end(JSON.stringify(body));
     };
-    const { trustedRequest } = await import('./diagnostics.mjs');
+    const { trustedRequest, readBrowserExtensionState } = await import('./diagnostics.mjs');
     if (!trustedRequest(request)) return send(403, { ok: false });
     if (!['GET', 'POST'].includes(request.method)) return send(405, { ok: false });
     const profileFolder = process.env.WCU_BROWSER_PROFILE || path.join(extensionPaths(localAppData).base, 'agent-browser');
@@ -495,8 +510,7 @@ export function createBrowserExtensionHandler({ allowed = () => false, stateFile
     const fresh = request.method === 'POST' || !registrations || Date.now() - askedAt > REGISTRATIONS_TTL_MS;
     const state = await extensionHostState({ localAppData, hostName, reg, ...(fresh ? {} : { registrations }) });
     if (fresh) { registrations = state.registrations; askedAt = Date.now(); }
-    let live = [];
-    try { live = JSON.parse(await readFile(stateFile, 'utf8')).browsers ?? []; } catch { }
+    const live = readBrowserExtensionState(stateFile)?.browsers ?? [];
     const installed = browsers();
     const launchable = launchableBrowsers();
     const ids = [...new Set([...installed, ...Object.keys(state.seen ?? {}), ...live.map(item => item.app)])].filter(id => EXTENSION_PAGES[id]);

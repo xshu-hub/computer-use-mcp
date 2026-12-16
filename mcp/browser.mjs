@@ -2698,13 +2698,14 @@ export class BrowserLane {
   // this server's control folder) and every browser it has connected from
   // (kept beside the host), so the page tells "not installed" from "closed".
   extensionStateChanged(connected) {
-    const live = [...this.browsers.values()].filter(browser => browser.source === 'extension' && browser.status === 'connected' && !browser.cdp?.closed);
+    const live = this._closing ? [] : [...this.browsers.values()].filter(browser => browser.source === 'extension' && browser.status === 'connected' && !browser.cdp?.closed);
     try {
       if (this.env.WCU_BROWSER_EXTENSION_STATE_FILE) {
         writeJsonAtomic(this.env.WCU_BROWSER_EXTENSION_STATE_FILE, {
+          ownerPid: process.pid, ownerPlatform: process.platform,
           browsers: live.map(browser => ({ id: browser.key, app: browser.app, product: browser.product, extensionVersion: browser.extensionVersion, ...(browser.extensionUpdatePending ? { updatePending: true } : {}) })),
-          ...(this.extensionListener ? { listener: this.extensionListener } : {}),
-          ...(this.extensionLastHandshakeError ? { lastHandshakeError: this.extensionLastHandshakeError } : {}),
+          ...(!this._closing && this.extensionListener ? { listener: this.extensionListener } : {}),
+          ...(!this._closing && this.extensionLastHandshakeError ? { lastHandshakeError: this.extensionLastHandshakeError } : {}),
         });
       }
     } catch { }
@@ -3946,6 +3947,7 @@ export class BrowserLane {
 
   close() {
     this._closing = true;
+    if (this.extensionServer) this.extensionStateChanged();
     for (const tabKey of [...this.recordingCleanups.keys()]) void this.runRecordingCleanups(tabKey);
     for (const request of this.attachRequests) request.cancelled = true;
     this.extensionServer?.close();

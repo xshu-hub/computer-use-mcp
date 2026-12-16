@@ -233,7 +233,11 @@ for (kind of hosts) {
     assert.equal(before.status.reason, 'waiting_for_server');
     assert.equal(before.log.length, 1, `Expected rate-limited waiting log, got ${before.log.length}`);
     const browsers = [];
-    const server = serveExtension({ pipe, secretFile, onBrowser: browser => browsers.push(browser) });
+    // Start the broker on a different pipe after the browser has already
+    // launched its host. Both native and Node hosts must recover in place.
+    const brokerPipe = pipe + '-broker';
+    await writeFile(path.join(folder, 'host-config.json'), JSON.stringify({ pipe: brokerPipe, secretFile }));
+    const server = serveExtension({ pipe: brokerPipe, secretFile, onBrowser: browser => browsers.push(browser) });
     await until(() => host.received.some(message => message.type === 'state' && message.state === 'connected'), 7000);
     await until(() => browsers.length);
     const after = await readDiag(folder, 'chrome');

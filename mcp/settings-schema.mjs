@@ -53,7 +53,7 @@ export const SETTINGS_SCHEMA = Object.freeze(Object.fromEntries(Object.entries({
   taskListMode: choice(['plan', 'auto'], 'auto', '任务清单：调用方计划或自动分组 / Task list: client plan or automatic grouping'),
   progressOverlayEnabled: toggle(true, '思考与操作浮窗 / Progress overlay'),
   progressOverlayMode: choice(['source', 'summary'], 'source', '浮窗内容：原文或 AI 总结 / Overlay content: source or AI summary'),
-  progressOverlayOpacity: integer(20, 100, 60, '浮窗不透明度（%） / Overlay opacity (%)'),
+  progressOverlayOpacity: integer(20, 100, 98, '浮窗不透明度（%） / Overlay opacity (%)'),
   progressOverlayWidth: integer(240, 1600, 360, '浮窗宽度 / Overlay width'),
   progressOverlayHeight: integer(160, 1600, 240, '浮窗高度 / Overlay height'),
   progressOverlayPosition: choice(['top-right', 'top-left', 'bottom-right', 'bottom-left', 'custom'], 'top-right', '浮窗位置 / Overlay position'),

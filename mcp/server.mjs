@@ -1893,6 +1893,7 @@ async function runBackendOn(desk, action, args = {}, timeoutMs = 30000, request,
 
 async function runBackendOnce(action, args, timeoutMs, request, quiet, desk = 'current', inputState) {
   const changesDesktop = action !== 'health' && action !== 'list_windows';
+  let desktopCall;
   const lowDisruption = desk === 'current' && !backgroundDesktop && workMode(request) === 'quiet';
   if (request) request.requiresInput = !quiet;
   let acquired = false, capturing = false, waitedForUser = inputState?.waitedMs ?? 0;
@@ -1901,7 +1902,10 @@ async function runBackendOnce(action, args, timeoutMs, request, quiet, desk = 'c
   const prepared = takeoverSetup.then(async () => {
     if (request?.cancelled) throw new Error(request.stoppedByUser ? STOPPED : 'COMPUTER_USE_CANCELLED');
     if (!inputState && !quiet && lowDisruption && BORROW_ACTIONS.has(action)) waitedForUser = await waitForSafeMoment(request, args);
-    if (changesDesktop) { await takeover.begin({ quiet }); acquired = true; }
+    if (changesDesktop) {
+      desktopCall = await takeover.begin({ quiet, desktopContext: request?.visionContext ?? request });
+      acquired = true;
+    }
     if(takeover.child && (['screenshot','ocr'].includes(action) || (action==='snapshot' && args.includeScreenshot!==false) || (action==='wait_for' && args.condition==='text') || Boolean(args._visualGuard))) {
       try { await takeover.command('capture_begin');capturing=true; }
       catch (error) { takeover.presentationError(error); }
@@ -1920,7 +1924,7 @@ async function runBackendOnce(action, args, timeoutMs, request, quiet, desk = 'c
     return result;
   } finally {
     if(capturing&&takeover.child)await takeover.command('capture_end').catch(error=>takeover.presentationError(error));
-    if (acquired) await takeover.end({ quiet });
+    if (acquired) await takeover.end({ quiet, desktopCall });
     if (request) request.requiresInput = false;
   }
 }
@@ -2349,8 +2353,14 @@ async function callTool(name, args, request) {
       return backendText("set_value", args, undefined, request);
     case "activate_window":
       return backendText("activate_window", args, undefined, request);
-    case "wait":
-      return { content: [{ type: 'text', text: safeJson(await waitForDuration(args.milliseconds ?? 500, request, !callComputerUse)) }] };
+    case "wait": {
+      // Unlike wait_for this is a local delay, with no backend lease to
+      // keep a previously displayed desktop indicator alive.
+      const release = takeover?.trackDesktopCall(request, true);
+      try {
+        return { content: [{ type: 'text', text: safeJson(await waitForDuration(args.milliseconds ?? 500, request, !callComputerUse)) }] };
+      } finally { release?.(); }
+    }
     case "ocr": {
       if(args.region && (args.scope==='desktop' || !nativeTargetKeys.some(key=>args[key]!==undefined) || args.region[0]>=args.region[2] || args.region[1]>=args.region[3])) throw Error('INVALID_ARGUMENTS: OCR region needs an explicit window and normalized [left,top,right,bottom].');
       const result = await runBackend("ocr", request?.caseRegion ? {...args,_wcuInternalOcr:true} : args, 20000, request);
@@ -3950,6 +3960,9 @@ export function createServerConnection({
       } finally { await context.stopSubscription?.(); }
     },
     notifyCatalogChanged() { for (const listener of catalogListeners) listener(); },
+    hasPendingTurn(turnId) {
+      return [...contexts.keys()].some(context => context.turnId === turnId);
+    },
     async drainTurn(turnId) {
       await Promise.all([...contexts].filter(([context]) => context.turnId === turnId).map(([, call]) => call.promise));
       await Promise.all(recording);
@@ -4645,6 +4658,7 @@ export async function startStdio({ argv = process.argv.slice(2), connection = {}
         takeover.computerUseDisabled = !config.computerUseEnabled;
         process.env.WCU_WORK_MODE = workMode;
       },
+      finishLocalTurn: turnId => takeover?.finishLocalTurn(turnId),
       previewOverlay: options => brokerEnabled ? app.previewOverlay(options) : takeover.preview(options),
       diagnostics, controlTransport: brokerEnabled ? controlTransport : undefined,
       getEffectiveConfig: () => app.effectiveConfig(),

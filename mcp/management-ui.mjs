@@ -1078,7 +1078,7 @@ function updateOverlayLayout(box) {
     y: ov.progressY ?? 80,
     width: ov.progressWidth ?? 360,
     height: ov.progressHeight ?? 240,
-    opacity: ov.progressOpacity ?? 60,
+    opacity: ov.progressOpacity ?? 98,
   });
 }
 

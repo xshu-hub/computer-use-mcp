@@ -109,6 +109,7 @@ const suites = [
   ['schema-compatibility', process.execPath, ['test/schema-compatibility.mjs']],
   ['host-conversation-replay', process.execPath, ['test/host-conversation-replay.mjs']],
   ['takeover-native', process.execPath, ['test/takeover-native.mjs']],
+  ['takeover-turn', process.execPath, ['test/takeover-turn.mjs']],
   ['wsl-interop', process.execPath, ['test/wsl-interop.mjs']],
   ['wsl-browser-lane', process.execPath, ['test/wsl-browser-lane.mjs']],
   ['wsl-policy-ui', process.execPath, ['test/wsl-policy-ui.mjs']],

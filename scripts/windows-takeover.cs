@@ -2081,6 +2081,7 @@ namespace WcuTakeover {
           object supplied;
           var data=command.TryGetValue("progress",out supplied)?supplied as Dictionary<string,object>:null;
           var settings=command.TryGetValue("settings",out supplied)?supplied as Dictionary<string,object>:null;
+          if(!armed && settings!=null)cursorIndicator=Get(settings,"cursorIndicatorEnabled",true);
           bool settingEnabled=settings==null||Get(settings,"progressOverlayEnabled",true);
           if(progressSettingEnabled&&!settingEnabled){progressPreviewUntil=DateTime.MinValue;dismissedTurnKey=null;}
           progressSettingEnabled=settingEnabled;
@@ -2105,7 +2106,8 @@ namespace WcuTakeover {
               progressPreviewUntil=DateTime.MinValue;
               if(!wasPreview&&lastTurnKey!="")dismissedTurnKey=lastTurnKey;
               CloseProgress();
-            });progressAvailable=true;}
+            });
+            progressAvailable=true;}
             progress.Configure(settings,Get(command,"remoteIndicatorVisible",true));
             lock(keyState){int savedKey=stopKey,savedModifiers=stopModifiers;string savedShortcut=stopShortcut;
             ConfigureShortcut(settings!=null?Get(settings,"progressLockShortcut",""):"");progressKey=stopKey;progressModifiers=stopModifiers;
@@ -2161,7 +2163,10 @@ namespace WcuTakeover {
           bool hintChanged = !nextHint.Equals(hint); hint = nextHint;
           if ((prevShortcut != stopShortcut || hintChanged) && armed && !paused && indicator && frames.Count > 0) { HideFrames(); ShowFrames(); }
         } else if (action == "end") {
-          hideAt = DateTime.UtcNow.AddMilliseconds(idleMs);
+          // The desktop idle timer and the progress publisher can both end
+          // the same turn. Never restart a fade that is already in progress.
+          if (armed && (hideAt == DateTime.MaxValue || previewOnly))
+            hideAt = DateTime.UtcNow.AddMilliseconds(idleMs);
         } else if (action == "preview_cancel") {
           if (previewOnly) hideAt = DateTime.UtcNow;
         } else if (action == "stop") {
@@ -2340,7 +2345,7 @@ namespace WcuTakeover {
     // Every point the backend reports. The overlay window comes forward again
     // once the assistant works outside it; the overlays then go back above it soon.
     void Reported(int x, int y, bool click) {
-      if (shuttingDown) return;
+      if (shuttingDown || paused || !cursorIndicator || (!armed && (!progressAvailable || progress.IsPreview))) return;
       PointTo(x, y, click);
     }
     // Where the real pointer was last seen while it wears the assistant's shape, and when it last moved.
@@ -2363,7 +2368,9 @@ namespace WcuTakeover {
     void UpdatePointer(byte alpha) {
       bool skin = SkinWanted;
       if (skin) CursorSkin.Apply(); else CursorSkin.Restore();
-      if (!armed || paused || !cursorIndicator) { HidePointer(); return; }
+      // A quiet UIA write may have only a progress panel. Draw its target
+      // without taking the real cursor or arming the global stop shortcut.
+      if ((!armed && (!progressAvailable || progress.IsPreview)) || paused || !cursorIndicator) { HidePointer(); return; }
       var now = DateTime.UtcNow;
       Native.Point point;
       if (skin) {
@@ -2391,6 +2398,7 @@ namespace WcuTakeover {
     void HidePointer() { if (pointer != null) { pointer.Dispose(); pointer = null; } }
     void CloseProgress() {
       progressAvailable=false;
+      if (!armed) { HidePointer(); ForgetAgentPointer(); }
       progressCloseWhenIdle=false;
       if(progress!=null){progress.Dispose();progress=null;}
       if(pointerWatch!=null){pointerWatch.Dispose();pointerWatch=null;}
@@ -2435,7 +2443,7 @@ namespace WcuTakeover {
     readonly List<ReadingLine> lines=new List<ReadingLine>();
     internal string Content="";
     internal bool Locked=true;
-    internal double BackgroundOpacity=.6;
+    internal double BackgroundOpacity=.98;
     Font bodyFont,headingFont,titleFont,footerFont;
     string header="",subheader="",bodyText="";
     string[] headings=new string[0];
@@ -2504,7 +2512,7 @@ namespace WcuTakeover {
     }
     internal void Configure(Dictionary<string,object> settings,bool visible){
       int width=Math.Max(240,Math.Min(1600,NumberValue(settings,"progressOverlayWidth",360))),height=Math.Max(160,Math.Min(1600,NumberValue(settings,"progressOverlayHeight",240)));
-      int x=NumberValue(settings,"progressOverlayX",80),y=NumberValue(settings,"progressOverlayY",80),opacity=NumberValue(settings,"progressOverlayOpacity",60);
+      int x=NumberValue(settings,"progressOverlayX",80),y=NumberValue(settings,"progressOverlayY",80),opacity=NumberValue(settings,"progressOverlayOpacity",98);
       string position=TextValue(settings,"progressOverlayPosition");if(position=="")position="top-right";
       object v;bool locked=settings==null||!settings.TryGetValue("progressOverlayLocked",out v)||Convert.ToBoolean(v);
       string signature=width+","+height+","+x+","+y+","+position;
@@ -2694,7 +2702,23 @@ namespace WcuTakeover {
       replyHeading=Words.Get("replyHeading");
       var steps=Items(data,"steps");var text=new List<string>();var heads=new List<string>();
       Action<string> head=delegate(string value){text.Add(value);heads.Add(value);};
-      if(data!=null&&data.ContainsKey("brokerSteps")){
+      var tasks=Items(data,"tasks");
+      bool idle=Flag(data,"idle")||(finished&&status=="done"&&Flag(data,"implicit"));
+      if(idle){header=Words.Get("browserIdle");subheader="";}
+      else if(!finished&&status=="waiting"&&Flag(data,"implicit"))header=Words.Get("browserReady");
+      if(tasks.Count>0){
+        int active=0;
+        foreach(var task in tasks){
+          string name=TextValue(task,"name"),state=TextValue(task,"state"),label=TextValue(task,"label");
+          if(state=="running")active++;
+          string description=state=="closed"?Words.Get("browserClosed"):state=="blocked"?Words.Get("browserBlocked"):
+            state=="error"?Words.Get("browserError"):state=="idle"?Words.Get("browserIdle"):label;
+          string prefix=state=="blocked"||state=="error"?"! ":state=="running"?"● ":"· ";
+          head(prefix+Shorten(name,21)+"  ·  "+description);
+        }
+        if(!finished&&status!="stopped"&&!idle)header=Words.Format("browserTasks",tasks.Count,active);
+        subheader="";
+      }else if(data!=null&&data.ContainsKey("brokerSteps")){
         foreach(var entry in Items(data,"brokerSteps")){
           string label=TextValue(entry,"label");
           if(label!="")head(TextValue(entry,"status")=="failed"?Words.Format("actionError",label):label);

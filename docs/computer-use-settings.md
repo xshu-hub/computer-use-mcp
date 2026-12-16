@@ -109,7 +109,9 @@ cu-mcp config show
 | 急停与恢复 | `failsafe.cornerEnabled` 默认 `true`；`failsafe.armEscForBrowser` 默认 `false`；`control.stopShortcut` 设置自定义停止键；`policy.stopLatchUntilResume` 开启后急停须显式 `resume`。 |
 | 自我学习、外部模型与更新 | `learning.mode` 默认 `explicit`（可选 `off`、`explicit`、`auto`）；`learning.frequency` 默认 `weekly`（可选 `daily`、`weekly`、`tasks20`）；`learning.requireExplicitIntent` 默认 `false`。`llm.provider` 默认 `off`（可选 `openai-compatible`，通过 `llm.credentialRef` 引用 `env:WCU_LLM_API_KEY` 或 `file:llm-key`）。`update.check` 默认 `true`，`update.auto` 默认 `false`。 |
 
-完整字段类型、取值范围与默认值定义见 [settings-schema.mjs](../mcp/settings-schema.mjs)（共 92 个规范配置路径，并兼容 45 个持久化平铺键；另有 `previewToken` 与 `progressPreviewToken` 两个临时预览命令令牌，预览浮窗与提示条请直接运行 `computer-use-mcp overlay preview` 或 `computer-use-mcp overlay preview --progress`）。
+默认 Windows 模式下，第一次前台操作会显示接管提示条。操作间会归还系统鼠标，蓝色光圈标记最近操作的可见控件，仍可按 Esc 急停。客户端明确结束任务后，提示条按 `indicator.idleMs` 设置收起。对于没有回合结束信号的客户端，桌面操作结束后空闲约 8 秒收起浮窗，保留 30 秒的任务上下文。工具执行中的等待不计入空闲时间。纯浏览器任务不会触发桌面提示条。
+
+完整字段类型、取值范围与默认值定义见 [settings-schema.mjs](../mcp/settings-schema.mjs)（共 92 个规范配置路径，并兼容 45 个持久化平铺键；另有 `previewToken` 与 `progressPreviewToken` 两个临时预览命令令牌，预览浮窗与提示条请直接运行 `cu-mcp overlay preview` 或 `cu-mcp overlay preview --progress`）。
 
 ## 常用运维与诊断命令
 

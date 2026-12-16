@@ -289,6 +289,42 @@ try {
     checks.namedWorkspacesKeepIndependentActivity = true;
   }
 
+  {
+    let clock = Date.now();
+    const tracker = createActivityTracker({ now: () => clock });
+    const base = { connectionId: 'tui', turnId: 'one' };
+    try {
+      const first = tracker.onCallStart({ ...base, browserSession: 'A', requestId: 1, tool: 'click' });
+      const second = tracker.onCallStart({ ...base, browserSession: 'B', requestId: 2, tool: 'wait' });
+      assert.equal(tracker.getState().progress.step, 2);
+      assert.deepEqual(tracker.getState().progress.tasks.map(t=>t.name), ['A','B']);
+      tracker.onCallEnd({ callKey: second.callKey, requestContext: { browserObservation: { blocked: true } } });
+      assert.deepEqual(tracker.getState().progress.tasks.map(t=>t.state), ['running','blocked']);
+      assert.equal(tracker.getState().progress.tool, 'click');
+      tracker.onCallEnd({ callKey: first.callKey });
+      clock += 3000;
+      assert.equal(tracker.getState().progress.idle,true);
+      assert.deepEqual(tracker.getState().progress.tasks.map(t=>t.state),['idle','blocked']);
+      const third = tracker.onCallStart({ ...base, requestId: 3, tool: 'accessibility_tree' });
+      assert.equal(tracker.getState().progress.idle,false);
+      assert.deepEqual(tracker.getState().progress.steps.map(item => item.step), [1, 2, 3]);
+      tracker.onCallEnd({ callKey: third.callKey });
+      const closed = tracker.onCallStart({ ...base, browserSession:'A', requestId: 6, tool: 'close_window' });
+      tracker.onCallEnd({ callKey: closed.callKey, requestContext:{workspaceClosed:true} });
+      const query = tracker.onCallStart({ ...base, browserSession:'A', requestId: 7, tool: 'list_windows' });
+      tracker.onCallEnd({ callKey: query.callKey });
+      assert.equal(tracker.getState().progress.tasks[0].state,'closed');
+      const next = tracker.onCallStart({ ...base, turnId: 'two', requestId: 4, tool: 'click' });
+      assert.equal(tracker.getState().progress.step, 1);
+      tracker.onCallEnd({ callKey: next.callKey });
+      tracker.onAssistantText({ sessionId: 'tui', turnId: 'two', step: 7, text: 'Explicit step' });
+      const explicit = tracker.onCallStart({ ...base, turnId: 'two', requestId: 5, tool: 'wait' });
+      assert.equal(tracker.getState().progress.step, 7);
+      tracker.onCallEnd({ callKey: explicit.callKey });
+    } finally { tracker.close(); }
+    checks.standaloneStepFallback = true;
+  }
+
   // 4. createActivityTracker: PLAN_REQUIRED alignment, string/numeric turnId migration, and zero mutation on refusal
   {
     let clock = 1_700_100_000_000;

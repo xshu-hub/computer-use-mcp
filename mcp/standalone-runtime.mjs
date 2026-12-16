@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { createActivityTracker } from './activity.mjs';
+import { ACTIVITY_IDLE_MS, createActivityTracker } from './activity.mjs';
 import { createApprovalManager } from './approval.mjs';
 import { isBrowserCall } from './catalog.mjs';
 import { createConfigWatcher, resolveLlmConfig, withoutLlmCredential } from './config.mjs';
@@ -21,7 +21,7 @@ function errorWithCode(code, message) {
 }
 
 export function createStandaloneRuntime({ startup, readStartup, powershell, getBrowser, getLoadedBrowser, version, updateDesktop,
-  previewOverlay, diagnostics, controlTransport, onDiagnosticsBroker, getEffectiveConfig, getLlmConfig, activityAdapter, initialImplicitTurn = randomUUID(),
+  previewOverlay, finishLocalTurn, diagnostics, controlTransport, onDiagnosticsBroker, getEffectiveConfig, getLlmConfig, activityAdapter, initialImplicitTurn = randomUUID(),
   env = process.env, http = false, state = createScopedStateStore({ env }), brokerStop }) {
   let config = startup.config;
   getEffectiveConfig ??= () => config;
@@ -271,6 +271,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
         pendingSettlements.delete(key);
       }
     } finally {
+      if (activityOutcome) finishLocalTurn?.(turnId);
       if (activityOutcome) activity.endTurn({ ...app.createContext({}), turnId, reason: activityOutcome });
     }
   }
@@ -286,6 +287,16 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
     const previous = implicitTurn;
     implicitTurn = randomUUID();
     await settle(previous);
+  }
+
+  async function finishActivity(turnId, reason) {
+    if (!turnId) return;
+    const context = { ...app.createContext({}), turnId, reason };
+    finishLocalTurn?.(turnId);
+    activity.endTurn(context);
+    if (useExternalActivity && activityAdapter) {
+      await activity.clearTurn(context, { adapter: activityAdapter }).catch(() => {});
+    }
   }
 
   function noteImplicitCall(context, entry) {
@@ -306,10 +317,21 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
     // Activity still finishes once per turn. Only learning has a per-scope outcome.
     if (current.activityOutcome !== 'stopped') current.activityOutcome = outcome;
     if (context.turnId !== implicitTurn || closing) return;
+    scheduleSettlement(context.turnId);
+  }
+
+  function scheduleSettlement(turnId) {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      void transitionTurn(settleImplicit).catch(error => process.stderr.write('Turn settlement: ' + error.message + '\n'));
-    }, 30000);
+      const scheduled = idleTimer;
+      void transitionTurn(async () => {
+        if (closing || turnId !== implicitTurn || scheduled !== idleTimer) return;
+        // A previous completion cannot end a turn while a later call is running.
+        // Recheck inside the transition, before replacing the turn id.
+        if (app.hasPendingTurn?.(turnId)) return scheduleSettlement(turnId);
+        await settleImplicit();
+      }).catch(error => process.stderr.write('Turn settlement: ' + error.message + '\n'));
+    }, ACTIVITY_IDLE_MS);
     idleTimer.unref();
   }
 
@@ -343,7 +365,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       onDisconnect: () => transitionTurn(async () => {
         await settleImplicit();
         await settle(binding.turnId, 'done');
-        if (binding.turnId) activity.endTurn({ ...app.createContext({}), turnId: binding.turnId });
+        await finishActivity(binding.turnId, 'done');
         await activity.flush();
       }),
       onImplicitCall: noteImplicitCall, getLlmConfig,
@@ -395,6 +417,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
             if (params.turn !== undefined && params.turn < turn) throw errorWithCode('INVALID_ARGUMENTS', 'Turn has already been settled.');
             const previous = binding.turnId;
             await settle(previous, 'done');
+            await finishActivity(previous, 'done');
             turn = params.turn ?? turn + 1;
             binding = { turnId: String(turn), trustedTurn: true,
               ...(params.learningIntent ? { learningIntent: { granted: true, turnId: String(turn), expiresAt: Date.now() + 300000 } } : {}) };
@@ -417,11 +440,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
               await settle(previous, params.reason === 'stopped' ? 'stopped' : params.reason === 'failed' ? 'failed' : 'done');
             } finally {
               app.clearPlannedTurn(previous);
-              const context = { ...app.createContext({}), turnId: previous, reason: params.reason };
-              activity.endTurn(context);
-              if (useExternalActivity && activityAdapter && previous) {
-                await activity.clearTurn(context, { adapter: activityAdapter }).catch(() => {});
-              }
+              await finishActivity(previous, params.reason);
             }
             return controlSession(params);
           }),

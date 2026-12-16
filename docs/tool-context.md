@@ -10,7 +10,7 @@
 | --- | --- | ---: | --- |
 | 全量（默认） | `WCU_TOOL_MODE=full` | 26 | 客户端在启动时缓存静态工具列表，或任务经常跨桌面与网页多工具协作。 |
 | 精简 | `WCU_TOOL_MODE=lite` | 12 | 仅暴露 11 个常用工具加工具管理入口（省略 `accessibility_tree`、`snapshot`、`element_info` 等观察工具，可按需启用）。 |
-| 按需 | `WCU_TOOL_MODE=lazy` | 1 | 仅暴露管理工具 `windows_computer_use_tools`，适合支持动态刷新列表且希望最小化首轮定义的客户端。 |
+| 按需 | `WCU_TOOL_MODE=lazy` | 1 | 仅暴露管理工具 `tools`，适合支持动态刷新列表且希望最小化首轮定义的客户端。 |
 | 自定义 | `WCU_ENABLED_TOOLS` | 按列表 | 传入短工具名 JSON 数组，严格限定允许使用的工具集合（允许空数组 `[]`）。 |
 
 示例：在客户端的 MCP 服务器 `env` 中以按需模式启动，同时将允许加载的工具限定为指定范围（组合 `lazy` 与 `WCU_ENABLED_TOOLS` 时必须包含 `tools`）：
@@ -30,7 +30,7 @@
 
 ## 运行时管理工具目录
 
-调用 `windows_computer_use_tools`（支持短工具名或完整的 `windows_computer_use_*` 名称）：
+调用 `tools`：
 
 | 参数 | 行为 |
 | --- | --- |

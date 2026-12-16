@@ -824,7 +824,7 @@ const serverFixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off',
 });
 const serverEntry = fileURLToPath(new URL('../mcp/server.mjs', import.meta.url));
 const client = new McpTestClient(process.execPath, [serverEntry], { env: serverFixture.env });
-const call = (name, args = {}) => client.call('windows_computer_use_' + name, args);
+const call = (name, args = {}) => client.call(name, args);
 const data = result => JSON.parse(result.content[0].text);
 const detailsText = result => result.content.find(part => part.type === 'text' && /^Batch page details · </.test(part.text))?.text ?? '';
 const good = result => { assert.equal(result.isError, undefined, JSON.stringify(result)); return data(result); };
@@ -913,6 +913,7 @@ try {
   result = await batch(tab, [{ action: 'expect', arguments: { target: { text: 'Never shown' }, timeoutMs: 180 } }, { action: 'click', arguments: { target: { text: 'Forbidden later step' } } }]);
   assert.equal(result.isError, true); assert.equal(data(result).stopReason, 'expectation');
   assert.equal(data(result).steps.length, 1); assert.equal(data(result).steps[0].count, 0);
+  assert.equal(data(result).steps[0].actionStatus, 'failed');
   assert.equal(await shows(tab, 'MUST_NOT_RUN'), false);
   report.stops = ['ambiguous', 'tooMany', 'notFound', 'expectation'];
 
@@ -992,6 +993,8 @@ try {
   tab = await open('/r2-lonely');
   result = await batch(tab, [{ action: 'expect', arguments: { target: { rowText: 'Movie', controlType: 'checkbox' }, count: 0 } }]);
   good(result);
+  assert.equal(data(result).steps[0].actionStatus, 'verified');
+  assert.equal(data(result).actionStatus, 'verified');
   result = await batch(tab, [{ action: 'click', arguments: { target: { rowText: 'Movie', controlType: 'checkbox' } } }]);
   assert.equal(data(result).stopReason, 'notFound', 'Unrelated settings checkbox must NOT let Show B.mkv borrow sidebar Movie');
   await call('close_window', { browserTab: tab });
@@ -1190,10 +1193,10 @@ try {
   });
   try {
     await noFindClient.init();
-    const noFindTarget = await noFindClient.call('windows_computer_use_batch', { browserTab: 't1', steps: [{ action: 'click', arguments: { target: { text: 'Save' } } }] });
+    const noFindTarget = await noFindClient.call('batch', { browserTab: 't1', steps: [{ action: 'click', arguments: { target: { text: 'Save' } } }] });
     assert.equal(noFindTarget.isError, true);
     assert.match(noFindTarget.content.map(p => p.text ?? '').join('\n'), /TOOL_DISABLED_IN_SETTINGS: .*target reads the page like find/);
-    const noFindExpect = await noFindClient.call('windows_computer_use_batch', { browserTab: 't1', steps: [{ action: 'expect', arguments: { target: { text: 'Save' } } }] });
+    const noFindExpect = await noFindClient.call('batch', { browserTab: 't1', steps: [{ action: 'expect', arguments: { target: { text: 'Save' } } }] });
     assert.equal(noFindExpect.isError, true);
     assert.match(noFindExpect.content.map(p => p.text ?? '').join('\n'), /TOOL_DISABLED_IN_SETTINGS: .*expect reads the page like find/);
     report.findSettingGuard = true;

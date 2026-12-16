@@ -10,7 +10,6 @@ import { brokerFixture } from '../m2/integration/broker-fixture.mjs';
 import { startHttpFixture } from '../m2/integration/http-fixture.mjs';
 import { buildZeroInjectionEnv } from '../m2/integration/prod-entry-framework.mjs';
 
-export const prefix = 'windows_computer_use_';
 export const packageRoot = path.resolve(process.argv.find(a => a.startsWith('--package='))?.slice(10)
   ?? path.join(import.meta.dirname, '../..'));
 
@@ -56,7 +55,7 @@ export async function withClient({ transport = 'stdio', keep = false, config = {
     report.tools = tools.length;
     const raw = (tool, session, args = {}, meta = false, streamSignal) => {
       report.calls++;
-      const params = { name: prefix + tool, arguments: session && !meta ? { browserSession: session, ...args } : args };
+      const params = { name: tool, arguments: session && !meta ? { browserSession: session, ...args } : args };
       if (meta) params._meta = { 'computer-use-mcp/browserSession': session };
       return stdio ? client.request('tools/call', params, 40000) : client.request('tools/call', params, false, streamSignal);
     };

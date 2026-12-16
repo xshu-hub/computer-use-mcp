@@ -20,9 +20,8 @@ import { createServerConnection } from '../mcp/server.mjs';
 import { startModernStdio } from '../mcp/mcp-stdio-modern.mjs';
 import { McpTestClient } from './mcp-test-client.mjs';
 
-const prefix = 'windows_computer_use_';
 const request = (id, method, params) => ({ jsonrpc: '2.0', id, method, params });
-const tool = (id, name, args, _meta) => request(id, 'tools/call', { name: prefix + name, arguments: args, _meta });
+const tool = (id, name, args, _meta) => request(id, 'tools/call', { name: name, arguments: args, _meta });
 const json = result => JSON.parse(result.content[0].text);
 const cancelled = requestId => ({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } });
 const start = performance.now();
@@ -89,7 +88,7 @@ test('C-173/C-179 standalone legacy stdio replies in the request frame format wi
 test('C-174 / CFG-026 relaxed discovery keeps canonical describe, nested arrays and validation', async () => {
   const protocol = createLegacyProtocol(createServerConnection({ schemaCompat: 'relaxed' }));
   const tools = (await protocol.handle(request(1, 'tools/list'))).result.tools;
-  const schema = name => tools.find(tool => tool.name === prefix + name).inputSchema;
+  const schema = name => tools.find(tool => tool.name === name).inputSchema;
   assert.equal(Object.hasOwn(schema('health'), 'properties'), false);
   const description = json((await protocol.handle(tool(2, 'tools', { operation: 'describe', names: ['health'] }))).result);
   assert.deepEqual(description.inputSchema.properties, {});
@@ -187,7 +186,7 @@ test('C-172–C-177 modern SDK discovers, subscribes and calls the same executor
     write(request(3, 'tools/list'));
     const listing = (await receive(m => m.id === 3)).result.tools;
     assert.equal(listing.length, 26);
-    assert.equal(listing.find(t => t.name === prefix + 'health').inputSchema.properties, undefined);
+    assert.equal(listing.find(t => t.name === 'health').inputSchema.properties, undefined);
     write(tool(4, 'tools', { operation: 'disable', names: ['wait'] }));
     await receive(m => m.method === 'notifications/tools/list_changed');
     await receive(m => m.id === 4);
@@ -303,7 +302,7 @@ test('FIX2: the first stdio call is settled even when it initializes the runtime
   ], { env: { ...clean, NODE_ENV: 'test', WCU_DATA_DIR: root, WCU_EXPERIENCE_DIR: root,
     WCU_TEST_NO_TAKEOVER: '1', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROKER_MODE: 'off' } });
   try {
-    const [, result] = await Promise.all([client.init(), client.call(prefix + 'batch', { testCase: { operation: 'list_drafts' } })]);
+    const [, result] = await Promise.all([client.init(), client.call('batch', { testCase: { operation: 'list_drafts' } })]);
     assert.equal(result.isError, undefined, JSON.stringify(result));
     client.child.stdin.end();
     const exit = await Promise.race([client.exited, delay(5000, null, { ref: false })]);

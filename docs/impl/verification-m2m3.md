@@ -17,7 +17,7 @@
 | 命令 | 覆盖范围与用途 |
 | --- | --- |
 | `npm run test:safe` | 零桌面安全白名单（`test/run-tests.mjs --tier=zero-desktop`，111 套零桌面接触隔离回归，强制 `WCU_RUN_LIVE_DESKTOP=0`）。 |
-| `npm run test:win32-native` | Windows 原生窗口/浮窗/钩子分档（`test/run-tests.mjs --tier=win32-native`，50 套原生套件，缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
+| `npm run test:win32-native` | Windows 原生窗口/浮窗/钩子分档（`test/run-tests.mjs --tier=win32-native`，51 套原生套件，缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `npm run check:docs` 与 `npm run check:assets` | 校验仓库内的文档、示例和配图，仅读取文件与套件清单。 |
 | `npm run check:pack` | 4 个原生 DLL 与两个辅助程序的源码和产物哈希、`package.json:files` 无通配检查、`wcuPackaging` 16 插槽与锁定版本审计、静态导入图、许可与署名（详见 [LICENSE](../../LICENSE)）及扩展独立身份审计。 |
 | `npm run test:parity` | 校验 26 项工具定义与注解、20 项可选 `browserSession`、配置注册表（92 条路径、45 个可持久化客户端设置与 2 个临时命令令牌）、15 项并发环境变量及功能清单覆盖。 |
@@ -138,12 +138,12 @@ powershell.exe -NoProfile -Command {
 
 ## 4. 测试套件三档分档台账
 
-[suite-tiers.mjs](../../test/m2/integration/suite-tiers.mjs) 与 [run-tests.mjs](../../test/run-tests.mjs) 在启动时校验所有已注册测试套件的互斥分档。运行 `node test/run-tests.mjs --list-tiers` 可输出实时完整清单（当前共注册 **188 组**）：
+[suite-tiers.mjs](../../test/m2/integration/suite-tiers.mjs) 与 [run-tests.mjs](../../test/run-tests.mjs) 在启动时校验所有已注册测试套件的互斥分档。运行 `node test/run-tests.mjs --list-tiers` 可输出实时完整清单（当前共注册 **189 组**）：
 
 | 分档 | 套件数量 | 入口命令 | 执行边界 |
 | --- | ---: | --- | --- |
 | `zero-desktop` | 111 | `npm run test:safe` | 强制 `WCU_RUN_LIVE_DESKTOP=0`。覆盖协议、配置、策略、浏览器并发、模拟后端、视觉/工作流/HTTP/BiDi/Sampling/UI/更新离线测试及 M1/M2/M3 离线集成套件。 |
-| `win32-native` | 50 | `npm run test:win32-native` | 覆盖可见测试窗体、浮窗渲染、桌面枚举、`WH_KEYBOARD_LL` 钩子或原生辅助进程测试（缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
+| `win32-native` | 51 | `npm run test:win32-native` | 覆盖可见测试窗体、浮窗渲染、桌面枚举、`WH_KEYBOARD_LL` 钩子或原生辅助进程测试（缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `live-desktop` | 27 | `node test/run-tests.mjs --tier=live-desktop` | 覆盖真实桌面输入、浏览器扩展、持久登录生命周期及实机 OCR / UIA 套件。 |
 
 - **隔离约定**：凡会创建可见 WinForms 窗口、枚举真实桌面或安装 `WH_KEYBOARD_LL` 钩子的套件（含 `native-host-guard`、`update-guard`、`activity-unicode`、`activity-series`、`security-regressions` 等）均划归 `win32-native`，禁止进入 `zero-desktop`。`test/stdio-smoke.mjs` 与 `test/install-host-fixture.mjs` 在 `WCU_RUN_LIVE_DESKTOP !== '1'` 时默认经控制通道关闭桌面组件执行离线 `health`，确保零真实桌面探测。

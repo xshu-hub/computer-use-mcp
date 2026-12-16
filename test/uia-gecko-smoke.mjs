@@ -57,7 +57,7 @@ const results = [];
 // (truncationReason targetUnresponsive), so the read is taken again.
 async function call(action, args) {
   for (let attempt = 1; ; attempt++) {
-    const response = await client.call('windows_computer_use_' + action, args);
+    const response = await client.call(action, args);
     if(response.isError){
       const diagnostic=response.content.filter(part=>part.type==='text').map(part=>part.text).join('\n');
       results.push({action,args,error:diagnostic,images:response.content.filter(part=>part.type==='image').map(part=>({mimeType:part.mimeType,base64Length:part.data?.length??0}))});
@@ -105,7 +105,7 @@ try {
   console.log(`PASS Firefox ${path.basename(path.dirname(firefox))}: default tree ${tree.nodeCount} nodes reaches the issue link, snapshot/find/element_info/wait_for reach the page, invoke clicks it, desktop overview unchanged`);
 } finally {
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ firefox, results, backendStderr: client.stderr }, null, 2) + '\n').catch(() => {});
-  if (hwnd) await client.call('windows_computer_use_close_window', { nativeWindowHandle: hwnd }).catch(() => {});
+  if (hwnd) await client.call('close_window', { nativeWindowHandle: hwnd }).catch(() => {});
   client.child.stdin.end();
   // Firefox's launcher may hand over to another process; stop every process using this profile.
   const count = `@(Get-CimInstance Win32_Process -Filter "Name='firefox.exe'" | Where-Object { $_.CommandLine -like '*${profile.replaceAll("'", "''")}*' })`;

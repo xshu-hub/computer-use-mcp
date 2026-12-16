@@ -1292,7 +1292,7 @@
     "concurrency.maxInFlightBrowserCalls": {"path": "concurrency.maxInFlightBrowserCalls", "type": "integer", "min": 1, "max": 64, "default": 16},
     "concurrency.maxConcurrentScreenshots": {"path": "concurrency.maxConcurrentScreenshots", "type": "integer", "min": 1, "max": 8, "default": 4},
     "concurrency.browserSessionIdleMs": {"path": "concurrency.browserSessionIdleMs", "type": "integer", "min": 60000, "max": 7200000, "default": 600000},
-    "concurrency.namedBrowserVisibility": {"path": "concurrency.namedBrowserVisibility", "type": "enum", "values": ["headless", "inherit"], "default": "headless"},
+    "concurrency.namedBrowserVisibility": {"path": "concurrency.namedBrowserVisibility", "type": "enum", "values": ["headless", "inherit"], "default": "inherit"},
     "concurrency.signInPolicy": {"path": "concurrency.signInPolicy", "type": "enum", "values": ["share_tabs", "ephemeral_context"], "default": "share_tabs"},
     "concurrency.desktopContentionMode": {
       "path": "concurrency.desktopContentionMode",
@@ -1323,7 +1323,7 @@
         "maxInFlightBrowserCalls": 16,
         "maxConcurrentScreenshots": 4,
         "browserSessionIdleMs": 600000,
-        "namedBrowserVisibility": "headless",
+        "namedBrowserVisibility": "inherit",
         "signInPolicy": "share_tabs",
         "desktopContentionMode": "smart_queue",
         "desktopQueueTimeoutMs": 15000,

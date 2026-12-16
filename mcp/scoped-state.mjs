@@ -104,7 +104,7 @@ export function normalizeContext(context = {}) {
 }
 
 function sanitizeTraceEntry(raw, seq, now, trustedTurn) {
-  const tool = String(raw?.tool ?? '').replace(/^windows_computer_use_/, '').slice(0, 40);
+  const tool = String(raw?.tool ?? '').slice(0, 40);
   const item = {
     seq,
     at: Number.isFinite(raw?.at) ? raw.at : now,
@@ -362,7 +362,7 @@ export class ScopedStateStore {
     const mode = learning.learningMode(modeOpt ?? env?.WCU_LEARNING_MODE);
     const norm = normalizeContext(context);
     if (mode === 'off') return { recorded: false, reason: 'learning_off' };
-    const tool = String(entry?.tool ?? '').replace(/^windows_computer_use_/, '');
+    const tool = String(entry?.tool ?? '');
     if (!tool) return { recorded: false, reason: 'missing_tool' };
     if (!entry?.forceRecord && LEARNING_QUIET.has(tool)) {
       return { recorded: false, reason: 'quiet_tool' };

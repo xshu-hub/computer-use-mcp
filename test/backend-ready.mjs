@@ -17,7 +17,7 @@ for(const [name,script,expected]of [
  await writeFile(path.join(dir,'scripts/windows-uia.ps1'),`param([switch]$Persistent)\n${script}\n$line=[Console]::ReadLine();[IO.File]::WriteAllText('${marker.replaceAll("'","''")}',$line)`);
  const client=new McpTestClient(process.execPath,[path.join(dir,'mcp/server.mjs')],{env:{...process.env,NODE_ENV:'test',WCU_DATA_DIR:dir,WCU_TEST_LEGACY_BACKEND:'1',WCU_TEST_NO_TAKEOVER:'1',WCU_BACKEND_READY_TIMEOUT_MS:name==='missing-ready'?'1000':'10000'}});
  try{
-  await client.init();const result=await client.call('windows_computer_use_list_windows',{});assert.equal(result.isError,true);assert.match(JSON.stringify(result),expected);
+  await client.init();const result=await client.call('list_windows',{});assert.equal(result.isError,true);assert.match(JSON.stringify(result),expected);
   assert.equal(await readFile(marker).then(()=>true,()=>false),false,'No action can be sent before readiness');cases++;
  }finally{client.close()}
 }

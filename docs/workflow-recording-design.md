@@ -4,17 +4,17 @@
 
 Computer Use MCP 支持在单个可见浏览器标签页中录制人工示范、导入 Chrome DevTools Recorder 导出的 JSON，以及在显式指定的标签页上重放已保存的工作流。**录制与导入都只生成本地草稿**，须经本地审查并确认保存后方可重放。
 
-下文命令行默认使用安装后的 `computer-use-mcp`；在源码目录中请替换为 `node .\mcp\cli.mjs`。所有准备命令必须与运行中的 MCP 服务使用同一数据根目录。
+下文命令行默认使用安装后的 `cu-mcp`；在源码目录中请替换为 `node .\mcp\cli.mjs`。所有准备命令必须与运行中的 MCP 服务使用同一数据根目录。
 
 ## 录制人工示范
 
 1. **准备可见标签页**：通过 `agent:new-tab` 打开可见的专用 Chromium 标签页，或通过 **Computer Use MCP 扩展 0.1.5** 授权已打开的 Chrome / Edge 标签页。若使用具名临时工作区，须在开页前将 `concurrency.namedBrowserVisibility` 设为 `inherit` 且 `browser.visible` 设为 `true`。无头浏览器无法录制示范。
-2. **启动录制**：传入浏览器返回的 `browserTab` 与同一 `browserSession`，调用 `windows_computer_use_batch` 并设置 `testCase.operation` 为 `start_record`，按提示确认。个人标签页还须在扩展菜单中点击「允许录制当前标签页」（普通标签页控制权限不足以启动录制）。
+2. **启动录制**：传入浏览器返回的 `browserTab` 与同一 `browserSession`，调用 `batch` 并设置 `testCase.operation` 为 `start_record`，按提示确认。个人标签页还须在扩展菜单中点击「允许录制当前标签页」（普通标签页控制权限不足以启动录制）。
 3. **手动完成示范**：在目标标签页手动操作。示范期间录制器会拦截针对该标签页的自动输入（返回 `RECORDING_INPUT_BLOCKED`）；其他工作区可继续正常执行任务。
 4. **结束录制并审查草稿**：在同一 `browserSession` 下调用 `stop_record` 获取 `draftId`，通过本地 CLI 查看草稿步骤；若包含误操作，可调用 `discard_draft` 丢弃。
 5. **保存与重放**：调用 `save_draft`（传入已审查的 `draftId` 与工作流 `name`）并确认，保存为 v2 工作流。重放时显式指定目标 `browserTab` 并调用 `run`，通过本地准备的 `valuesRef` 传入运行参数。
 
-以下为两次独立的 `windows_computer_use_batch` 调用参数示例（请替换为实际的会话名与标签页 ID）：
+以下为两次独立的 `batch` 调用参数示例（请替换为实际的会话名与标签页 ID）：
 
 ```json
 {
@@ -37,22 +37,22 @@ Computer Use MCP 支持在单个可见浏览器标签页中录制人工示范、
 ## 本地审查、导入与参数准备（CLI）
 
 ```powershell
-computer-use-mcp workflow inspect-draft "<draft-id>"
-computer-use-mcp workflows list
-computer-use-mcp workflows show "catalog-search"
-computer-use-mcp workflow import "C:\Work\recording.json"
-computer-use-mcp workflow values "catalog-search" --file "C:\Work\inputs.json"
+cu-mcp workflow inspect-draft "<draft-id>"
+cu-mcp workflows list
+cu-mcp workflows show "catalog-search"
+cu-mcp workflow import "C:\Work\recording.json"
+cu-mcp workflow values "catalog-search" --file "C:\Work\inputs.json"
 ```
 
 - **导入 DevTools 录制**：`workflow import` 校验本地录制文件并返回 `importRef`，将其传给 `testCase.operation="import_devtools"` 即可生成草稿。请妥善保管原始录制文件（其中可能含导入器已自动剥离的私密信息）。
 - **准备运行参数**：`workflow values` 从本地 JSON 文件或 `--stdin` 读取参数键值对（上限 256 KiB）并生成 `valuesRef`，供 `run` 消费。切勿将密码、业务敏感值直接写入 MCP 参数、日志或对话。
-- **本地显式授权意图**：可通过 `computer-use-mcp workflow intent start_record --tab "<tab-id>"` 或 `computer-use-mcp workflow intent save_draft --draft "<draft-id>" --name "catalog-search"` 在本地签发绑定操作与目标的 `intentRef`（个人标签页仍须在扩展内完成录制授权）。
+- **本地显式授权意图**：可通过 `cu-mcp workflow intent start_record --tab "<tab-id>"` 或 `cu-mcp workflow intent save_draft --draft "<draft-id>" --name "catalog-search"` 在本地签发绑定操作与目标的 `intentRef`（个人标签页仍须在扩展内完成录制授权）。
 - **本地引用生命周期**（见 [workflow-refs.mjs](../mcp/workflow-refs.mjs)）：`importRef`、`valuesRef`、`intentRef`（格式 `wcu-ref-...`）均保存在本地、短时有效且一次性消费，默认有效期 5 分钟（最长 15 分钟）。过期或已消费时需重新生成；若绑定了请求作用域（`connectionId` / `principal` / `browserSession`），消费请求必须一致。
 - **管理已保存工作流**：注意复数 `workflows` 用于管理已保存对象（`list`、`show`、`edit`、`enable`、`disable`、`recheck`、`prepare-delete`、`delete`），单数 `workflow` 用于本地准备与草稿审查。出现异常结果时可先用 `workflows disable` 停用该流程。
 
 ## MCP 操作契约
 
-以下操作全部通过 `windows_computer_use_batch` 的 `testCase` 对象调用；目标标签页放在顶层 `browserTab` 字段：
+以下操作全部通过 `batch` 的 `testCase` 对象调用；目标标签页放在顶层 `browserTab` 字段：
 
 | `testCase.operation` | 适用目标与结果 |
 | --- | --- |
@@ -105,8 +105,8 @@ v2 工作流保存为 `kind: "browser_workflow"`，包含目标来源（origin�
 
 已保存的工作流与本地经验笔记分开存储：
 
-- `windows_computer_use_batch` 的 `experience` 字段提供 `list`、`save`、`forget` 与 `recent` 操作。
+- `batch` 的 `experience` 字段提供 `list`、`save`、`forget` 与 `recent` 操作。
 - `recent` 仅可在可信会话上下文中调用，且只返回服务在有效窗口内实际观察到的动作，不能重构此前未观察的私密操作（若开启 `learning.requireExplicitIntent`，还须显式意图）。
-- 自我学习模式 `learning.mode` 默认为 `explicit`（可选 `off`、`explicit`、`auto`）；可通过 `computer-use-mcp notes list` 查看已存笔记。跨任务共享、复盘频率和删除说明见[学习指南](learning.md)。[learned-index.mjs](../mcp/learned-index.mjs) 保存检索元数据，可随时重建。
+- 自我学习模式 `learning.mode` 默认为 `explicit`（可选 `off`、`explicit`、`auto`）；可通过 `cu-mcp notes list` 查看已存笔记。跨任务共享、复盘频率和删除说明见[学习指南](learning.md)。[learned-index.mjs](../mcp/learned-index.mjs) 保存检索元数据，可随时重建。
 
 有关学习频率、外部文本模型配置与其他浏览器操作契约，参见[设置指南](computer-use-settings.md)和[内置工具契约](wiki/mcp-tools.md)。

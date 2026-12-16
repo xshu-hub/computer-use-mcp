@@ -55,12 +55,12 @@ assert.equal(handlers.length, 1);
 const execute = (name, args, result, error) => handlers[0]({ name, arguments: args }, async () => { if (error) throw error; return result; });
 assert.deepEqual(await execute('bash', {}, { ok: 1 }), { ok: 1 });
 assert.equal(log.list().length, 0, 'Other tools are not recorded');
-await execute('mcp__wincu__windows_computer_use_click', { elementId: 'uia:rt:1' }, { isError: true, content: [{ type: 'text', text: 'Error: denied at C:\\Users\\Alice\\file' }] });
-await assert.rejects(execute('windows_computer_use_type_text', { text: 'hello' }, null, new Error('COMPUTER_USE_STOPPED by Alice')));
+await execute('mcp__cu-mcp__click', { elementId: 'uia:rt:1' }, { isError: true, content: [{ type: 'text', text: 'Error: denied at C:\\Users\\Alice\\file' }] });
+await assert.rejects(execute('type_text', { text: 'hello' }, null, new Error('COMPUTER_USE_STOPPED by Alice')));
 let [first, second] = log.list();
 assert.deepEqual([first.tool, first.ok, first.error, first.args], ['click', false, 'Error: denied at <path>', { elementId: 'uia:rt:1' }]);
 assert.deepEqual([second.tool, second.ok, second.error, second.args], ['type_text', false, 'COMPUTER_USE_STOPPED by <user>', { text: '<5 chars>' }]);
-for (let i = 0; i < 31; i++) await execute('windows_computer_use_screenshot', {}, { content: [] });
+for (let i = 0; i < 31; i++) await execute('screenshot', {}, { content: [] });
 assert.equal(log.list().length, 30, 'Only the last thirty calls stay');
 assert.ok(log.list().every(call => call.tool === 'screenshot' && call.ok && Number.isFinite(call.ms)));
 
@@ -259,7 +259,7 @@ const mergedRecent = aggregateRecentDiagnostics([
   {
     instanceId: 'inst-b',
     calls: Array.from({ length: 40 }, (_, i) => ({
-      tool: 'windows_computer_use_wait',
+      tool: 'wait',
       completedAt: 1000 + i,
       durationMs: 3,
       outcome: 'ok',
@@ -272,7 +272,7 @@ const mergedRecent = aggregateRecentDiagnostics([
   {
     instanceId: 'inst-a',
     calls: [
-      { tool: 'windows_computer_use_health', completedAt: 1039, durationMs: 2, outcome: 'error', errorCode: 'WCU_ERR C:\\Users\\Alice\\x' },
+      { tool: 'health', completedAt: 1039, durationMs: 2, outcome: 'error', errorCode: 'WCU_ERR C:\\Users\\Alice\\x' },
     ],
     logs: [
       { loggedAt: 2219, line: 'inst-a tied timestamp alice@example.test' },
@@ -291,7 +291,7 @@ assert.deepEqual(mergedRecent.logs.slice(-2).map(l => l.instanceId), ['inst-a', 
 
 // Second-pass redaction helper preserves bounds and redacts any raw secrets
 const reRedacted = redactRecentDiagnostics({
-  calls: [{ instanceId: 'inst-x', tool: 'windows_computer_use_wait', completedAt: 5000, durationMs: 4, outcome: 'error', errorCode: 'sk-1234567890abcdefghij' }],
+  calls: [{ instanceId: 'inst-x', tool: 'wait', completedAt: 5000, durationMs: 4, outcome: 'error', errorCode: 'sk-1234567890abcdefghij' }],
   logs: [{ instanceId: 'inst-x', loggedAt: 5000, line: 'Bearer secondPassSecret9999' }],
   failures: [{ instanceId: 'inst-y', code: 'WCU_FAIL', message: 'C:\\Users\\Alice\\secret' }],
 }, { redact });

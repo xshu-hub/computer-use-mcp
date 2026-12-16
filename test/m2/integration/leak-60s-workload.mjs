@@ -48,12 +48,12 @@ try {
       trackPid(holder.attached.brokerPid);
       let hardKills = 0;
       try {
-        assert.equal((await client.init(15000)).serverInfo.name, 'computer-use-mcp');
+        assert.equal((await client.init(15000)).serverInfo.name, 'cu-mcp');
         await http.initialize();
         assert.ok((await http.request('tools/list')).tools.length > 1);
-        const wait = await http.request('tools/call', { name: 'windows_computer_use_wait', arguments: { milliseconds: 1 } });
+        const wait = await http.request('tools/call', { name: 'wait', arguments: { milliseconds: 1 } });
         assert.equal(JSON.parse(wait.content[0].text).milliseconds, 1);
-        const library = await http.request('tools/call', { name: 'windows_computer_use_batch',
+        const library = await http.request('tools/call', { name: 'batch',
           arguments: { testCase: { operation: 'list' } } });
         assert.equal(JSON.parse(library.content[0].text).ok, true);
         await http.endSession();

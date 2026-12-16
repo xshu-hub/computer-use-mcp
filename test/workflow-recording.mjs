@@ -761,9 +761,9 @@ const ledgerFile = path.join(root, 'approval-ledger.json');
   assert.equal(iconOnlyDef.steps[0].risky, true);
   const iconOnlyEnv = { ...process.env, WCU_TEST_CASE_DIR: casesDir };
   const iconRunArgs = { browserTab: 't11223344', testCase: { operation: 'run', name: 'Icon Only Id Click' } };
-  const hostDecision = classifyOperation('windows_computer_use_batch', iconRunArgs, iconOnlyEnv);
+  const hostDecision = classifyOperation('batch', iconRunArgs, iconOnlyEnv);
   assert.equal(hostDecision.kind, 'ask', 'Host pre-execute MUST ask for #icon-only workflow click');
-  const hostReqs = collectApprovalRequirements('windows_computer_use_batch', iconRunArgs, iconOnlyEnv);
+  const hostReqs = collectApprovalRequirements('batch', iconRunArgs, iconOnlyEnv);
   assert.deepEqual(hostReqs.workflowRunEntries[0]?.riskySteps, [0], 'Signed grant MUST include step 0');
 
   let dispatchedClicks = 0;
@@ -802,7 +802,7 @@ const ledgerFile = path.join(root, 'approval-ledger.json');
     process.env.WCU_TEST_CASE_DIR = casesDir;
     try {
       installHostPolicy(mockCtx, { approvalSecret, hostPorts: [], hostPortFile: '', userTabsFile: '' });
-      const execObj = { name: 'windows_computer_use_batch', arguments: { ...iconRunArgs }, agent: null };
+      const execObj = { name: 'batch', arguments: { ...iconRunArgs }, agent: null };
       const preRes = await handlers.get('tools/pre-execute')(execObj, async () => ({ kind: 'allow' }));
       assert.equal(preRes.kind, 'ask', 'Real installHostPolicy pre-execute must prompt user for #icon-only click');
       let mintedToken = null;
@@ -811,7 +811,7 @@ const ledgerFile = path.join(root, 'approval-ledger.json');
         return { ok: true };
       });
       assert.ok(mintedToken, 'Approved execute must mint signed grant');
-      const consumed = consumeGrantSnapshot(mintedToken, 'windows_computer_use_batch', iconRunArgs, approvalSecret, new Map(), Date.now(), undefined, { env: iconOnlyEnv });
+      const consumed = consumeGrantSnapshot(mintedToken, 'batch', iconRunArgs, approvalSecret, new Map(), Date.now(), undefined, { env: iconOnlyEnv });
       assert.equal(consumed.ok, true);
       const approvedIconRes = await executeBrowserWorkflow(
         { operation: 'run', name: 'Icon Only Id Click' },
@@ -1004,7 +1004,7 @@ const ledgerFile = path.join(root, 'approval-ledger.json');
     const fakeUploadPath = path.join(root, 's1-upload.txt');
     await writeFile(fakeUploadPath, 'hello', 'utf8');
     const singlePass = prepareApprovalCheck(
-      'windows_computer_use_set_value',
+      'set_value',
       { elementId: 't1:42', value: fakeUploadPath },
       {
         env: process.env,
@@ -1489,7 +1489,7 @@ const client = new McpTestClient(process.execPath, [path.resolve(import.meta.dir
 });
 
 async function invoke(name, args = {}, expectError = false) {
-  const result = await client.call('windows_computer_use_' + name, args);
+  const result = await client.call(name, args);
   const text = result.content[0].text;
   assert.equal(Boolean(result.isError), expectError, text);
   let data = null;

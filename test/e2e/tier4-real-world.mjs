@@ -20,7 +20,6 @@ const execFileAsync = promisify(execFile);
 const settingsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/settings.mjs')).href);
 const diagnosticsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/diagnostics.mjs')).href);
 
-const PFX = 'windows_computer_use_';
 
 export const tier4Tests = [
   {
@@ -70,8 +69,8 @@ export const tier4Tests = [
           assert.ok(JSON.stringify(lazyTools).length < fullSize, 'Lazy browser-only tool schema must reduce context size');
           assert.doesNotMatch(init.instructions || '', /Excel:/);
 
-          parseToolJson(await browserOnlyClient.call(`${PFX}tools`, { operation: 'enable', names: ['set_value', 'snapshot', 'close_window', 'list_windows'] }));
-          const nav = await browserOnlyClient.call(`${PFX}set_value`, { elementId: 'agent:new-tab', value: pageSrv.baseUrl, browserSession: 'tier4' });
+          parseToolJson(await browserOnlyClient.call(`tools`, { operation: 'enable', names: ['set_value', 'snapshot', 'close_window', 'list_windows'] }));
+          const nav = await browserOnlyClient.call(`set_value`, { elementId: 'agent:new-tab', value: pageSrv.baseUrl, browserSession: 'tier4' });
           if (nav.isError && /BROWSER_LANE_UNAVAILABLE/.test(toolErrorText(nav))) {
             // If Chromium/Edge binary is absent on host, still assert 0 PowerShell spawns.
             assert.equal(await fake.spawnCount(), 0);
@@ -81,11 +80,11 @@ export const tier4Tests = [
           const navMeta = parseToolJson(nav);
           const tabId = navMeta.opened?.id || navMeta.tabId || navMeta.browserTab;
           assert.ok(tabId, `Expected opened tab id in ${JSON.stringify(navMeta)}`);
-          const snap = await browserOnlyClient.call(`${PFX}snapshot`, { browserTab: tabId, browserSession: 'tier4', includeScreenshot: false });
+          const snap = await browserOnlyClient.call(`snapshot`, { browserTab: tabId, browserSession: 'tier4', includeScreenshot: false });
           assert.notEqual(snap.isError, true, toolErrorText(snap));
           const allText = snap.content.map(c => c.text || '').join('\n');
           assert.match(allText, /Browser Only Heading|Click Fixture|E2E Browser Fixture/);
-          const closed = await browserOnlyClient.call(`${PFX}close_window`, { browserSession: 'tier4' });
+          const closed = await browserOnlyClient.call(`close_window`, { browserSession: 'tier4' });
           assert.notEqual(closed.isError, true, toolErrorText(closed));
           assert.equal(await fake.spawnCount(), 0, 'Browser-only workflow must spawn ZERO PowerShell helpers');
         } finally {
@@ -125,7 +124,7 @@ export const tier4Tests = [
 
       await withStandaloneSession({ env: { WCU_SETTINGS_JSON: JSON.stringify(repaired.value) } }, async ({ client }) => {
         const { tools } = await client.request('tools/list');
-        assert.deepEqual(tools.map(tool => tool.name), [`${PFX}wait`]);
+        assert.deepEqual(tools.map(tool => tool.name), [`wait`]);
         // Also verify diagnostics redaction over HTTP POST handler without opening Explorer/Browser.
         const diagSrv = await createHttpTestServer(diagnosticsMod.createDiagnosticsHandler({
           collect: async () => {
@@ -194,14 +193,14 @@ export const tier4Tests = [
         let shotPath = null;
         try {
           await client.init();
-          const health = parseToolJson(await client.call(`${PFX}health`, {}));
+          const health = parseToolJson(await client.call(`health`, {}));
           assert.equal(health.ok, true);
-          const wins = parseToolJson(await client.call(`${PFX}list_windows`, {}));
+          const wins = parseToolJson(await client.call(`list_windows`, {}));
           assert.equal(wins.ok, true);
           assert.ok(Array.isArray(wins.windows));
-          const waited = parseToolJson(await client.call(`${PFX}wait`, { milliseconds: 20 }));
+          const waited = parseToolJson(await client.call(`wait`, { milliseconds: 20 }));
           assert.equal(waited.ok, true);
-          const snap = parseToolJson(await client.call(`${PFX}snapshot`, { includeScreenshot: canScreenshot, maxDepth: 1, maxNodes: 5 }));
+          const snap = parseToolJson(await client.call(`snapshot`, { includeScreenshot: canScreenshot, maxDepth: 1, maxNodes: 5 }));
           assert.equal(snap.ok, true);
           if (canScreenshot && snap.screenshot?.path) {
             shotPath = snap.screenshot.path;

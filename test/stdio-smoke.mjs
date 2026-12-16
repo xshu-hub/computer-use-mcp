@@ -12,7 +12,7 @@ const tarball = process.argv[2];
 const launcher = process.env.npm_execpath;
 const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 const args = tarball
-  ? [launcher, 'exec', '--offline', '--yes', '--package', path.resolve(tarball), '--', 'computer-use-mcp']
+  ? [launcher, 'exec', '--offline', '--yes', '--package', path.resolve(tarball), '--', 'cu-mcp']
   : [fileURLToPath(new URL('../mcp/server.mjs', import.meta.url))];
 
 try {
@@ -33,7 +33,7 @@ try {
     // launching stdio. Keep the direct startup deadline and benchmark separate.
     const init = await client.init(tarball ? 60000 : 15000);
     assert.equal(init.protocolVersion, '2025-06-18');
-    assert.equal(init.serverInfo.name, 'computer-use-mcp');
+    assert.equal(init.serverInfo.name, 'cu-mcp');
     assert.equal(init.serverInfo.version, version);
     assert.equal(init.capabilities.tools.listChanged, true);
     const { tools } = await client.request('tools/list');
@@ -62,7 +62,7 @@ try {
       // Keep the installed tool directory intact for the preceding assertions.
       // Scope health to the browser component when running the offline gate.
       if (process.env.WCU_RUN_LIVE_DESKTOP !== '1') await disableDesktopForOfflineHealth(client, env);
-      const result = await client.call('windows_computer_use_health');
+      const result = await client.call('health');
       assert.notEqual(result.isError, true, result.content[0].text);
       const health = JSON.parse(result.content[0].text);
       assert.equal(health.ok, true);

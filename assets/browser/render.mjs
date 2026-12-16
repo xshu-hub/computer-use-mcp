@@ -28,7 +28,7 @@ const fixture = await browserFixture('off', {
 });
 const client = new McpTestClient(process.execPath, [fileURLToPath(file('../../mcp/server.mjs'))], { env: fixture.env });
 async function call(action, args) {
-  const result = await client.call('windows_computer_use_' + action, args);
+  const result = await client.call(action, args);
   assert.ok(!result.isError, action + ': ' + result.content[0].text.slice(0, 800));
   return JSON.parse(result.content[0].text);
 }

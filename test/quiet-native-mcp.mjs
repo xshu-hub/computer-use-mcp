@@ -13,7 +13,7 @@ let state={},buffer='',stderr='';fixture.stderr.on('data',b=>stderr+=b);fixture.
 const config = path.join(root, 'quiet-config.json');
 fs.writeFileSync(config, JSON.stringify({ overlay: { progressEnabled: false } }));
 const c=new McpTestClient(process.execPath,[path.join(repo,'mcp/server.mjs')],{env:{...process.env,WCU_CONFIG_FILE:config,WCU_TEST_NO_TAKEOVER:'0',WCU_INDICATOR:'0'}}),results=[];
-const call=async(name,args={})=>{const r=await c.call('windows_computer_use_'+name,args);results.push({name,isError:!!r.isError,content:r.content});assert.ok(!r.isError,JSON.stringify(r));return JSON.parse(r.content[0].text)};
+const call=async(name,args={})=>{const r=await c.call(name,args);results.push({name,isError:!!r.isError,content:r.content});assert.ok(!r.isError,JSON.stringify(r));return JSON.parse(r.content[0].text)};
 try{
  await c.init();for(let i=0;i<150&&!state.ready;i++)await delay(100);assert.ok(state.ready,stderr);
  const target={nativeWindowHandle:state.hwnd};
@@ -36,7 +36,7 @@ try{
  // with -Role stop/desktop. Neither one installs the Esc keyboard hook.
  const helpers=Number(execFileSync('powershell.exe',['-NoProfile','-Command',`@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.child.pid}" | Where-Object { $_.CommandLine -like '*windows-takeover.ps1*' -and $_.CommandLine -notmatch '-Role +(stop|desktop)' }).Count`],{encoding:'utf8',windowsHide:true}).trim());
  assert.equal(helpers,0,'background calls must not start a global Esc listener');
- const requestId=c.next,pending=c.call('windows_computer_use_wait',{milliseconds:10000});await delay(200);c.child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId}})+'\n');
+ const requestId=c.next,pending=c.call('wait',{milliseconds:10000});await delay(200);c.child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId}})+'\n');
  const stopped=await pending;assert.equal(stopped.isError,true);assert.match(stopped.content[0].text,/CANCELLED|STOPPED/);
  await call('wait',{milliseconds:1});
  console.log(JSON.stringify({passed:true,productionStopWiring:true,backgroundEffects:4,whitespaceObserved:true,stopListenerProcesses:helpers,cancellationPreserved:true,root}));

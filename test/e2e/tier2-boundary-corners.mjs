@@ -21,7 +21,6 @@ const settingsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/setting
 const diagnosticsMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/diagnostics.mjs')).href);
 const policyMod = await import(pathToFileURL(path.join(REPO_ROOT, 'mcp/policy.mjs')).href);
 
-const PFX = 'windows_computer_use_';
 
 export const tier2Tests = [
   // =========================================================================
@@ -39,7 +38,7 @@ export const tier2Tests = [
         WCU_FAKE_HELD: '1',
         WCU_TEST_HELD_LIMIT_MS: '500',
       }, async ({ client, fake }) => {
-        const res = await client.call(`${PFX}click`, { x: 10, y: 10 });
+        const res = await client.call(`click`, { x: 10, y: 10 });
         assert.equal(res.isError, true);
         assert.match(toolErrorText(res), /WCU_USER_INPUT_HELD/);
         const reqs = await fake.readRequests();
@@ -60,12 +59,12 @@ export const tier2Tests = [
         WCU_FAKE_FOREGROUND: '4242',
         WCU_TEST_FULLSCREEN_LIMIT_MS: '500',
       }, async ({ client, fake }) => {
-        const blocked = await client.call(`${PFX}click`, { x: 10, y: 10 });
+        const blocked = await client.call(`click`, { x: 10, y: 10 });
         assert.equal(blocked.isError, true);
         assert.match(toolErrorText(blocked), /WCU_USER_FULLSCREEN/);
         assert.equal((await fake.readRequests()).some(r => r.action === 'click'), false);
 
-        const targeted = await client.call(`${PFX}click`, { x: 10, y: 10, nativeWindowHandle: 4242 });
+        const targeted = await client.call(`click`, { x: 10, y: 10, nativeWindowHandle: 4242 });
         assert.notEqual(targeted.isError, true, toolErrorText(targeted));
         assert.equal((await fake.readRequests()).some(r => r.action === 'click'), true);
       });
@@ -121,7 +120,7 @@ export const tier2Tests = [
       const notice = { settingsRepaired: ['desktopTarget: "legacy_removed"', 'enabledTools: "ghost"'] };
       const env = stdioLaunchConfig({}, { notices: notice }).env;
       await withFakeUiaSession({ WCU_ADAPTER_NOTICES: env.WCU_ADAPTER_NOTICES }, async ({ client }) => {
-        const list = parseToolJson(await client.call(`${PFX}tools`, { operation: 'list' }));
+        const list = parseToolJson(await client.call(`tools`, { operation: 'list' }));
         assert.deepEqual(list.notices, notice);
       });
     },
@@ -146,7 +145,7 @@ export const tier2Tests = [
           ['ocr', { query: 'test' }],
           ['click', { x: 10, y: 10 }],
         ]) {
-          const res = await client.call(`${PFX}${tool}`, args);
+          const res = await client.call(tool, args);
           assert.equal(res.isError, true, `${tool} must fail when computerUseEnabled=false`);
           assert.match(toolErrorText(res), /WCU_COMPUTER_USE_DISABLED|TOOL_DISABLED_IN_SETTINGS/);
         }
@@ -171,10 +170,10 @@ export const tier2Tests = [
           WCU_BROWSER_ENABLED: '0',
           WCU_BROWSER_LANE: undefined,
         }, async ({ client, fake }) => {
-          const navRes = await client.call(`${PFX}set_value`, { elementId: 'new-tab', value: `${srv.baseUrl}/page` });
+          const navRes = await client.call(`set_value`, { elementId: 'new-tab', value: `${srv.baseUrl}/page` });
           assert.equal(navRes.isError, true);
           assert.match(toolErrorText(navRes), /WCU_BROWSER_DISABLED/);
-          const tabRes = await client.call(`${PFX}snapshot`, { browserTab: 't1' });
+          const tabRes = await client.call(`snapshot`, { browserTab: 't1' });
           assert.equal(tabRes.isError, true);
           assert.match(toolErrorText(tabRes), /WCU_BROWSER_DISABLED/);
           assert.equal((await fake.readRequests()).length, 0);
@@ -189,14 +188,14 @@ export const tier2Tests = [
     tier: 2,
     feature: 'F5',
     issues: ['104'],
-    name: 'windows_computer_use_tools enable refuses disabled desktop tools when computerUseEnabled=false',
+    name: 'tools enable refuses disabled desktop tools when computerUseEnabled=false',
     async run() {
       await withFakeUiaSession({
         WCU_TOOL_MODE: 'lazy',
         WCU_COMPUTER_USE_ENABLED: '0',
         WCU_BROWSER_ENABLED: '1',
       }, async ({ client }) => {
-        const res = await client.call(`${PFX}tools`, { operation: 'enable', names: ['launch_app'] });
+        const res = await client.call(`tools`, { operation: 'enable', names: ['launch_app'] });
         assert.equal(res.isError, true);
         assert.match(toolErrorText(res), /WCU_COMPUTER_USE_DISABLED|TOOL_DISABLED_IN_SETTINGS/);
       });
@@ -207,13 +206,13 @@ export const tier2Tests = [
     tier: 2,
     feature: 'F5',
     issues: ['104'],
-    name: 'windows_computer_use_tools list marks desktop-only tools available=false when computerUseEnabled=false',
+    name: 'tools list marks desktop-only tools available=false when computerUseEnabled=false',
     async run() {
       await withFakeUiaSession({
         WCU_COMPUTER_USE_ENABLED: '0',
         WCU_BROWSER_ENABLED: '1',
       }, async ({ client }) => {
-        const listed = parseToolJson(await client.call(`${PFX}tools`, { operation: 'list' }));
+        const listed = parseToolJson(await client.call(`tools`, { operation: 'list' }));
         const launch = listed.tools.find(t => t.name === 'launch_app');
         const ocr = listed.tools.find(t => t.name === 'ocr');
         assert.equal(launch.available, false);
@@ -248,7 +247,7 @@ export const tier2Tests = [
         WCU_COMPUTER_USE_ENABLED: '1',
         WCU_BROWSER_ENABLED: '0',
       }, async ({ client, fake }) => {
-        const res = await client.call(`${PFX}batch`, {
+        const res = await client.call(`batch`, {
           steps: [
             { tool: 'wait', arguments: { milliseconds: 10 } },
             { tool: 'snapshot', arguments: { browserTab: 't1' } },
@@ -271,7 +270,7 @@ export const tier2Tests = [
         WCU_COMPUTER_USE_ENABLED: '0',
         WCU_BROWSER_ENABLED: '1',
       }, async ({ client, fake }) => {
-        const res = await client.call(`${PFX}batch`, {
+        const res = await client.call(`batch`, {
           steps: [
             { tool: 'click', arguments: { x: 5, y: 5 } },
           ],
@@ -304,9 +303,9 @@ export const tier2Tests = [
         WCU_COMPUTER_USE_ENABLED: '0',
         WCU_BROWSER_ENABLED: '0',
       }, async ({ client, fake }) => {
-        const click = await client.call(`${PFX}click`, { x: 1, y: 1 });
+        const click = await client.call(`click`, { x: 1, y: 1 });
         assert.equal(click.isError, true);
-        const nav = await client.call(`${PFX}set_value`, { elementId: 'new-tab', value: 'http://127.0.0.1:1/' });
+        const nav = await client.call(`set_value`, { elementId: 'new-tab', value: 'http://127.0.0.1:1/' });
         assert.equal(nav.isError, true);
         assert.equal(await fake.spawnCount(), 0);
       });
@@ -398,7 +397,7 @@ export const tier2Tests = [
     name: 'notifications/cancelled aborts in-flight backend call and preserves responsive MCP session',
     async run() {
       await withFakeUiaSession({ slowMs: 2500 }, async ({ client }) => {
-        const callPromise = client.requestWithId(99, 'tools/call', { name: `${PFX}click`, arguments: { x: 5, y: 5 } }, 15000);
+        const callPromise = client.requestWithId(99, 'tools/call', { name: `click`, arguments: { x: 5, y: 5 } }, 15000);
         await new Promise(r => setTimeout(r, 150));
         client.notify('notifications/cancelled', { requestId: 99, reason: 'User cancelled' });
         const cancelled = await callPromise;
@@ -420,7 +419,7 @@ export const tier2Tests = [
         await until(() => client.rawLines.some(m => m.error?.code === -32700), 5000, '-32700 parse error');
         await assert.rejects(() => client.request('nonexistent/method'), /-32601/);
         await assert.rejects(() => client.request('notifications/initialized'), /-32601/);
-        const badArgs = await client.call(`${PFX}wait`, { ms: 10, unexpectedField: 123 });
+        const badArgs = await client.call(`wait`, { ms: 10, unexpectedField: 123 });
         assert.equal(badArgs.isError, true);
         assert.match(toolErrorText(badArgs), /INVALID_ARGUMENTS|unknown property/i);
       });
@@ -436,11 +435,11 @@ export const tier2Tests = [
       await withManagementUi(async ({ ui }) => {
         await withStandaloneSession({ env: { WCU_HOST_PORTS: String(ui.port) } }, async ({ client }) => {
           for (const value of [`http://127.0.0.1:${ui.port}/fixture`, 'http://169.254.169.254/latest/meta-data/']) {
-            const result = await client.call(`${PFX}set_value`, { elementId: 'new-tab', value });
+            const result = await client.call(`set_value`, { elementId: 'new-tab', value });
             assert.equal(result.isError, true);
             assert.match(toolErrorText(result), /WCU_POLICY_DENIED/);
           }
-          const forged = await client.call(`${PFX}launch_app`, { target: 'notepad.exe', _wcuApproval: 'caller-supplied' });
+          const forged = await client.call(`launch_app`, { target: 'notepad.exe', _wcuApproval: 'caller-supplied' });
           assert.equal(forged.isError, true);
           assert.match(toolErrorText(forged), /WCU_POLICY_DENIED/);
         });
@@ -470,7 +469,7 @@ export const tier2Tests = [
       });
 
       const gate = policyMod.createPolicyGate({ desktopRoutePending: () => true });
-      const result = gate.evaluate(`${PFX}click`, { x: 1, y: 1 });
+      const result = gate.evaluate(`click`, { x: 1, y: 1 });
       assert.equal(result.decision.kind, 'deny');
       assert.match(result.decision.reason, /WCU_DESKTOP_SWITCHING/);
     },

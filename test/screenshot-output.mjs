@@ -70,7 +70,7 @@ for (const mode of ['file', 'inline', 'default']) {
   if (mode === 'default') delete env.WCU_IMAGE_MODE;
   else env.WCU_IMAGE_MODE = mode;
   const client = new McpTestClient(process.execPath, [path.join(root, 'mcp/server.mjs')], { env });
-  const call = (name, args = {}) => client.call('windows_computer_use_' + name, args);
+  const call = (name, args = {}) => client.call(name, args);
   const data = result => {
     const text = result.content[0].text;
     assert.ok(text.startsWith('{'), text.slice(0, 200));

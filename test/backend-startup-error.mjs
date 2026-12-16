@@ -37,7 +37,7 @@ async function server(name, { script, localAppData = path.join(root, name, 'appd
   try { await client.init(); } catch (error) { throw new Error(`${error.message}\n${client.stderr}`, { cause: error }); }
   return client;
 }
-const health = client => client.request('tools/call', { name: 'windows_computer_use_health', arguments: {} }, 90000);
+const health = client => client.request('tools/call', { name: 'health', arguments: {} }, 90000);
 async function stop(client) {
   client.child.stdin.end();
   for (let i = 0; i < 50 && client.child.exitCode === null; i++) await delay(100);

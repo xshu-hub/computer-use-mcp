@@ -4,7 +4,7 @@
 
 ## 工具目录
 
-完整工具名由 `windows_computer_use_` 和表内短名称组成。表内展示自动模式，计划模式还会给 `health` 和 `tools` 以外的工具增加 `plan` 与 `task`。嵌套参数、枚举、限制及工具注解见[接口契约](tools/interface-contract.json)。
+表内名称即 MCP 工具名。表内展示自动模式，计划模式还会给 `health` 和 `tools` 以外的工具增加 `plan` 与 `task`。嵌套参数、枚举、限制及工具注解见[接口契约](tools/interface-contract.json)。
 
 | 编号 | 工具 | 用途 | 输入参数 |
 | --- | --- | --- | --- |
@@ -293,7 +293,7 @@
 | `WCU_MAX_INFLIGHT_BROWSER` | `concurrency.maxInFlightBrowserCalls` | 1–64，默认 `16` |
 | `WCU_MAX_CONCURRENT_SCREENSHOTS` | `concurrency.maxConcurrentScreenshots` | 1–8，默认 `4` |
 | `WCU_BROWSER_SESSION_IDLE_MS` | `concurrency.browserSessionIdleMs` | 60000–7200000，默认 `600000` |
-| `WCU_NAMED_BROWSER_VISIBILITY` | `concurrency.namedBrowserVisibility` | headless / inherit，默认 `"headless"` |
+| `WCU_NAMED_BROWSER_VISIBILITY` | `concurrency.namedBrowserVisibility` | headless / inherit，默认 `"inherit"` |
 | `WCU_CONCURRENT_SIGNIN_POLICY` | `concurrency.signInPolicy` | share_tabs / ephemeral_context，默认 `"share_tabs"` |
 | `WCU_DESKTOP_CONTENTION` | `concurrency.desktopContentionMode` | smart_queue / fail_fast，默认 `"smart_queue"` |
 | `WCU_DESKTOP_QUEUE_TIMEOUT_MS` | `concurrency.desktopQueueTimeoutMs` | 0–60000，默认 `15000` |

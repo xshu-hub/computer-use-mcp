@@ -18,7 +18,6 @@ import { assertTarballZeroNodeModules, buildZeroInjectionEnv } from './prod-entr
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-m2-prod-modes-'));
 const tarball = process.argv.find(arg => arg.startsWith('--tarball='))?.slice('--tarball='.length);
-const prefix = 'windows_computer_use_';
 const page = createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' })
   .end('<title>Offline replay</title><button id="confirm">Confirm</button>'));
 await new Promise(resolve => page.listen(0, '127.0.0.1', resolve));
@@ -44,7 +43,7 @@ async function verifyPackage(pkg, label, mode) {
     if (process.env.WCU_TEST_TRACE) process.stderr.write(`${label}/${mode}: ${message}\n`);
   };
   async function call(request, action, args = {}) {
-    const result = await request('tools/call', { name: prefix + action, arguments: args });
+    const result = await request('tools/call', { name: action, arguments: args });
     assert.notEqual(result.isError, true, action + ' ' + result.content[0].text);
     return JSON.parse(result.content[0].text);
   }

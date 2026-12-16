@@ -46,7 +46,7 @@ flowchart TD
 
 ### 2.1 冷启动与工具发现路径
 
-- **进程入口统一**：`computer-use-mcp` / `wcu-mcp` 指向 [mcp/cli.mjs](../../mcp/cli.mjs)，经 [mcp/entrypoint.mjs](../../mcp/entrypoint.mjs) 解析符号链接与参数路由。进入 MCP 服务模式时直接同进程加载 [mcp/server.mjs](../../mcp/server.mjs)，不额外派生子进程。
+- **进程入口统一**：`cu-mcp` 指向 [mcp/cli.mjs](../../mcp/cli.mjs)，经 [mcp/entrypoint.mjs](../../mcp/entrypoint.mjs) 解析符号链接与参数路由。进入 MCP 服务模式时直接同进程加载 [mcp/server.mjs](../../mcp/server.mjs)，不额外派生子进程。
 - **零重资源冷启**：`initialize`、`tools/list`、`tools(describe)`、`resources/list` 与 `resources/read` 仅读取静态声明（[mcp/catalog.mjs](../../mcp/catalog.mjs)、[mcp/workflow-schema.mjs](../../mcp/workflow-schema.mjs)）与随包文档，不启动 PowerShell 桌面 Worker、不拉起浏览器、不连接 Broker、不加载视觉模型。
 - **首次域调用懒附着**：仅在首个需要桌面、浏览器、视觉或活动域的实际工具调用到达时，才触发 Broker 选主/连接或直连域初始化。
 
@@ -74,7 +74,7 @@ flowchart TD
 
 ### 3.1 工具预设与动态目录
 
-所有公开工具名称统一为 `windows_computer_use_<短名>`，权威定义位于 [mcp/catalog.mjs](../../mcp/catalog.mjs)。
+公开工具名直接使用 `click`、`snapshot` 等短名称，权威定义位于 [mcp/catalog.mjs](../../mcp/catalog.mjs)。
 
 | 预设（`tools.preset` / `WCU_TOOL_MODE`） | 启动公布数量 | 行为说明 |
 | --- | ---: | --- |
@@ -114,7 +114,7 @@ flowchart TD
 
 | 传输模式 | 入口与模块 | 协议版本 | 会话与主体归属 | 反向能力与重连语义 |
 | --- | --- | --- | --- | --- |
-| `stdio-legacy`（默认） | `computer-use-mcp` / `node mcp/server.mjs` · [mcp/protocol.mjs](../../mcp/protocol.mjs) | `2024-11-05`、`2025-03-26`、`2025-06-18`、`2025-11-25` | 单连接对应单一服务端 `connectionId`，主体 `local-user:<identityKey>` | 同时兼容 NDJSON 与 `Content-Length` 帧（上限 16 MiB）；按 `(typeof id, id)` 拒绝重复 in-flight ID；支持 `elicitation/create` 与关联请求的 `sampling/createMessage`。 |
+| `stdio-legacy`（默认） | `cu-mcp` / `node mcp/server.mjs` · [mcp/protocol.mjs](../../mcp/protocol.mjs) | `2024-11-05`、`2025-03-26`、`2025-06-18`、`2025-11-25` | 单连接对应单一服务端 `connectionId`，主体 `local-user:<identityKey>` | 同时兼容 NDJSON 与 `Content-Length` 帧（上限 16 MiB）；按 `(typeof id, id)` 拒绝重复 in-flight ID；支持 `elicitation/create` 与关联请求的 `sampling/createMessage`。 |
 | `stdio-modern` | `--protocol=modern` · [mcp/mcp-stdio-modern.mjs](../../mcp/mcp-stdio-modern.mjs) | `2026-07-28`（动态加载 `@modelcontextprotocol/server@2.5.0`） | 同上，由 SDK 管理连接生命周期与订阅 | 使用 SDK `serveStdio` 与多轮请求状态；`createModernSampling` 挂起原执行而非重派已完成动作，避免重复副作用。 |
 | `http-legacy` | `serve --http --protocol=legacy` · [mcp/mcp-http.mjs](../../mcp/mcp-http.mjs)、[mcp/mcp-http-legacy.mjs](../../mcp/mcp-http-legacy.mjs) | `2025-03-26`、`2025-06-18`、`2025-11-25`（不含 `2024-11-05`） | Bearer 配对认证映射 `http-client:<clientId>`；`initialize` 建立随机 `Mcp-Session-Id` 并绑定主体 | 仅服务 `/mcp`，POST 要求 `Accept` 同时含 `application/json` 与 `text/event-stream`（缺则 406）；未知/跨主体会话统一 404，`DELETE` 返回 204，15 分钟空闲回收；SSE 支持 `Last-Event-ID` 有限重放（逐事件 256 条与 60s 双上限，过期返回 410，永不重派工具）；活跃会话 SSE 支持反向 Sampling。 |
 | `http-modern` | `serve --http --protocol=modern` · [mcp/mcp-http-modern.mjs](../../mcp/mcp-http-modern.mjs) | `2026-07-28`（动态加载 `@modelcontextprotocol/server@2.5.0`） | 按已认证 `http-client:<clientId>` 复用最多一个活跃应用会话（15 分钟空闲或撤销结束） | 不下发旧版 `Mcp-Session-Id`，带旧会话头返回 400，`DELETE` 返回 405；单条请求流断开仅中止该请求及其关联反向请求，不误杀同主体的其他并发请求。 |
@@ -153,7 +153,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 - **物理标签队列**：[mcp/browser-target-queue.mjs](../../mcp/browser-target-queue.mjs) 以 `(controller, controllerGeneration, targetId)` 建队。不同标签页并行读写与交互，同标签操作 FIFO 串行；`batch` 与工作流回放独占标签直至清理结束；单独的 `wait_for` 在每次轮询采样后释放队列，允许同页其他请求推进条件。
 - **配额体系**（均位于 `config.concurrency.*`，详见 [computer-use-settings.md](../computer-use-settings.md)）：
-  - 默认值：`maxBrowserSessions=8`、`maxTabsPerSession=8`、`maxTotalTabs=32`、`maxBrowserProcesses=4`、`maxInFlightBrowserCalls=16`、`maxConcurrentScreenshots=4`、`browserSessionIdleMs=600000`、`namedBrowserVisibility="headless"`。
+  - 默认值：`maxBrowserSessions=8`、`maxTabsPerSession=8`、`maxTotalTabs=32`、`maxBrowserProcesses=4`、`maxInFlightBrowserCalls=16`、`maxConcurrentScreenshots=4`、`browserSessionIdleMs=600000`、`namedBrowserVisibility="inherit"`。
   - 超限分别返回 `BROWSER_SESSION_LIMIT_REACHED`、`BROWSER_TAB_LIMIT_REACHED` 或 `BROWSER_BUSY`。
   - 具名临时浏览器进程槽（[mcp/browser-profile-lock.mjs](../../mcp/browser-profile-lock.mjs)）按 PID 命名空间、PID、启动时间与代次登记，先写 `intent` 再升级 `running`，回收时校验真实进程退出身份（含崩溃遗留的 `intent` 槽位回收）。
 - **捕获锁序**：统一按 **标签队列 → 截图槽 → 同窗 reveal 锁** 获取并逆序释放；等待截图槽时不持有窗口锁，普通 reveal 禁止反向申请截图槽或桌面租约。
@@ -282,7 +282,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 ### 8.4 本机管理 UI（常用设置 4 组 + 高级页 14 分区）
 
-运行 `computer-use-mcp ui` 启动独立回环管理页（[mcp/management-ui.mjs](../../mcp/management-ui.mjs)）：
+运行 `cu-mcp ui` 启动独立回环管理页（[mcp/management-ui.mjs](../../mcp/management-ui.mjs)）：
 
 - **安全隔离**：仅绑定回环地址，URL fragment 传递一次性引导令牌并经 `POST /ui/session` 换取 `x-wcu-session`，强制校验精确 `Host`、无代理头、同源 `Origin` / `Sec-Fetch-Site` 与 `x-wcu-request`；`/mcp` 返回 404，携带 `Authorization: Bearer` 立即拒绝（403 `WCU_CROSS_TOKEN_REJECTED`），与 MCP HTTP 端口及令牌完全隔离。
 - **双层设置布局**：

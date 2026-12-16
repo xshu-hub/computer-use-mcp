@@ -30,15 +30,15 @@ let retained;
 try {
   const until=Date.now()+15000;while(!/READY\|(\d+)/.test(fixtureOut)){assert.ok(Date.now()<until,fixtureError||fixtureOut);await new Promise(resolve=>setTimeout(resolve,20));}
   const nativeWindowHandle=Number(/READY\|(\d+)/.exec(fixtureOut)[1]);await client.init();
-  const observed=data(await client.call('windows_computer_use_wait_for',{nativeWindowHandle,condition:'text',query:'MEMORY OCR FIXTURE',timeoutMs:5000}));
+  const observed=data(await client.call('wait_for',{nativeWindowHandle,condition:'text',query:'MEMORY OCR FIXTURE',timeoutMs:5000}));
   await writeFile(path.join(root,'observed.json'),JSON.stringify(observed,null,2));
   // An occluded screen crop cannot establish target text. Preserve this
   // coverage boundary; pixel/box correctness is separately asserted against
   // rendered glyphs in ocr-reading.ps1, through both real WinRT input paths.
   assert.ok(observed.found||observed.conclusive===false,'A clear target must contain the fixture text');
-  const absent=data(await client.call('windows_computer_use_wait_for',{nativeWindowHandle,condition:'text',query:'NEVER MATCH 428719',timeoutMs:900,intervalMs:100}));
+  const absent=data(await client.call('wait_for',{nativeWindowHandle,condition:'text',query:'NEVER MATCH 428719',timeoutMs:900,intervalMs:100}));
   assert.equal(absent.timedOut,true);assert.deepEqual(await pictures(),[],'Internal OCR polls must not save PNGs');
-  const publicOcr=data(await client.call('windows_computer_use_ocr',{nativeWindowHandle,query:'MEMORY OCR FIXTURE'}));
+  const publicOcr=data(await client.call('ocr',{nativeWindowHandle,query:'MEMORY OCR FIXTURE'}));
   assert.ok(publicOcr.matched.length||publicOcr.occludedPossible===true);assert.ok(publicOcr.image);retained=publicOcr.image;await access(retained);
   assert.equal((await pictures()).length,1,'Explicit OCR must preserve its public image path');
   await writeFile(path.join(root,'evidence.json'),JSON.stringify({observed,absent,internalPngFiles:0,retained,captureMethod:publicOcr.captureMethod,occludedPossible:publicOcr.occludedPossible===true,targetReadVerified:observed.found&&publicOcr.matched.length>0},null,2));

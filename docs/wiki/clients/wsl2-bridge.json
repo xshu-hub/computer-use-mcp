@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "computer-use": {
+    "cu-mcp": {
       "command": "wsl.exe",
       "args": [
         "-e",

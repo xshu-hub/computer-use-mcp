@@ -1015,13 +1015,13 @@ try {
       executor: {
         listTools: () => [
           {
-            name: 'windows_computer_use_workflow',
+            name: 'workflow',
             description: 'Manage workflows',
             inputSchema: { type: 'object' }
           }
         ],
         callTool: async (_context, name, args) => {
-          if (name === 'windows_computer_use_workflow' && args.operation === 'save_draft') {
+          if (name === 'workflow' && args.operation === 'save_draft') {
             const already = await saveDraftAsWorkflow(args, env, null, { receiptOnly: true, scope: aliceDraftScope });
             if (already) return { content: [{ type: 'text', text: JSON.stringify(already) }] };
             approvalInvoked = true;
@@ -1039,7 +1039,7 @@ try {
       id: 1,
       method: 'tools/call',
       params: {
-        name: 'windows_computer_use_workflow',
+        name: 'workflow',
         arguments: { operation: 'save_draft', draftId: pendingDraft.draftId, name: 'PendingGuardFlow' }
       }
     });

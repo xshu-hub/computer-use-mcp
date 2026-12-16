@@ -44,7 +44,7 @@ async function session(env, run) {
   });
   try {
     await client.init();
-    await run(async (name, args) => client.call('windows_computer_use_' + name, args));
+    await run(async (name, args) => client.call(name, args));
   } finally { client.close(); }
 }
 const sent = async () => (await readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));

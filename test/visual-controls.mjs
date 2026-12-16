@@ -192,15 +192,15 @@ assert.equal(
   try {
     await explicitClient.init();
     const explicitTools = (await explicitClient.request('tools/list')).tools;
-    const snapSchema = explicitTools.find((t) => t.name === 'windows_computer_use_snapshot')?.inputSchema?.properties;
+    const snapSchema = explicitTools.find((t) => t.name === 'snapshot')?.inputSchema?.properties;
     assert.ok(snapSchema && Object.hasOwn(snapSchema, 'vision'), 'explicit mode must keep vision in tool schema');
     assert.ok(snapSchema && Object.hasOwn(snapSchema, 'visualRegion'), 'explicit mode must keep visualRegion in tool schema');
 
     await disabledClient.init();
     const disabledTools = (await disabledClient.request('tools/list')).tools;
-    const disabledSnapSchema = disabledTools.find((t) => t.name === 'windows_computer_use_snapshot')?.inputSchema?.properties;
+    const disabledSnapSchema = disabledTools.find((t) => t.name === 'snapshot')?.inputSchema?.properties;
     assert.equal(Object.hasOwn(disabledSnapSchema, 'vision'), false, 'disabled visual controls omits vision from tool schema');
-    const disabledErr = await disabledClient.call('windows_computer_use_snapshot', { vision: true });
+    const disabledErr = await disabledClient.call('snapshot', { vision: true });
     assert.equal(disabledErr.isError, true);
     assert.match(disabledErr.content[0].text, /INVALID_ARGUMENTS/);
   } finally {
@@ -293,7 +293,7 @@ class SpyPython {
       }
     );
     const call = async (name, args = {}) => {
-      const res = await c.call('windows_computer_use_' + name, args);
+      const res = await c.call(name, args);
       assert.equal(Boolean(res.isError), false, res.content[0].text);
       return JSON.parse(res.content[0].text);
     };

@@ -104,14 +104,14 @@ export async function runInstallHostFixture({ targetDir = null, tarball = null, 
     extractTarball(packInfo.tarballPath, installRoot);
     const packageDir = path.join(installRoot, 'package');
     const pkg = JSON.parse(await readFile(path.join(packageDir, 'package.json'), 'utf8'));
-    const serverPath = path.join(packageDir, pkg.bin['computer-use-mcp']);
+    const serverPath = path.join(packageDir, pkg.bin['cu-mcp']);
     assert.ok(existsSync(serverPath), `Extracted server entry missing: ${serverPath}`);
     assert.equal(existsSync(path.join(packageDir, 'node_modules')), false, 'Offline release must run without node_modules');
 
     // Generate sample standalone client configuration pointing at extracted entry.
     const clientConfig = {
       mcpServers: {
-        'computer-use': {
+        'cu-mcp': {
           command: process.execPath,
           args: [serverPath],
         },
@@ -137,7 +137,7 @@ export async function runInstallHostFixture({ targetDir = null, tarball = null, 
       WCU_INDICATOR: '0',
       WCU_BROWSER_LANE: 'off',
     };
-    const client = new McpTestClient(clientConfig.mcpServers['computer-use'].command, clientConfig.mcpServers['computer-use'].args, {
+    const client = new McpTestClient(clientConfig.mcpServers['cu-mcp'].command, clientConfig.mcpServers['cu-mcp'].args, {
       cwd: dataDir, env,
     });
     let healthStatus = 'skipped';
@@ -158,7 +158,7 @@ export async function runInstallHostFixture({ targetDir = null, tarball = null, 
       }
       if (process.platform === 'win32') {
         if (process.env.WCU_RUN_LIVE_DESKTOP !== '1') await disableDesktopForOfflineHealth(client, env);
-        const healthRes = await client.call('windows_computer_use_health', {});
+        const healthRes = await client.call('health', {});
         assert.notEqual(healthRes.isError, true, JSON.stringify(healthRes));
         const health = JSON.parse(healthRes.content[0].text);
         assert.equal(health.ok, true);

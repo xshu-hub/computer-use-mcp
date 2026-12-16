@@ -108,4 +108,8 @@ function mainModule() {
 }
 
 export const entryModule = mainModule();
-export const cliStartsServer = entryModule === 'cli' && cliRoute(parseCliArgs(process.argv.slice(2))) === 'server';
+// Bare commands at an interactive terminal show the quick start. A client
+// connecting through pipes still receives a clean stdio transport.
+export const interactiveHelp = entryModule === 'cli' && process.argv.length === 2 &&
+  !!process.stdin.isTTY && !!process.stdout.isTTY;
+export const cliStartsServer = entryModule === 'cli' && !interactiveHelp && cliRoute(parseCliArgs(process.argv.slice(2))) === 'server';

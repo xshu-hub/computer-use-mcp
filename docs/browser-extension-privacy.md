@@ -36,7 +36,7 @@
 ### 数据去向与用户控制
 
 - **数据流向**：扩展通过本机消息与本地 Computer Use MCP 服务通信。MCP 客户端可在对话中保存返回结果，并将其发送给客户端配置的模型提供方；若用户启用了可选复核/摘要功能，也可能调用所配置的模型。任务期间提交给网站的内容会发送至对应网站。客户端与模型提供方的数据保留策略由各自设置决定。扩展不包含任何开发者统计、广告或数据售卖服务。
-- **随时中断与停用**：点击扩展菜单中的「停止」或浏览器调试提示栏中的「取消」可中断本轮操作（已提交的动作可能仍已生效）。关闭「允许 AI 操作此浏览器」可在重启后保持暂停。也可在 Computer Use MCP 中关闭 `browser.extension`、运行 `computer-use-mcp browser extension uninstall` 卸载本机主机注册，或在浏览器扩展管理页移除扩展（移除会清除扩展自身存储）。已有任务输出、保存的工作流、客户端对话记录和模型提供方副本需分别清理。
+- **随时中断与停用**：点击扩展菜单中的「停止」或浏览器调试提示栏中的「取消」可中断本轮操作（已提交的动作可能仍已生效）。关闭「允许 AI 操作此浏览器」可在重启后保持暂停。也可在 Computer Use MCP 中关闭 `browser.extension`、运行 `cu-mcp browser extension uninstall` 卸载本机主机注册，或在浏览器扩展管理页移除扩展（移除会清除扩展自身存储）。已有任务输出、保存的工作流、客户端对话记录和模型提供方副本需分别清理。
 - **隔离与反馈脱敏**：同一 Windows 账户下的其他程序可能访问本地资源。如需将个人标签页、已登录会话与自动化任务隔离，请使用独立浏览器配置。反馈问题前，请先从诊断文件中清除私密页面内容、账号信息、本地路径和敏感截图。
 
 ---
@@ -75,6 +75,6 @@ When a client requests a search (one source and a 2–160 character query), insp
 
 Native messaging delivers commands and results only to the local Computer Use MCP service. An MCP client may store results in your conversation and transmit them to its configured model provider; optional review or summary features may also call a configured model. Data submitted to websites during a task goes to those websites. Retention by clients and model providers is governed by their respective settings. The extension contains no developer analytics, advertising, or data-sale services.
 
-Choose **Stop** in the toolbar menu or **Cancel** in the browser debugging banner to interrupt the current round (previously submitted actions may remain effective). Turn off **Allow AI to control this browser** to stay paused across restarts. You can also disable `browser.extension` in Computer Use MCP, run `computer-use-mcp browser extension uninstall`, or remove the extension in your browser. Removing the extension clears its browser-local settings; manage task outputs, saved workflows, transcripts, and provider copies separately.
+Choose **Stop** in the toolbar menu or **Cancel** in the browser debugging banner to interrupt the current round (previously submitted actions may remain effective). Turn off **Allow AI to control this browser** to stay paused across restarts. You can also disable `browser.extension` in Computer Use MCP, run `cu-mcp browser extension uninstall`, or remove the extension in your browser. Removing the extension clears its browser-local settings; manage task outputs, saved workflows, transcripts, and provider copies separately.
 
 Other software running under the same Windows account may access local resources. Prefer a dedicated browser profile when personal tabs and signed-in sessions should remain isolated, and redact private content, account details, local paths, and sensitive screenshots before sharing diagnostics.

@@ -14,13 +14,13 @@ const ctx={on:(name,fn)=>{handlers[name]=fn;},effect:fn=>disposers.push(fn()),lo
 installActivity(ctx,activityFile);
 const session={id:'a'},agent={session,phase:{kind:'running',turn:4}};
 // A coordinate click uses the real pointer, so its series shows the indicator.
-const call=who=>handlers['tools/execute']({name:'mcp__wincu__windows_computer_use_click',arguments:{x:10,y:10},agent:who,signal:new AbortController().signal},async()=>true);
+const call=who=>handlers['tools/execute']({name:'mcp__cu-mcp__click',arguments:{x:10,y:10},agent:who,signal:new AbortController().signal},async()=>true);
 await call(agent);
 assert.equal(JSON.parse(await readFile(activityFile,'utf8')).active,true);
 // The client stop button aborts with {kind:'user'}, which can become "[object Object]".
 const stopButton=new AbortController();stopButton.abort({kind:'user'});
 const objectError={isError:true,content:[{type:'text',text:'Error: [object Object]'}],error:{message:'[object Object]'}};
-const stoppedCall=await handlers['tools/execute']({name:'mcp__wincu__windows_computer_use_wait_for',agent,signal:stopButton.signal},async()=>objectError);
+const stoppedCall=await handlers['tools/execute']({name:'mcp__cu-mcp__wait_for',agent,signal:stopButton.signal},async()=>objectError);
 assert.match(stoppedCall.content[0].text,/^Error: COMPUTER_USE_STOPPED_BY_USER/);assert.match(stoppedCall.error.message,/client stop button/);
 assert.equal(readableAbort({signal:new AbortController().signal},objectError),objectError,'A call that was not aborted keeps its result');
 const realError={...objectError,error:{message:'BROWSER_TIMEOUT'}};
@@ -71,7 +71,7 @@ const idleHandlers={},idleDisposers=[],idleFile=path.join(root,'idle-activity.js
 installActivity({on:(name,fn)=>{idleHandlers[name]=fn;},effect:fn=>idleDisposers.push(fn()),logger:{error:error=>{throw error;}}},idleFile,{idleMs:100});
 try{
  let finish;
- const pending=idleHandlers['tools/execute']({name:'windows_computer_use_wait',agent,signal:new AbortController().signal},()=>new Promise(resolve=>{finish=resolve;}));
+ const pending=idleHandlers['tools/execute']({name:'wait',agent,signal:new AbortController().signal},()=>new Promise(resolve=>{finish=resolve;}));
  await new Promise(r=>setTimeout(r,1200));
  assert.equal(JSON.parse(await readFile(idleFile,'utf8')).active,true,'An executing tool must not time out as idle');
  finish(true);await pending;
@@ -79,7 +79,7 @@ try{
  const deadline=Date.now()+2500;
  while(JSON.parse(readFileSync(idleFile,'utf8')).active&&Date.now()<deadline)await new Promise(r=>setTimeout(r,50));
  assert.equal(JSON.parse(readFileSync(idleFile,'utf8')).active,false,'No further desktop calls must release the indicator and ownership');
- await idleHandlers['tools/execute']({name:'windows_computer_use_screenshot',agent:{session:{id:'after-idle'},phase:{kind:'running',turn:1}}},async()=>true);
+ await idleHandlers['tools/execute']({name:'screenshot',agent:{session:{id:'after-idle'},phase:{kind:'running',turn:1}}},async()=>true);
  assert.equal(JSON.parse(await readFile(idleFile,'utf8')).sessionId,'after-idle','A new desktop series may start after idle release');
  console.log(JSON.stringify({idleTimeout:true,defaultIdleMs:ACTIVITY_IDLE_MS,longActionStaysActive:true,nextSeriesReacquires:true}));
 }finally{for(const dispose of idleDisposers)dispose?.();}
@@ -88,7 +88,7 @@ try{
 // a stopped series still apply, but only a desktop call turns on the indicator.
 const browserHandlers={},browserDisposers=[],browserFile=path.join(root,'browser-activity.json');
 installActivity({on:(name,fn)=>{browserHandlers[name]=fn;},effect:fn=>browserDisposers.push(fn()),logger:{error:error=>{throw error;}}},browserFile);
-const pageCall=(turn,args,name='snapshot')=>browserHandlers['tools/execute']({name:'mcp__wincu__windows_computer_use_'+name,arguments:args,agent:{session:{id:'web'},phase:{kind:'running',turn}},signal:new AbortController().signal},async()=>true);
+const pageCall=(turn,args,name='snapshot')=>browserHandlers['tools/execute']({name:'mcp__cu-mcp__'+name,arguments:args,agent:{session:{id:'web'},phase:{kind:'running',turn}},signal:new AbortController().signal},async()=>true);
 const browserState=async()=>JSON.parse(await readFile(browserFile,'utf8'));
 const quiet=new TakeoverControl({activityFile:browserFile,configFile,stateFile:path.join(root,'browser-state.json'),testMode:true});
 quiet.disabledForTest=false;
@@ -146,7 +146,7 @@ const modelText=(turn,reasoning,reply)=>{
  stream({type:'chunk',attemptId,chunk:{type:'reasoning-delta',text:reasoning}});
  stream({type:'chunk',attemptId,chunk:{type:'text-delta',text:reply}});
 };
-const textCall=turn=>textHandlers['tools/execute']({name:'mcp__wincu__windows_computer_use_wait',arguments:{},agent:textAgent(turn),signal:new AbortController().signal},async()=>true);
+const textCall=turn=>textHandlers['tools/execute']({name:'mcp__cu-mcp__wait',arguments:{},agent:textAgent(turn),signal:new AbortController().signal},async()=>true);
 const textEnd=turn=>textHandlers['session/event'](textSession,{type:'turn/end',data:{turn,reason:{kind:'completed'}}});
 const textRaw=()=>readFileSync(textFile,'utf8'),textState=()=>JSON.parse(textRaw());
 try{
@@ -204,8 +204,8 @@ try{
 {
  const handlers={},disposers=[];let ask=true,ran=0;
  installActivity({on:(name,fn)=>{handlers[name]=fn;},effect:fn=>disposers.push(fn()),logger:{error:error=>{throw error;}}},path.join(root,'plan-activity.json'),{requirePlan:()=>ask});
- const call=(turn,args)=>handlers['tools/execute']({name:'mcp__wincu__windows_computer_use_wait',arguments:args,agent:{session:{id:'plan'},phase:{kind:'running',turn}},signal:new AbortController().signal},async()=>{ran++;return {content:[]};});
- const health=await handlers['tools/execute']({name:'mcp__wincu__windows_computer_use_tools',arguments:{},agent:{session:{id:'plan'},phase:{kind:'running',turn:1}},signal:new AbortController().signal},async()=>'next');
+ const call=(turn,args)=>handlers['tools/execute']({name:'mcp__cu-mcp__wait',arguments:args,agent:{session:{id:'plan'},phase:{kind:'running',turn}},signal:new AbortController().signal},async()=>{ran++;return {content:[]};});
+ const health=await handlers['tools/execute']({name:'mcp__cu-mcp__tools',arguments:{},agent:{session:{id:'plan'},phase:{kind:'running',turn:1}},signal:new AbortController().signal},async()=>'next');
  assert.equal(health,'next','The tool loader takes no plan and is never refused');
  const refused=await call(1,{milliseconds:1});
  assert.equal(refused.isError,true);assert.match(refused.content[0].text,/PLAN_REQUIRED:/);assert.equal(ran,0,'A refused call does nothing');
@@ -226,7 +226,7 @@ try{
  installActivity({on:(name,fn)=>{handlers[name]=fn;},effect:fn=>disposers.push(fn()),logger:{error:error=>{throw error;}}},path.join(root,'stop-activity.json'),{stateFile,stateIntervalMs:20});
  const cancels=[];
  const agent={session:{id:'stop-a'},phase:{kind:'running',turn:1},cancel:(...args)=>cancels.push([agent.phase.turn,...args])};
- const call=(next=async()=>({content:[]}))=>handlers['tools/execute']({name:'mcp__wincu__windows_computer_use_click',arguments:{x:1,y:2},agent,signal:new AbortController().signal},next);
+ const call=(next=async()=>({content:[]}))=>handlers['tools/execute']({name:'mcp__cu-mcp__click',arguments:{x:1,y:2},agent,signal:new AbortController().signal},next);
  const stop={isError:true,content:[{type:'text',text:'Error: COMPUTER_USE_STOPPED_BY_USER: Stopped by user'}]};
  const end=(turn,kind='aborted')=>handlers['session/event'](agent.session,{type:'turn/end',data:{turn,reason:{kind}}});
  const nextTurn=turn=>{agent.phase={kind:'running',turn};};
@@ -238,7 +238,7 @@ try{
  // Never echo the client's own stop back to the agent as another cancel.
  const clientStop = new AbortController();
  const response = await handlers['tools/execute']({
-   name:'mcp__wincu__windows_computer_use_click',arguments:{x:1,y:2},agent,signal:clientStop.signal,
+   name:'mcp__cu-mcp__click',arguments:{x:1,y:2},agent,signal:clientStop.signal,
  }, async () => { clientStop.abort({kind:'user'}); return objectError; });
  assert.match(response.error.message,/COMPUTER_USE_STOPPED_BY_USER/);
  assert.deepEqual(cancels, []);

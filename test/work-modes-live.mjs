@@ -47,7 +47,7 @@ const client = new McpTestClient(process.execPath, [path.join(repo, 'mcp/server.
   env: { ...process.env, WCU_WORK_MODE: 'quiet', WCU_BROWSER_LANE: 'off', WCU_IMAGE_MODE: 'inline', WCU_TEST_NO_TAKEOVER: '1', NODE_ENV: 'test' },
 });
 async function call(name, args, expectError) {
-  const outcome = await client.call('windows_computer_use_' + name, args);
+  const outcome = await client.call(name, args);
   if (expectError) {
     assert.equal(outcome.isError, true, outcome.content[0].text);
     assert.match(outcome.content[0].text, expectError);
@@ -137,7 +137,7 @@ try {
   restarted = new McpTestClient(process.execPath, [path.join(repo, 'mcp/server.mjs')], { env, cwd: root });
   await restarted.init(15000);
   const read = async (tool, args = {}) => {
-    const result = await restarted.call('windows_computer_use_' + tool, args);
+    const result = await restarted.call(tool, args);
     assert.ok(!result.isError, result.isError ? result.content[0].text : undefined);
     return JSON.parse(result.content[0].text);
   };
@@ -148,7 +148,7 @@ try {
   const target = { condition: 'window', windowTitle: 'wcu-absent-' + fixture, appear: false, timeoutMs: 500 };
   assert.equal((await read('wait_for', target)).timedOut, false);
   await ledger.publish('work-mode-fixture');
-  const blocked = await restarted.call('windows_computer_use_wait_for', target);
+  const blocked = await restarted.call('wait_for', target);
   assert.equal(blocked.isError, true);
   assert.match(blocked.content[0].text, /COMPUTER_USE_STOPPED_BY_USER.*wait for the user/);
   assert.equal((await ledger.read()).latched, true);

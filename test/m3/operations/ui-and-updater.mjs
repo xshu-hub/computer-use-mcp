@@ -919,7 +919,7 @@ try {
             ...baseSession.executor,
             async callTool(context, name, args) {
               const mode = args?.query;
-              if (name === 'windows_computer_use_find' && typeof mode === 'string' && mode.startsWith('sample:')) {
+              if (name === 'find' && typeof mode === 'string' && mode.startsWith('sample:')) {
                 if (mode === 'sample:absent') {
                   return { content: [{ type: 'text', text: JSON.stringify({ hasSampleMessage: typeof context.sampleMessage === 'function' }) }] };
                 }
@@ -1006,7 +1006,7 @@ try {
       const noCapStream = await openSseStream({
         port: listener.port,
         headers: sessHeadersB,
-        body: { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'sample:absent' } } },
+        body: { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'find', arguments: { query: 'sample:absent' } } },
       });
       await noCapStream.waitFor(ev => ev.some(e => e.json?.id === 10));
       const noCapPayload = JSON.parse(noCapStream.events.find(e => e.json?.id === 10).json.result.content[0].text);
@@ -1016,7 +1016,7 @@ try {
       const okStream = await openSseStream({
         port: listener.port,
         headers: sessHeadersA,
-        body: { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'sample:ok' } } },
+        body: { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'find', arguments: { query: 'sample:ok' } } },
       });
       await okStream.waitFor(ev => ev.some(e => e.json?.method === 'sampling/createMessage'));
       const samplingReq = okStream.events.find(e => e.json?.method === 'sampling/createMessage').json;
@@ -1066,7 +1066,7 @@ try {
       const denyStream = await openSseStream({
         port: listener.port,
         headers: sessHeadersA,
-        body: { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'sample:deny' } } },
+        body: { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'find', arguments: { query: 'sample:deny' } } },
       });
       await denyStream.waitFor(ev => ev.some(e => e.json?.method === 'sampling/createMessage'));
       const denyReq = denyStream.events.find(e => e.json?.method === 'sampling/createMessage').json;
@@ -1083,7 +1083,7 @@ try {
       const toStream = await openSseStream({
         port: listener.port,
         headers: sessHeadersA,
-        body: { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'sample:timeout' } } },
+        body: { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'find', arguments: { query: 'sample:timeout' } } },
       });
       await toStream.waitFor(ev => ev.some(e => e.json?.id === 22));
       const toReq = toStream.events.find(e => e.json?.method === 'sampling/createMessage').json;
@@ -1097,7 +1097,7 @@ try {
       const cancelStream = await openSseStream({
         port: listener.port,
         headers: sessHeadersA,
-        body: { jsonrpc: '2.0', id: 'parent-cancel-1', method: 'tools/call', params: { name: 'windows_computer_use_find', arguments: { query: 'sample:cancel' } } },
+        body: { jsonrpc: '2.0', id: 'parent-cancel-1', method: 'tools/call', params: { name: 'find', arguments: { query: 'sample:cancel' } } },
       });
       await cancelStream.waitFor(ev => ev.some(e => e.json?.method === 'sampling/createMessage'));
       const cancelSampReq = cancelStream.events.find(e => e.json?.method === 'sampling/createMessage').json;
@@ -1173,7 +1173,7 @@ try {
     const modernAdapter = await createModernHttpAdapter({
       createSession() {
         return {
-          serverInfo: { name: 'computer-use-mcp', version: '0.1.0' },
+          serverInfo: { name: 'cu-mcp', version: '0.1.0' },
           getInstructions: () => '',
           onCatalogChanged: () => () => {},
           useRuntime() {},
@@ -1213,7 +1213,7 @@ try {
           id,
           method: 'tools/call',
           params: {
-            name: 'windows_computer_use_find',
+            name: 'find',
             arguments: args,
             _meta: { 'io.modelcontextprotocol/clientCapabilities': caps },
           },

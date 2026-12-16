@@ -24,7 +24,7 @@ await withStandaloneSession({ env: { WCU_TEST_LEGACY_BACKEND: '1', WCU_COMPUTER_
   assert.equal((await session.control('session.status')).computerUse, false);
   const resources = await session.client.request('resources/list');
   assert.equal(resources.resources.filter(item => item.uri.includes('://wiki/')).length, 6);
-  const result = await session.client.call('windows_computer_use_wait', { milliseconds: 1 });
+  const result = await session.client.call('wait', { milliseconds: 1 });
   assert.equal(JSON.parse(result.content[0].text).milliseconds, 1);
 });
 console.log('PASS common E2E fixture opens stdio and same-user control, reads resources and completes a local call');

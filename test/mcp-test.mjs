@@ -6,7 +6,7 @@ import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = process.argv[2] || path.join(__dirname, "..", "mcp", "server.mjs");
-const TOOL = process.argv[3] || "windows_computer_use_list_windows";
+const TOOL = process.argv[3] || "list_windows";
 const ARGS = process.argv[4] || JSON.stringify({ maxWindows: 5 });
 
 const child = spawn("node", [SERVER], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });

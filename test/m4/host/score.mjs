@@ -47,7 +47,6 @@ export function score(item, evidence) {
     opens.length === 4 && assignments.size === 4 &&
     new Set(opens.map(e => e.page)).size === 4 && peak >= 4 && overlap === 4 && !evidence.timedOut : undefined;
   return { ...item, success, singleConnectionFanout,
-    skillRead: result.skillRead === true, receipt: /references\/recovery\.md/i.test(final) && /["']operation["']\s*:\s*["']list["']/i.test(final),
     exit: result.exit, stopped: result.stopped, ms: result.ms, usage: result.tokens, kinds: result.kinds,
     agents: spawned, barrierTimeout: evidence.timedOut === true, connections,
     calls: starts.length, peak, pagePeak: overlap, workspaces: new Set(starts.map(e => e.workspace).filter(Boolean)).size,

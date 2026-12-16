@@ -103,7 +103,7 @@ try {
   const hooks = {};
   installHostPolicy({ on: (name, fn) => { hooks[name] = fn; } }, { approvalSecret: secret, hostPorts: [] });
   const preDecision = await hooks['tools/pre-execute'](
-    { name: 'mcp__wincu__windows_computer_use_wait', arguments: { milliseconds: 1, _wcuApproval: 'forged-token' } },
+    { name: 'mcp__cu-mcp__wait', arguments: { milliseconds: 1, _wcuApproval: 'forged-token' } },
     async () => ({ kind: 'allow' })
   );
   assert.equal(preDecision.kind, 'deny');

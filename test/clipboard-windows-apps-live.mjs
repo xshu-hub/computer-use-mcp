@@ -10,7 +10,7 @@ const config=path.join(root,'settings.json');await writeFile(config,JSON.stringi
 const shell=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');
 const client=new McpTestClient(process.execPath,[path.resolve(import.meta.dirname,'../mcp/server.mjs')],{env:{...process.env,NODE_ENV:'test',WCU_TEST_NO_TAKEOVER:'0',WCU_BROWSER_LANE:'off',WCU_CONFIG_FILE:config}});
 const results=[];
-const call=async(name,args={})=>{const reply=await client.call('windows_computer_use_'+name,args);if(reply.isError)throw new Error(reply.content[0].text);return JSON.parse(reply.content[0].text);};
+const call=async(name,args={})=>{const reply=await client.call(name,args);if(reply.isError)throw new Error(reply.content[0].text);return JSON.parse(reply.content[0].text);};
 const windows=async()=> (await call('list_windows',{maxWindows:200,includeInvisible:true})).windows;
 async function preserveClipboard(text){
   const child=spawn(shell,['-NoProfile','-STA','-File',path.resolve(import.meta.dirname,'clipboard-consumer-owner.ps1'),'-SnapshotOnly','-ExpectedText',text],{windowsHide:true,stdio:['pipe','pipe','pipe']});

@@ -27,7 +27,7 @@ input.on('line', line => {
   if (msg.method === 'initialize') log({ event: 'initialize', capabilities: Object.keys(msg.params.capabilities || {}) });
   if (msg.method === 'tools/call') {
     const args = msg.params.arguments ?? {};
-    const action = msg.params.name.replace(/^windows_computer_use_/, '');
+    const action = msg.params.name;
     const op = args.testCase?.operation ?? args.experience?.operation;
     const index = spec.urls.indexOf(args.value);
     const event = { id: msg.id, action, op, fields: args.experience ? Object.keys(args.experience) : undefined, page: index < 0 ? undefined : index,

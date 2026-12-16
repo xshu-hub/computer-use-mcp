@@ -166,7 +166,7 @@ try {
       env: { ...process.env, NODE_ENV: 'test', WCU_DATA_DIR: dir, WCU_BROKER_MODE: 'off', WCU_TEST_NO_TAKEOVER: '1', WCU_BROWSER_LANE: 'off', WCU_WORK_MODE: 'quiet', WCU_SETTINGS_JSON: undefined, WCU_INDICATOR: '0' },
     });
     await client.init();
-    await client.call('windows_computer_use_health', {});
+    await client.call('health', {});
     // The backend is warm. The user starts typing; the assistant works meanwhile.
     const text = 'the quick brown fox jumps over the lazy dog 0123456789 '.repeat(2);
     typist = spawn(powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', typistScript, '-Text', text, '-Delay', '30',
@@ -175,7 +175,7 @@ try {
     await waitFor(typistLines, message => message.typing, 30000, 'the typist');
     const notes = [], errors = [];
     const step = async (name, args) => {
-      const result = await client.call('windows_computer_use_' + name, args);
+      const result = await client.call(name, args);
       const body = result.content?.find(item => item.type === 'text')?.text ?? '';
       if (result.isError) errors.push(name + ': ' + body);
       try { const data = JSON.parse(body); if (data.userInput) notes.push(data.userInput); } catch { }

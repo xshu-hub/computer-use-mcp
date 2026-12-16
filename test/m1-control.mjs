@@ -276,7 +276,7 @@ try {
 
       // Exact match consumes ONCE
       const consumed = preAuthStore.consume({
-        tool: 'windows_computer_use_launch_app',
+        tool: 'launch_app',
         args: { arguments: ['a.txt'], target: 'notepad.exe' }, // key order invariant!
         sessionId: 'conn-A',
         stopGeneration: 0,

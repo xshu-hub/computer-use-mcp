@@ -10,7 +10,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {McpTestClient} from './mcp-test-client.mjs';
 const server=path.resolve(import.meta.dirname,'../mcp/server.mjs');
 const powershell=process.env.WINDOWS_CU_POWERSHELL || 'powershell.exe';
-const prefix='windows_computer_use_';
 const text=r=>r.content?.filter(p=>p.type==='text').map(p=>p.text).join('\n') || '';
 const data=r=>{assert.notEqual(r.isError,true,text(r));return JSON.parse(text(r));};
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
@@ -32,7 +31,7 @@ if(process.argv[2]==='--job-child'){
   const client=makeClient();
   try{
     await client.init();
-    const response=await client.call(prefix+'launch_app',{target:exe,arguments:[launched,'空格 中文','a&b|c;literal'].map(quote).join(' '),workingDirectory:root,waitMs:0});
+    const response=await client.call('launch_app',{target:exe,arguments:[launched,'空格 中文','a&b|c;literal'].map(quote).join(' '),workingDirectory:root,waitMs:0});
     const result=data(response), regular=await readReady(ordinary), shell=await readReady(launched);
     await writeFile(ready,JSON.stringify({result,regular,shell,nodePid:process.pid,mcpPid:client.child.pid,ordinaryPid:child.pid},null,2));
     setInterval(()=>{},1000);
@@ -59,8 +58,8 @@ if(process.argv[2]==='--job-child'){
   try{
     for(const mode of ['full','lite','lazy']){
       client=makeClient({WCU_TOOL_MODE:mode});await client.init();
-      if(mode==='lazy')data(await client.call(prefix+'tools',{operation:'enable',names:['launch_app']}));
-      assert.ok((await client.request('tools/list')).tools.some(t=>t.name===prefix+'launch_app'));
+      if(mode==='lazy')data(await client.call('tools',{operation:'enable',names:['launch_app']}));
+      assert.ok((await client.request('tools/list')).tools.some(t=>t.name==='launch_app'));
       client.close();client=null;
     }
     results.push({name:'catalogue-full-lite-lazy',passed:true});
@@ -72,33 +71,33 @@ if(process.argv[2]==='--job-child'){
       {target:exe,workingDirectory:'relative'},{target:exe,workingDirectory:path.join(root,'missing-dir')},
       {target:exe,workingDirectory:'C:Windows'},{target:exe,workingDirectory:'\\Windows'},
       {target:exe,arguments:'line\nbreak'},{target:exe,waitMs:-1},{target:exe,waitMs:10001},{target:exe,unknown:1}
-    ]){const r=await client.call(prefix+'launch_app',args);assert.equal(r.isError,true,JSON.stringify({args,r}));results.push({name:'invalid-request',args,error:text(r),passed:true});}
+    ]){const r=await client.call('launch_app',args);assert.equal(r.isError,true,JSON.stringify({args,r}));results.push({name:'invalid-request',args,error:text(r),passed:true});}
     // Command interpreters and script hosts get no arguments, so launch_app is
     // no hidden command channel. They are refused before the Shell is asked,
     // so no console window opens.
     for(const args of [
       {target:'cmd.exe',arguments:'/c echo refused'},{target:'%ComSpec%',arguments:'/c echo refused'},{target:'powershell',arguments:'-NoProfile -Command exit'},
       {target:'mshta.exe',arguments:'about:blank'},{target:cmdShortcut,arguments:'/c echo refused'}
-    ]){const r=await client.call(prefix+'launch_app',args);assert.equal(r.isError,true,JSON.stringify({args,r}));assert.match(text(r),/LAUNCH_COMMAND_REFUSED/);results.push({name:'command-host-refused',args,error:text(r),passed:true});}
+    ]){const r=await client.call('launch_app',args);assert.equal(r.isError,true,JSON.stringify({args,r}));assert.match(text(r),/LAUNCH_COMMAND_REFUSED/);results.push({name:'command-host-refused',args,error:text(r),passed:true});}
     const createLink=async(name,target,argumentsValue,workingDirectory)=>{
       const link=path.join(root,name+'.lnk'),config=path.join(root,name+'.link.json');
       await writeFile(config,JSON.stringify({path:link,target,arguments:argumentsValue,workingDirectory}));
       const made=spawnSync(powershell,['-NoProfile','-File',shortcutScript,'-Config',config],{windowsHide:true,encoding:'utf8'});assert.equal(made.status,0,made.stderr);return link;
     };
     const embeddedCommand=await createLink('embedded-command',process.env.ComSpec,'/c echo refused','');
-    assert.match(text(await client.call(prefix+'launch_app',{target:embeddedCommand,waitMs:0})),/LAUNCH_COMMAND_REFUSED/);
+    assert.match(text(await client.call('launch_app',{target:embeddedCommand,waitMs:0})),/LAUNCH_COMMAND_REFUSED/);
     const networkDirectory=await createLink('network-directory',exe,'','\\\\127.0.0.1\\wcu-fixture-never-created');
-    assert.match(text(await client.call(prefix+'launch_app',{target:networkDirectory,waitMs:0})),/network shortcut working directories/);
+    assert.match(text(await client.call('launch_app',{target:networkDirectory,waitMs:0})),/network shortcut working directories/);
     const embeddedReady=path.join(root,'embedded-ready.json');fixtures.push(embeddedReady);
     const embedded=await createLink('embedded-arguments',exe,[embeddedReady,'embedded value'].map(quote).join(' '),root);
-    data(await client.call(prefix+'launch_app',{target:embedded,waitMs:0}));
+    data(await client.call('launch_app',{target:embedded,waitMs:0}));
     assert.deepEqual((await readReady(embeddedReady)).args.slice(1),['embedded value']);await stopFixture(embeddedReady);
     results.push({name:'shortcut-embedded-arguments-and-UNC-working-directory',passed:true});
     const pathKey=Object.keys(process.env).find(key=>key.toLowerCase()==='path') || 'PATH';
     for(const [name,target,extra] of [['absolute',exe,{}],['shortcut',shortcut,{}],['PATH',path.basename(exe),{[pathKey]:root+path.delimiter+process.env[pathKey]}],['environment','%WCU_LAUNCH_FIXTURE_EXE%',{WCU_LAUNCH_FIXTURE_EXE:exe}]]){
       client.close();client=makeClient(extra);await client.init();
       const ready=path.join(root,name+'.json');fixtures.push(ready);
-      const result=data(await client.call(prefix+'launch_app',{target,arguments:[ready,'空格 中文','a&b|c;literal','quote"inside','trailing\\'].map(quote).join(' '),workingDirectory:root,waitMs:0}));
+      const result=data(await client.call('launch_app',{target,arguments:[ready,'空格 中文','a&b|c;literal','quote"inside','trailing\\'].map(quote).join(' '),workingDirectory:root,waitMs:0}));
       assert.equal(result.verification,'dispatched');assert.equal(result.launchMethod,'explorer-shell');
       const info=await readReady(ready); assert.deepEqual(info.args.slice(1),['空格 中文','a&b|c;literal','quote"inside','trailing\\']);
       // TEMP can be an 8.3 short path (C:\Users\RUNNER~1 on CI); the app reports the long one.

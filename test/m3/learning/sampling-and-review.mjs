@@ -781,7 +781,7 @@ try {
         connectionId: 'conn-noprov',
         turnId: 't-1',
         requestId: 'r-1',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: {}
       });
       actClock += SUMMARY_FIRST_DELAY_MS;
@@ -824,7 +824,7 @@ try {
         connectionId: 'conn-samp',
         turnId: 't-s1',
         requestId: 'req-s1',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: {},
         requestContext: reqCtx
       });
@@ -844,7 +844,7 @@ try {
         connectionId: 'conn-samp',
         turnId: 't-s1',
         requestId: 'req-s2',
-        tool: 'windows_computer_use_scroll',
+        tool: 'scroll',
         args: {}
       });
       trackerClock += SUMMARY_INTERVAL_MS + 100;
@@ -893,7 +893,7 @@ try {
       now: () => timerClock
     });
     try {
-      const c1 = timingTracker.onCallStart({ connectionId: 'conn-timing', turnId: 't-idle', requestId: 'r-i1', tool: 'windows_computer_use_click', args: {} });
+      const c1 = timingTracker.onCallStart({ connectionId: 'conn-timing', turnId: 't-idle', requestId: 'r-i1', tool: 'click', args: {} });
       timingTracker.onCallEnd({ callKey: c1.callKey, ok: true });
       timerClock += ACTIVITY_IDLE_MS - 1;
       assert.equal(timingTracker.getState().active, true, 'Owner remains active right before 30s idle cutoff');
@@ -901,7 +901,7 @@ try {
       assert.equal(timingTracker.getState().active, false, 'Owner expires at 30s idle cutoff');
 
       timingTracker.beginTurn({ connectionId: 'conn-timing', turnId: 't-linger', trustedTurn: true });
-      const c2 = timingTracker.onCallStart({ connectionId: 'conn-timing', turnId: 't-linger', requestId: 'r-i2', tool: 'windows_computer_use_click', args: {} });
+      const c2 = timingTracker.onCallStart({ connectionId: 'conn-timing', turnId: 't-linger', requestId: 'r-i2', tool: 'click', args: {} });
       timingTracker.onCallEnd({ callKey: c2.callKey, ok: true });
       timingTracker.endTurn({ connectionId: 'conn-timing', turnId: 't-linger', reason: { kind: 'completed' } });
       timerClock += PROGRESS_LINGER_MS - 1;

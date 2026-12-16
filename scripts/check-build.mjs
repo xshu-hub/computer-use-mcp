@@ -16,39 +16,6 @@ const ALLOWED_SHIPPED_DOCS = new Set([
   'docs/wiki/safety.md',
   'docs/wiki/ATTRIBUTION.md',
 ]);
-const SKILL_ROOT = 'skills/computer-use/';
-export const SKILL_FILES = Object.freeze([
-  'SKILL.md', 'agents/openai.yaml', 'references/browser.md', 'references/desktop.md',
-  'references/learning.md', 'references/recovery.md',
-].map(file => SKILL_ROOT + file));
-
-export async function auditSkill(root, packed, pkg) {
-  const names = new Set(packed.filter(name => name.startsWith('skills/')));
-  if (names.size !== SKILL_FILES.length || SKILL_FILES.some(name => !names.has(name))) {
-    throw new Error('Packaged Skill must contain exactly the reviewed entry, metadata and references');
-  }
-  const entry = await readFile(path.join(root, SKILL_FILES[0]), 'utf8');
-  const front = entry.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1] ?? '';
-  if (!/^name: computer-use\r?$/m.test(front) || !/^description: .{20,}/m.test(front)
-    || !front.includes('package: ' + JSON.stringify(pkg.name)) || !front.includes('version: "' + pkg.version + '"')) {
-    throw new Error('Skill name, description or package provenance is missing or stale');
-  }
-  const references = new Set();
-  for (const file of SKILL_FILES) {
-    const body = await readFile(path.join(root, file), 'utf8');
-    if (!body.trim() || /\[TODO/.test(body)) throw new Error('Empty or incomplete Skill file ' + file);
-    for (const [, link] of body.matchAll(/\]\(([^)]+)\)/g)) {
-      const target = path.posix.join(path.posix.dirname(file), link.split('#')[0]);
-      if (!names.has(target)) throw new Error('Broken Skill link in ' + file + ' to ' + link);
-      if (file === SKILL_FILES[0]) references.add(target);
-    }
-  }
-  for (const file of SKILL_FILES.filter(name => name.includes('/references/'))) {
-    if (!references.has(file)) throw new Error('Unreachable Skill reference ' + file);
-  }
-  return { name: 'computer-use', version: pkg.version, files: names.size, references: references.size };
-}
-
 const REQUIRED_WIKI_RESOURCES = [
   'docs/wiki/Home.md',
   'docs/wiki/architecture.md',
@@ -446,7 +413,7 @@ export async function runPackAudit({
   const packedSet = new Set(names);
 
   // 1. Forbidden files & strict docs/ allowlist (only the 6 Wiki docs + ATTRIBUTION.md).
-  const forbidden = names.filter((name) => !SKILL_FILES.includes(name) && FORBIDDEN_PACK_PATTERN.test(name));
+  const forbidden = names.filter((name) => name.startsWith('skills/') || FORBIDDEN_PACK_PATTERN.test(name));
   const disallowedDocs = names.filter((name) => name.startsWith('docs/') && !ALLOWED_SHIPPED_DOCS.has(name));
   if (forbidden.length) throw new Error(`Forbidden files in npm package: ${forbidden.join(', ')}`);
   if (disallowedDocs.length) {
@@ -504,7 +471,6 @@ export async function runPackAudit({
   }
   const lockedVersions = validateLockedVersions(pkg, lock);
   const slotRegistry = validatePackageFilesSlots(pkg, packedSet, root);
-  const skill = await auditSkill(root, names, pkg);
 
   // 4. License & external MPL-2.0 PSL compliance checks.
   if (pkg.license !== 'MIT') throw new Error(`Expected package license MIT, got: ${pkg.license}`);
@@ -573,7 +539,6 @@ export async function runPackAudit({
     checked: true,
     fileCount: names.length,
     totalBytes: packed?.size ?? 0,
-    skill,
     wikiResources: REQUIRED_WIKI_RESOURCES.length,
     nonWikiDocsExcluded: NON_WIKI_USER_DOCS.length,
     nativeDlls: REQUIRED_NATIVE_DLLS.length,

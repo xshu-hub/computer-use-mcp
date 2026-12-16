@@ -274,9 +274,9 @@ try {
     const a = { ...base, browserSession: 'Alpha' };
     const b = { ...base, browserSession: 'Beta' };
     try {
-      const first = tracker.onCallStart({ ...a, requestId: 'a', tool: 'windows_computer_use_click', args: {} });
+      const first = tracker.onCallStart({ ...a, requestId: 'a', tool: 'click', args: {} });
       assert.equal(tracker.buildFrame(b).counts.total, 0);
-      const second = tracker.onCallStart({ ...b, requestId: 'b', tool: 'windows_computer_use_type_text', args: {} });
+      const second = tracker.onCallStart({ ...b, requestId: 'b', tool: 'type_text', args: {} });
       tracker.onCallEnd({ callKey: first.callKey, requestContext: b });
       assert.equal(frames.at(-1).browserSession, 'Alpha');
       assert.equal(tracker.buildFrame(a).counts.completed, 1);
@@ -308,7 +308,7 @@ try {
       const untrusted = tracker.onCallStart({
         connectionId: 'conn-plan',
         requestId: 'r-untrusted',
-        tool: 'windows_computer_use_screenshot',
+        tool: 'screenshot',
         args: {},
         trustedTurn: false
       });
@@ -322,7 +322,7 @@ try {
         connectionId: 'conn-plan',
         turn: 1,
         requestId: 'r-no-plan',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: { x: 10, y: 20 }
       });
       assert.equal(refused.allowed, false);
@@ -334,7 +334,7 @@ try {
         connectionId: 'conn-plan',
         turn: 1,
         requestId: 'r-with-plan',
-        tool: 'windows_computer_use_screenshot',
+        tool: 'screenshot',
         args: { plan: ['Capture screen and inspect form'] }
       });
       assert.equal(plannedCall.allowed, true);
@@ -347,7 +347,7 @@ try {
         turnId: '1',
         trustedTurn: true,
         requestId: 'r-str-1',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: { x: 50, y: 60 }
       });
       assert.equal(stringTurnFollowup.allowed, true);
@@ -368,7 +368,7 @@ try {
         connectionId: 'conn-plan',
         turnId: 'turn-uuid-2',
         requestId: 'r-t2-no-plan',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: { x: 1, y: 2 }
       });
       assert.equal(refusedTurn2.allowed, false);
@@ -379,7 +379,7 @@ try {
         connectionId: 'conn-plan',
         turnId: 'turn-uuid-2',
         requestId: 'r-t2-plan',
-        tool: 'windows_computer_use_screenshot',
+        tool: 'screenshot',
         args: { plan: ['Step two plan'] }
       });
       assert.equal(okTurn2.allowed, true);
@@ -390,7 +390,7 @@ try {
         connectionId: 'conn-plan',
         turnId: 'turn-uuid-2',
         requestId: 'r-t2-after-clear',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: { x: 3, y: 4 }
       });
       assert.equal(refusedAfterClear.allowed, false);
@@ -402,7 +402,7 @@ try {
         connectionId: 'conn-plan',
         turnId: 'turn-uuid-2',
         requestId: 'r-t2-auto',
-        tool: 'windows_computer_use_click',
+        tool: 'click',
         args: { x: 3, y: 4 }
       });
       assert.equal(autoAllowed.allowed, true);

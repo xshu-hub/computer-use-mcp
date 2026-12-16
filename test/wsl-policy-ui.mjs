@@ -261,7 +261,7 @@ try {
 
     const hooks = {};
     installHostPolicy({ on: (name, fn) => { hooks[name] = fn; } }, { approvalSecret: secret, hostPorts: [], userTabsFile: tabsFile });
-    const execObj = { name: 'mcp__wincu__windows_computer_use_set_value', arguments: { elementId: realTabElem, value: linkUpload } };
+    const execObj = { name: 'mcp__cu-mcp__set_value', arguments: { elementId: realTabElem, value: linkUpload } };
     const preRes = await hooks['tools/pre-execute'](execObj, async () => ({ kind: 'allow' }));
     assert.equal(preRes.kind, 'ask');
     // Retarget the directory alias before tools/execute runs. Junctions let
@@ -337,7 +337,7 @@ try {
       try {
         await client.init();
         await clientB.init();
-        const openRes = await client.call('windows_computer_use_set_value', { elementId: 'new-tab', value: siteUrl });
+        const openRes = await client.call('set_value', { elementId: 'new-tab', value: siteUrl });
         assert.equal(Boolean(openRes.isError), false, openRes.content[0].text);
         const tabId = JSON.parse(openRes.content[0].text).opened.id;
 
@@ -352,51 +352,51 @@ try {
         assert.ok(!ledgerRaw.includes('PRIVATE_AGENT_TITLE_DO_NOT_LEAK'));
         assert.ok(!ledgerRaw.includes('upload-fixture'));
 
-        const findRes = await client.call('windows_computer_use_find', { browserTab: tabId, query: 'Upload Document' });
+        const findRes = await client.call('find', { browserTab: tabId, query: 'Upload Document' });
         assert.equal(Boolean(findRes.isError), false, findRes.content[0].text);
         const fileInputId = JSON.parse(findRes.content[0].text).results?.[0]?.id;
         assert.ok(fileInputId && String(fileInputId).startsWith(`${tabId}:`), `Should locate real <input type=file> element in WSL Linux Chromium: ${findRes.content[0].text}`);
 
         // Initial host pre-execute on A = ask:
         const uploadArgs = { elementId: fileInputId, value: realFile };
-        assert.equal(prepareApprovalCheck('windows_computer_use_set_value', uploadArgs, envForPolicy).decision.kind, 'ask');
+        assert.equal(prepareApprovalCheck('set_value', uploadArgs, envForPolicy).decision.kind, 'ask');
 
         // Multi-session test: Server B opens its own Linux Chromium tab sharing the SAME WCU_USER_TABS_FILE!
-        const openResB = await clientB.call('windows_computer_use_set_value', { elementId: 'new-tab', value: siteUrl });
+        const openResB = await clientB.call('set_value', { elementId: 'new-tab', value: siteUrl });
         assert.equal(Boolean(openResB.isError), false, openResB.content[0].text);
         const tabIdB = JSON.parse(openResB.content[0].text).opened.id;
         // Both A and B MUST remain valid simultaneously (B must NOT clobber A!):
-        assert.equal(prepareApprovalCheck('windows_computer_use_set_value', uploadArgs, envForPolicy).decision.kind, 'ask', 'Opening Server B tab must NOT wipe Server A tab');
-        assert.equal(prepareApprovalCheck('windows_computer_use_set_value', { elementId: `${tabIdB}:1`, value: realFile }, envForPolicy).decision.kind, 'ask');
+        assert.equal(prepareApprovalCheck('set_value', uploadArgs, envForPolicy).decision.kind, 'ask', 'Opening Server B tab must NOT wipe Server A tab');
+        assert.equal(prepareApprovalCheck('set_value', { elementId: `${tabIdB}:1`, value: realFile }, envForPolicy).decision.kind, 'ask');
 
         // Closing Server B's tab and shutting down Server B MUST remove B's shard WITHOUT affecting Server A!
-        await clientB.call('windows_computer_use_close_window', { browserTab: tabIdB });
+        await clientB.call('close_window', { browserTab: tabIdB });
         await closeClient(clientB);
-        assert.equal(prepareApprovalCheck('windows_computer_use_set_value', { elementId: `${tabIdB}:1`, value: realFile }, envForPolicy).decision.kind, 'deny', 'Closed Server B tab must fail closed');
-        const preCheck = prepareApprovalCheck('windows_computer_use_set_value', uploadArgs, envForPolicy);
+        assert.equal(prepareApprovalCheck('set_value', { elementId: `${tabIdB}:1`, value: realFile }, envForPolicy).decision.kind, 'deny', 'Closed Server B tab must fail closed');
+        const preCheck = prepareApprovalCheck('set_value', uploadArgs, envForPolicy);
         assert.equal(preCheck.decision.kind, 'ask', `Closing Server B must NOT disturb Server A: ${JSON.stringify(preCheck.decision)}`);
 
         // Real signed grant + MCP set_value upload on Server A MUST succeed after Server B closed:
-        const grant = mintGrant('windows_computer_use_set_value', uploadArgs, secret, Date.now(), { env: envForPolicy });
-        const uploadRes = await client.call('windows_computer_use_set_value', { ...uploadArgs, _wcuApproval: grant });
+        const grant = mintGrant('set_value', uploadArgs, secret, Date.now(), { env: envForPolicy });
+        const uploadRes = await client.call('set_value', { ...uploadArgs, _wcuApproval: grant });
         assert.equal(Boolean(uploadRes.isError), false, uploadRes.content[0].text);
         const uploadMeta = JSON.parse(uploadRes.content[0].text);
         assert.equal(uploadMeta.ok, true);
         assert.equal(uploadMeta.verifyValue, 'doc.txt', 'Uploaded filename should be verified on <input type=file>');
-        const afterTreeRes = await client.call('windows_computer_use_accessibility_tree', { browserTab: tabId });
+        const afterTreeRes = await client.call('accessibility_tree', { browserTab: tabId });
         assert.equal(Boolean(afterTreeRes.isError), false, afterTreeRes.content[0].text);
         const afterTreeAll = afterTreeRes.content.map((c) => c.text ?? '').join('\n');
         assert.ok(afterTreeAll.includes('doc.txt'), `Uploaded filename should appear in live WSL Chromium DOM: ${afterTreeAll}`);
 
         // Unknown / unregistered tab key MUST remain fail-closed (WCU_POLICY_DENIED):
         const unknownArgs = { elementId: 'tdeadbeef00000000:1', value: realFile };
-        const unknownPre = prepareApprovalCheck('windows_computer_use_set_value', unknownArgs, envForPolicy);
+        const unknownPre = prepareApprovalCheck('set_value', unknownArgs, envForPolicy);
         assert.equal(unknownPre.decision.kind, 'deny');
         assert.match(unknownPre.decision.reason, /WCU_POLICY_DENIED/);
 
         // Closing Server A's tab MUST remove it cleanly:
-        await client.call('windows_computer_use_close_window', { browserTab: tabId });
-        assert.equal(prepareApprovalCheck('windows_computer_use_set_value', uploadArgs, envForPolicy).decision.kind, 'deny', 'Closed Server A tab must fail closed');
+        await client.call('close_window', { browserTab: tabId });
+        assert.equal(prepareApprovalCheck('set_value', uploadArgs, envForPolicy).decision.kind, 'deny', 'Closed Server A tab must fail closed');
         realWslAgentUploadVerified = true;
       } finally {
         await closeClient(clientB);
@@ -452,57 +452,57 @@ try {
     // 3a. checkSessionToolAccess allows browser workflow operations when browser=true, computerUse=false
     for (const op of ['list', 'show', 'list_drafts', 'discard_draft', 'import_devtools', 'save_draft', 'start_record', 'stop_record']) {
       assert.equal(
-        checkSessionToolAccess('windows_computer_use_batch', { testCase: { operation: op } }, browserOnlySession, tcEnv),
+        checkSessionToolAccess('batch', { testCase: { operation: op } }, browserOnlySession, tcEnv),
         null,
         `browser-only session must allow ${op}`
       );
     }
     assert.equal(
-      checkSessionToolAccess('windows_computer_use_batch', { testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
       null,
       'browser-only session allows tabless version 2 browser workflow run'
     );
     assert.equal(
-      checkSessionToolAccess('windows_computer_use_batch', { browserTab: 't1', testCase: { operation: 'run', name: 'risky-order-flow' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { browserTab: 't1', testCase: { operation: 'run', name: 'risky-order-flow' } }, browserOnlySession, tcEnv),
       null,
       'browser-only session allows browserTab workflow run'
     );
     // Blocks desktop-only save / run
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { testCase: { operation: 'save', name: 'desktop-v1-flow', steps: [] } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { testCase: { operation: 'save', name: 'desktop-v1-flow', steps: [] } }, browserOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { testCase: { operation: 'run', name: 'desktop-v1-flow' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { testCase: { operation: 'run', name: 'desktop-v1-flow' } }, browserOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { browserTab: 'desktop', testCase: { operation: 'list_drafts' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { browserTab: 'desktop', testCase: { operation: 'list_drafts' } }, browserOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
     // Reject mixed desktop target / steps / experience with v2 workflow when computerUse=false
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { windowTitle: 'Notepad', testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { windowTitle: 'Notepad', testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { steps: [{ action: 'click', arguments: {} }], testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { steps: [{ action: 'click', arguments: {} }], testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { experience: { operation: 'list' }, testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { experience: { operation: 'list' }, testCase: { operation: 'run', name: 'safe-browser-flow' } }, browserOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
     // Blocks browser workflow ops when browser=false
     for (const op of ['list_drafts', 'discard_draft', 'import_devtools', 'save_draft', 'start_record', 'stop_record']) {
       assert.match(
-        checkSessionToolAccess('windows_computer_use_batch', { testCase: { operation: op } }, desktopOnlySession, tcEnv),
+        checkSessionToolAccess('batch', { testCase: { operation: op } }, desktopOnlySession, tcEnv),
         /WCU_DISABLED_IN_SESSION/,
         `desktop-only session must block ${op}`
       );
     }
     assert.match(
-      checkSessionToolAccess('windows_computer_use_batch', { testCase: { operation: 'run', name: 'safe-browser-flow' } }, desktopOnlySession, tcEnv),
+      checkSessionToolAccess('batch', { testCase: { operation: 'run', name: 'safe-browser-flow' } }, desktopOnlySession, tcEnv),
       /WCU_DISABLED_IN_SESSION/
     );
 
@@ -609,13 +609,13 @@ try {
       installHostPolicy(mockCtx, { approvalSecret: wfSecret, hostPorts: [] });
       const agent = { session: { id: 'client-session' } };
       const v2Ask = await clientHooks['tools/pre-execute'](
-        { name: 'mcp__wincu__windows_computer_use_batch', arguments: { browserTab: 't1', testCase: { operation: 'run', name: 'other-risky' } }, agent },
+        { name: 'mcp__cu-mcp__batch', arguments: { browserTab: 't1', testCase: { operation: 'run', name: 'other-risky' } }, agent },
         async () => ({ kind: 'allow' })
       );
       assert.equal(v2Ask.kind, 'ask', 'risky workflows require confirmation');
 
       const launchAsk = await clientHooks['tools/pre-execute'](
-        { name: 'mcp__wincu__windows_computer_use_launch_app', arguments: { target: 'app.exe', arguments: '--flag' }, agent },
+        { name: 'mcp__cu-mcp__launch_app', arguments: { target: 'app.exe', arguments: '--flag' }, agent },
         async () => ({ kind: 'allow' })
       );
       assert.equal(launchAsk.kind, 'ask', 'launching with arguments requires confirmation');

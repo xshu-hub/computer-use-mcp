@@ -222,5 +222,5 @@ export function isDomainDiscovery(domain, op, payload) {
   if (domain === 'browser' && (op === 'health' || op === 'discovery.list')) return true;
   if (domain === 'vision' && (op === 'status' || op === 'health')) return true;
   return (domain === 'browser' || domain === 'desktop') && op === 'tool.call' &&
-    ['windows_computer_use_health', 'windows_computer_use_list_windows'].includes(payload?.name);
+    ['health', 'list_windows'].includes(payload?.name);
 }

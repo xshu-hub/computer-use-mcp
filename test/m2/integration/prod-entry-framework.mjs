@@ -112,7 +112,7 @@ export async function runZeroInjectionStdioProbe({
     assert.equal(wikiCount, expectWikiResources);
     if (process.platform === 'win32') {
       await disableDesktopForOfflineHealth(client, env);
-      const healthRes = await client.call('windows_computer_use_health', {});
+      const healthRes = await client.call('health', {});
       assert.notEqual(healthRes.isError, true, JSON.stringify(healthRes));
       const health = JSON.parse(healthRes.content[0].text);
       assert.equal(health.ok, true);

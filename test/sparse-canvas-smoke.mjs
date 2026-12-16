@@ -19,20 +19,20 @@ const data=r=>{assert.ok(!r.isError,JSON.stringify(r));return JSON.parse(r.conte
 try{
   await client.init();for(let i=0;i<300&&!ready;i++){assert.equal(fixture.exitCode,null,stderr);await delay(100)}assert.ok(ready,'Sparse fixture did not start');
   const target={nativeWindowHandle:ready.hwnd};
-  const tree=data(await client.call('windows_computer_use_accessibility_tree',{...target,maxDepth:8,maxNodes:100}));
+  const tree=data(await client.call('accessibility_tree',{...target,maxDepth:8,maxNodes:100}));
   assert.ok(tree.nodeCount<=20,`Fixture must really be sparse, got ${tree.nodeCount}`);
   assert.equal(JSON.stringify(tree.tree).includes('SEARCH HERE'),false);
-  const shot=await client.call('windows_computer_use_screenshot',target);assert.equal(shot.content[1].type,'image');assert.equal(data(shot).source,'win32');
+  const shot=await client.call('screenshot',target);assert.equal(shot.content[1].type,'image');assert.equal(data(shot).source,'win32');
   // WinRT OCR on PS7 is not supported by this bridge; the PS5 lane tests it.
   if(!/pwsh/i.test(process.env.WINDOWS_CU_POWERSHELL||'')){
-    const found=data(await client.call('windows_computer_use_find',{...target,query:'SEARCH HERE'}));
+    const found=data(await client.call('find',{...target,query:'SEARCH HERE'}));
     assert.equal(found.source,'uia+ocr');assert.ok(found.results.length);assert.equal(found.results[0].source,'ocr');assert.equal(found.results[0].id,undefined);
     const box=found.results[0].boundingBox;assert.ok(box.width>50&&box.height>10);
-    const observed=data(await client.call('windows_computer_use_wait_for',{...target,condition:'text',query:'VISIBLE CANVAS',timeoutMs:5000}));assert.equal(observed.verification,'observed');
+    const observed=data(await client.call('wait_for',{...target,condition:'text',query:'VISIBLE CANVAS',timeoutMs:5000}));assert.equal(observed.verification,'observed');
     if(process.argv.includes('--input')){
-      const hit=found.results[0];data(await client.call('windows_computer_use_click',{...target,activate:true,dispatch:'foreground',x:hit.x,y:hit.y}));
-      data(await client.call('windows_computer_use_type_text',{...target,text:'NEEDLE42'}));
-      assert.equal(data(await client.call('windows_computer_use_wait_for',{...target,condition:'text',query:'NEEDLE42',timeoutMs:5000})).verification,'observed');
+      const hit=found.results[0];data(await client.call('click',{...target,activate:true,dispatch:'foreground',x:hit.x,y:hit.y}));
+      data(await client.call('type_text',{...target,text:'NEEDLE42'}));
+      assert.equal(data(await client.call('wait_for',{...target,condition:'text',query:'NEEDLE42',timeoutMs:5000})).verification,'observed');
     }
     console.log(`PASS sparse canvas (${tree.nodeCount} UIA nodes): native screenshot, automatic OCR coordinates and literal-text wait${process.argv.includes('--input')?', actual click/paste/reobserve':''}`);
   }else console.log(`PASS sparse canvas (${tree.nodeCount} UIA nodes): native screenshot; real WinRT OCR exercised in PS5 lane`);

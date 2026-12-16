@@ -313,7 +313,7 @@ export function createLegacyProtocol({ executor, serverInfo, getInstructions, cr
     if (params !== undefined && !isObject(params)) return rpcError(id, -32602, 'params must be an object');
     if (pending.has(id) || outbound.has(id)) return rpcError(id, -32600, 'Duplicate in-flight request id');
     const notify = message => send?.({ jsonrpc: '2.0', ...message });
-    if (manageDirectory && method === 'tools/call' && params?.name === 'windows_computer_use_tools' &&
+    if (manageDirectory && method === 'tools/call' && params?.name === 'tools' &&
         params._meta === undefined && (params.arguments === undefined || isObject(params.arguments))) {
       return rpcResult(id, manageDirectory(params.arguments ?? {}, notify));
     }

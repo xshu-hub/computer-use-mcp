@@ -24,7 +24,6 @@ import {
 import { stdioLaunchConfig } from '../mcp/stdio-config.mjs';
 import { TakeoverControl } from '../mcp/takeover.mjs';
 
-const PFX = 'windows_computer_use_';
 const parseData = res => JSON.parse(res.content[0].text);
 const stripDescriptions = value => Array.isArray(value)
   ? value.map(stripDescriptions)
@@ -171,7 +170,7 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
   await withServer({ WCU_COMPUTER_USE_ENABLED: '1', WCU_BROWSER_ENABLED: '1' }, async ({ client, init }) => {
     const listed = (await client.request('tools/list')).tools;
     assert.equal(listed.length, 26);
-    assert.ok(listed.find(t => t.name === `${PFX}set_value`).inputSchema.properties.browserTab);
+    assert.ok(listed.find(t => t.name === `set_value`).inputSchema.properties.browserTab);
     assert.match(init.instructions, /Browser-first policy|browserTab/i);
     assert.match(init.instructions, /Excel:/);
   });
@@ -181,29 +180,29 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
     const listed = (await client.request('tools/list')).tools;
     assert.equal(listed.length, 23);
     for (const desktopOnly of ['launch_app', 'ocr', 'move_window']) {
-      assert.equal(listed.some(t => t.name === PFX + desktopOnly), false, `${desktopOnly} must be hidden`);
+      assert.equal(listed.some(t => t.name === desktopOnly), false, `${desktopOnly} must be hidden`);
     }
-    const setVal = listed.find(t => t.name === `${PFX}set_value`);
+    const setVal = listed.find(t => t.name === `set_value`);
     assert.ok(setVal.inputSchema.properties.browserTab);
     assert.equal(setVal.inputSchema.properties.nativeWindowHandle, undefined);
     assert.equal(setVal.inputSchema.properties.fallbackType, undefined);
-    const waitFor = listed.find(t => t.name === `${PFX}wait_for`);
+    const waitFor = listed.find(t => t.name === `wait_for`);
     assert.deepEqual(waitFor.inputSchema.properties.condition.enum, ['element', 'text']);
     assert.doesNotMatch(init.instructions, /Excel:|Computer Use is the fallback|Fall back to desktop UIA/i);
 
     // Schema parity between tools/list and tools describe
-    for (const advertised of listed.filter(t => t.name !== `${PFX}tools`)) {
-      const described = parseData(await client.call(`${PFX}tools`, { operation: 'describe', names: [advertised.name] }));
+    for (const advertised of listed.filter(t => t.name !== `tools`)) {
+      const described = parseData(await client.call(`tools`, { operation: 'describe', names: [advertised.name] }));
       assert.deepEqual(stripDescriptions(advertised.inputSchema), stripDescriptions(described.inputSchema));
     }
 
-    const health = parseData(await client.call(`${PFX}health`, {}));
+    const health = parseData(await client.call(`health`, {}));
     assert.equal(health.ok, true);
     assert.equal(health.computerUseEnabled, false);
     assert.equal(health.browserEnabled, true);
-    const winList = parseData(await client.call(`${PFX}list_windows`, {}));
+    const winList = parseData(await client.call(`list_windows`, {}));
     assert.deepEqual(winList.windows, []);
-    const waitRes = await client.call(`${PFX}wait`, { milliseconds: 5 });
+    const waitRes = await client.call(`wait`, { milliseconds: 5 });
     assert.notEqual(waitRes.isError, true);
 
     for (const [tool, args] of [
@@ -214,22 +213,22 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
       ['snapshot', { browserTab: 'desktop', windowTitle: 'Notepad' }],
       ['batch', { steps: [{ action: 'click', arguments: { x: 5, y: 5 } }] }],
     ]) {
-      const res = await client.call(PFX + tool, args);
+      const res = await client.call(tool, args);
       assert.equal(res.isError, true, `${tool} must reject`);
       assert.match(res.content[0].text, /WCU_COMPUTER_USE_DISABLED/);
     }
-    const toolsList = parseData(await client.call(`${PFX}tools`, { operation: 'list' }));
+    const toolsList = parseData(await client.call(`tools`, { operation: 'list' }));
     assert.equal(toolsList.mode, 'full');
     assert.equal(toolsList.tools.find(t => t.name === 'launch_app').available, false);
     assert.equal(toolsList.tools.find(t => t.name === 'set_value').available, true);
     // Standalone clients cannot set the session capability scope in tool arguments.
-    const noElevateHealth = await client.call(`${PFX}health`, { _wcuSessionTools: { computerUse: true, browser: true } });
+    const noElevateHealth = await client.call(`health`, { _wcuSessionTools: { computerUse: true, browser: true } });
     assert.equal(noElevateHealth.isError, true);
     assert.match(noElevateHealth.content[0].text, /WCU_POLICY_DENIED/);
-    const noElevateClick = await client.call(`${PFX}click`, { x: 10, y: 10, _wcuSessionTools: { computerUse: true, browser: true } });
+    const noElevateClick = await client.call(`click`, { x: 10, y: 10, _wcuSessionTools: { computerUse: true, browser: true } });
     assert.equal(noElevateClick.isError, true);
     assert.match(noElevateClick.content[0].text, /WCU_POLICY_DENIED/);
-    const badScopeRes = await client.call(`${PFX}health`, { _wcuSessionTools: 'invalid' });
+    const badScopeRes = await client.call(`health`, { _wcuSessionTools: 'invalid' });
     assert.equal(badScopeRes.isError, true);
     assert.match(badScopeRes.content[0].text, /WCU_POLICY_DENIED/);
     assert.equal(await countSpawns(), 0, 'Browser-only mode must spawn 0 PowerShell helpers');
@@ -242,7 +241,7 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
     WCU_TOOL_MODE: 'full',
     WCU_ENABLED_TOOLS: JSON.stringify(TOOL_NAMES.filter(n => !DESKTOP_ONLY_TOOLS.has(n))),
   }, async ({ client }) => {
-    const toolsList = parseData(await client.call(`${PFX}tools`, { operation: 'list' }));
+    const toolsList = parseData(await client.call(`tools`, { operation: 'list' }));
     assert.equal(toolsList.mode, 'full', 'All 23 browser-capable tools in (F,T) must report mode full');
   });
   await withServer({
@@ -251,7 +250,7 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
     WCU_TOOL_MODE: 'full',
     WCU_ENABLED_TOOLS: JSON.stringify(['health', 'set_value', 'tools']),
   }, async ({ client }) => {
-    const toolsList = parseData(await client.call(`${PFX}tools`, { operation: 'list' }));
+    const toolsList = parseData(await client.call(`tools`, { operation: 'list' }));
     assert.equal(toolsList.mode, 'custom', 'True subset in (F,T) must still report mode custom');
   });
 
@@ -263,11 +262,11 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
       assert.equal(tool.inputSchema.properties?.browserTab, undefined, `${tool.name} must omit browserTab`);
     }
     assert.doesNotMatch(init.instructions || '', /Browser-first policy|browserTab/i);
-    const health = parseData(await client.call(`${PFX}health`, {}));
+    const health = parseData(await client.call(`health`, {}));
     assert.equal(health.computerUseEnabled, true);
     assert.equal(health.browserEnabled, false);
     assert.equal(health.browserLane.enabled, false);
-    const winList = parseData(await client.call(`${PFX}list_windows`, {}));
+    const winList = parseData(await client.call(`list_windows`, {}));
     assert.equal(winList.browserLane.enabled, false);
 
     for (const [tool, args] of [
@@ -276,30 +275,30 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
       ['snapshot', { browserTab: 't1' }],
       ['batch', { steps: [{ tool: 'wait', arguments: { milliseconds: 5 } }, { tool: 'snapshot', arguments: { browserTab: 't1' } }] }],
     ]) {
-      const res = await client.call(PFX + tool, args);
+      const res = await client.call(tool, args);
       assert.equal(res.isError, true, `${tool} browser call must fail`);
       assert.match(res.content[0].text, /WCU_BROWSER_DISABLED/);
     }
     assert.equal(await countReqs(), 2, 'Only health + list_windows should reach PS backend');
-    const clickRes = await client.call(`${PFX}click`, { x: 10, y: 10 });
+    const clickRes = await client.call(`click`, { x: 10, y: 10 });
     assert.notEqual(clickRes.isError, true);
   });
 
   // Mode D: (false, false) Both off
   await withServer({ WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '0' }, async ({ client, init }) => {
     const listed = (await client.request('tools/list')).tools;
-    assert.deepEqual(listed.map(t => t.name), [`${PFX}tools`]);
+    assert.deepEqual(listed.map(t => t.name), [`tools`]);
     assert.equal(Object.hasOwn(init, 'instructions'), false);
-    const clickRes = await client.call(`${PFX}click`, { x: 1, y: 1 });
+    const clickRes = await client.call(`click`, { x: 1, y: 1 });
     assert.equal(clickRes.isError, true);
     assert.match(clickRes.content[0].text, /WCU_COMPUTER_USE_DISABLED/);
-    const navRes = await client.call(`${PFX}set_value`, { elementId: 'new-tab', value: 'http://127.0.0.1:1/' });
+    const navRes = await client.call(`set_value`, { elementId: 'new-tab', value: 'http://127.0.0.1:1/' });
     assert.equal(navRes.isError, true);
     assert.match(navRes.content[0].text, /WCU_BROWSER_DISABLED/);
-    const enableDesktopRes = await client.call(`${PFX}tools`, { operation: 'enable', names: ['launch_app'] });
+    const enableDesktopRes = await client.call(`tools`, { operation: 'enable', names: ['launch_app'] });
     assert.equal(enableDesktopRes.isError, true);
     assert.match(enableDesktopRes.content[0].text, /WCU_COMPUTER_USE_DISABLED: Both Computer Use and Browser Use are disabled/);
-    const enableSharedRes = await client.call(`${PFX}tools`, { operation: 'enable', names: ['click'] });
+    const enableSharedRes = await client.call(`tools`, { operation: 'enable', names: ['click'] });
     assert.equal(enableSharedRes.isError, true);
     assert.match(enableSharedRes.content[0].text, /WCU_COMPUTER_USE_DISABLED: Both Computer Use and Browser Use are disabled/);
     assert.equal(await countSpawns(), 0);
@@ -309,7 +308,7 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
   await withServer({ WCU_BROWSER_LANE: 'off' }, async ({ client }) => {
     const listed = (await client.request('tools/list')).tools;
     assert.equal(listed.length, 26);
-    const health = parseData(await client.call(`${PFX}health`, {}));
+    const health = parseData(await client.call(`health`, {}));
     assert.equal(health.browserEnabled, true);
     assert.equal(health.browserLane.enabled, false);
   });

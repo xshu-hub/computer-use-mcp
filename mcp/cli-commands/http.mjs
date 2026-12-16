@@ -1,11 +1,11 @@
 // Standalone CLI command module for dual-era loopback Streamable HTTP (M2 D2, contracts-m2 §1/§5).
 // Supports:
-//   computer-use-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]
-//   computer-use-mcp http serve [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]
-//   computer-use-mcp http pair --name <label> [--out <private-file>]
-//   computer-use-mcp http list
-//   computer-use-mcp http revoke <clientId>
-//   computer-use-mcp http stop [--instance <id>]
+//   cu-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]
+//   cu-mcp http serve [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]
+//   cu-mcp http pair --name <label> [--out <private-file>]
+//   cu-mcp http list
+//   cu-mcp http revoke <clientId>
+//   cu-mcp http stop [--instance <id>]
 import { serveHttp } from '../mcp-http.mjs';
 import { invokeManagement } from '../management-ui.mjs';
 

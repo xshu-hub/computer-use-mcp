@@ -24,7 +24,7 @@ let client=startClient(clientEnv);
 const restartClient=async env=>{const exited=new Promise(resolve=>client.child.once('exit',resolve));client.close();await exited;client=startClient(env);await client.init();};
 const text=r=>r.content.filter(x=>x.type==='text').map(x=>x.text).join('\n');
 let checks=0;
-const call=async(name,args,pattern)=>{const r=await client.call('windows_computer_use_'+name,args);checks++;if(pattern){assert.equal(r.isError,true,text(r));assert.match(text(r),pattern);return r;}assert.notEqual(r.isError,true,text(r));return r;};
+const call=async(name,args,pattern)=>{const r=await client.call(name,args);checks++;if(pattern){assert.equal(r.isError,true,text(r));assert.match(text(r),pattern);return r;}assert.notEqual(r.isError,true,text(r));return r;};
 const data=r=>JSON.parse(r.content[0].text);
 const noSecrets=(result, observedTab)=>{
  let visible=text(result).replace(/wcu_untrusted_[0-9a-f]{32}/g,' ');

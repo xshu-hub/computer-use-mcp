@@ -139,7 +139,7 @@ try {
   assert.equal(extTabPublic.documentVersion, 3, 'MV3 extension tab reports extension documentVersion');
 
   const dedApproval = await adapter.request('browser', 'target.resolveApproval', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: dedTabPublic.id },
     sessionCapabilities: CAPS,
   }, makeCtx(scopeA));
@@ -184,7 +184,7 @@ try {
       // Concurrent external write on the SAME tab must immediately fail COMPUTER_USE_BUSY!
       await assert.rejects(
         adapter.request('browser', 'tool.call', {
-          name: 'windows_computer_use_click',
+          name: 'click',
           arguments: { browserTab: dedTabPublic.id, x: 20, y: 20 },
           grants: null,
           sessionCapabilities: CAPS,
@@ -272,7 +272,7 @@ try {
   assert.ok(capturedPng);
   // After withExclusiveTarget finishes, lease is released and external call succeeds!
   const afterLeaseSnap = await adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: dedTabPublic.id },
     grants: null,
     sessionCapabilities: CAPS,
@@ -284,7 +284,7 @@ try {
   const readRelease = Promise.withResolvers();
   readGates.set('ded-tab-1', { enter: () => readStarted.resolve(), release: readRelease.promise });
   const activeRead = adapter.request('browser', 'tool.call', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: dedTabPublic.id },
     grants: null,
     sessionCapabilities: CAPS,
@@ -292,7 +292,7 @@ try {
   await readStarted.promise;
   let replayAcquired = false;
   const freshDedTarget = (await adapter.request('browser', 'target.resolveApproval', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: dedTabPublic.id },
     sessionCapabilities: CAPS,
   }, makeCtx(scopeA))).targetRef;
@@ -315,7 +315,7 @@ try {
 
   // 3. Personal MV3 extension replay: personalGrant binding + Broker-computed allowRisky (ignores caller allowRisky!)
   const extApproval = await adapter.request('browser', 'target.resolveApproval', {
-    name: 'windows_computer_use_snapshot',
+    name: 'snapshot',
     arguments: { browserTab: extTabPublic.id },
     sessionCapabilities: CAPS,
   }, makeCtx(scopeA));
@@ -565,7 +565,7 @@ try {
 
   // 7. Broker recording.start / recording.stop + owner mismatch protection!
   const recStart = await adapter.request('browser', 'recording.start', {
-    name: 'windows_computer_use_batch',
+    name: 'batch',
     arguments: { browserTab: extTabPublic.id, testCase: { operation: 'record_start', name: 'Recorded Order' } },
     grants: null,
     sessionCapabilities: CAPS,
@@ -579,7 +579,7 @@ try {
   // Different scope cannot stop scopeA's recording!
   await assert.rejects(
     adapter.request('browser', 'recording.stop', {
-      name: 'windows_computer_use_batch',
+      name: 'batch',
       arguments: { testCase: { operation: 'record_stop', recordingId: recStartMeta.recordingId } },
       grants: null,
       sessionCapabilities: CAPS,
@@ -588,7 +588,7 @@ try {
   );
 
   const recStop = await adapter.request('browser', 'recording.stop', {
-    name: 'windows_computer_use_batch',
+    name: 'batch',
     arguments: { browserTab: extTabPublic.id, testCase: { operation: 'record_stop', recordingId: recStartMeta.recordingId } },
     grants: null,
     sessionCapabilities: CAPS,

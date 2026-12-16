@@ -94,7 +94,7 @@ try{
   const client = new McpTestClient(process.execPath, [path.resolve(import.meta.dirname,'../mcp/server.mjs')], { env: serverFixture.env });
   try{
     await client.init();
-    const call=async(name,args)=>{const reply=await client.call('windows_computer_use_'+name,args);assert(!reply.isError,JSON.stringify(reply));return {reply,meta:JSON.parse(reply.content[0].text)};};
+    const call=async(name,args)=>{const reply=await client.call(name,args);assert(!reply.isError,JSON.stringify(reply));return {reply,meta:JSON.parse(reply.content[0].text)};};
     const opened=await call('set_value',{elementId:'new-tab',value:origin+'/'}),browserTab=opened.meta.opened.id;
     assert.match(JSON.stringify(opened.reply),/untrusted/i);assert.equal(JSON.stringify(opened.reply).includes('frame-secret'),false);
     const found=await call('find',{browserTab,query:'Frame input'});
@@ -102,7 +102,7 @@ try{
     await call('move',{browserTab,x:800,y:100});
     assert.match(JSON.stringify((await call('click',{browserTab,x:800,y:100})).reply),/Canvas clicked/);
     assert.match(JSON.stringify((await call('drag',{browserTab,path:[{x:750,y:150},{x:850,y:150}]})).reply),/Canvas dragged/);
-    const outside=await client.call('windows_computer_use_click',{browserTab,x:-1,y:10});assert.equal(outside.isError,true);checks.push('public-mcp-frame-and-viewport-input');
+    const outside=await client.call('click',{browserTab,x:-1,y:10});assert.equal(outside.isError,true);checks.push('public-mcp-frame-and-viewport-input');
   } finally {
     try { await client.closeAsync(5000); }
     finally { await serverFixture.close(); }

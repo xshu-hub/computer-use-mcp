@@ -2,7 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { RpcFramer, createLegacyProtocol, createModernSampling, rpcError, BACKEND_PROTOCOL_VERSION } from './protocol.mjs';
 import { createRequestContextFactory } from './mcp-request-context.mjs';
-import { browserTargetKey, createLocalTargetQueue, createToolExecutor, toolError, waitForDuration } from './tool-executor.mjs';
+import { actionStatus, browserTargetKey, createLocalTargetQueue, createToolExecutor, toolError, waitForDuration } from './tool-executor.mjs';
 import { createSessionToolState } from './session-tools.mjs';
 import { loadStartup, resolveLlmConfig, withoutLlmCredential } from './config.mjs';
 import { spawn } from "node:child_process";
@@ -250,7 +250,7 @@ const webContentNote = " In a Chromium-based window (Electron, Chrome/Edge, CEF,
 
 const tools = [
   {
-    name: "windows_computer_use_launch_app",
+    name: "launch_app",
     description: "Launch an executable, shortcut or installed application, on the user's desktop through the interactive Windows Shell or on the hidden Computer Use desktop (see desktop). The app outlives the tool call and MCP server and uses the desktop's environment. Requires Explorer. Argument-bearing and shortcut launches require approval or explicit standalone configuration. Known command interpreters and script hosts cannot receive arguments. Other applications run with the user's permissions. A successful result confirms dispatch. Verify the intended window. Apps may activate themselves even with activate:false. Does not request elevation.",
     inputSchema: { type: "object", additionalProperties: false, required: ["target"], properties: {
       target: { type: "string", minLength: 1, maxLength: 32767, description: "Absolute .exe/.com/.lnk path, executable name on PATH/App Paths, exact installed app name or AppUserModelID." },
@@ -262,12 +262,12 @@ const tools = [
     } }
   },
   {
-    name: "windows_computer_use_health",
+    name: "health",
     description: "Check that the Windows UI Automation backend, screenshot capture, and input stack are available. Returns coordinateSpace:'physical-pixels', physical virtualScreen, primary dpiScale, per-monitor monitors[] (physical bounds, logical size, dpiScale), and virtualScreenLogical when all monitors share one DPI scale.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} }
   },
   {
-    name: "windows_computer_use_snapshot",
+    name: "snapshot",
     description: "Capture a screenshot and a UI Automation tree for the active window or desktop." + webContentNote + " With browserTab, return that tab's page as an accessibility outline (element ids such as t1a2b:57 for click/set_value/focus/scroll) plus its viewport image, read in the background.",
     inputSchema: {
       type: "object",
@@ -298,7 +298,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_accessibility_tree",
+    name: "accessibility_tree",
     description: "Read the UI Automation tree without taking a screenshot." + webContentNote + " With browserTab, read that tab's page as an accessibility outline in the background; its element ids (t1a2b:57) work in click/double_click/set_value/focus/invoke/scroll/element_info.",
     inputSchema: {
       type: "object",
@@ -318,7 +318,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_list_windows",
+    name: "list_windows",
     description: "List top-level windows visible to Windows UI Automation. Minimized windows are listed too, marked minimized:true; activate_window restores them. The result field browserLane (not an argument) lists the tabs of connected Chromium browsers with ids for browserTab, and explains how to open a background tab (set_value elementId new-tab).",
     inputSchema: {
       type: "object",
@@ -330,7 +330,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_find",
+    name: "find",
     description: "Find UIA elements by name, automation id, class, value or type. When UIA is sparse or incomplete and no match is found, read visible text with OCR if ocrFallback is enabled and controlType is unset. OCR cannot verify UIA control types. OCR candidates have SCREEN coordinates and source:'ocr', not UIA element ids. If the literal query misses, inspect ocr.lines and reformulate using the visible text (a search box may say '大家都在搜'). With browserTab, search that page's accessibility outline instead and return page element ids.",
     inputSchema: {
       type: "object",
@@ -352,7 +352,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_element_info",
+    name: "element_info",
     description: "Return UI Automation information for an element id or a signed physical screen pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary). A browser-lane page element id (t1a2b:57) returns its tag, text, value, link and page box.",
     inputSchema: {
       type: "object",
@@ -368,7 +368,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_click",
+    name: "click",
     description: "Click a signed screen physical pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary; inspect health.dpiScale/monitors when converting external coordinates) or the center of a UI Automation element. dispatch:'auto' (default) = a left click on an element runs in the background (BM_CLICK on a Win32 button, else its UIA Invoke/Toggle pattern); a coordinate click is real SendInput input: the target comes forward for it, a point that shows another window is refused (POINT_COVERED), then the pointer and the foreground go back (physical SendInput returns sampled at:{x,y} in physical pixels before restore); dispatch:'background' = PostMessage into the target window's queue (no foreground steal, delivery unverified — Chromium/Electron/UWP may drop it, then retry with foreground); dispatch:'foreground' = always foreground SendInput. With an explicit observationToken, desktop coordinates compensate for movement since that observation; without it they are current physical screen coordinates. With browserTab, x/y are CSS pixels in the current page screenshot viewport (independent of Windows display scaling). A page element id (t1a2b:57) is clicked inside the page itself, in the background; a covered element is refused and the covering element is named. Optional modifiers (Control, Shift, Alt) work on Chromium browser clicks for multi-select.",
     inputSchema: {
       type: "object",
@@ -387,7 +387,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_double_click",
+    name: "double_click",
     description: "Double click a signed screen physical pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary) or the center of a UI Automation element. Supports the same dispatch modes as click (background posts a real WM_LBUTTONDBLCLK; physical SendInput returns sampled at:{x,y} in physical pixels before pointer restore). With browserTab, x/y are CSS viewport pixels (independent of Windows display scaling); page element ids are double-clicked inside the page.",
     inputSchema: {
       type: "object",
@@ -405,7 +405,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_move",
+    name: "move",
     description: "Move to a signed screen physical pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary) or UI Automation element; desktop moves return sampled at:{x,y} in physical pixels. With browserTab, x/y are CSS pixels in the current page screenshot viewport (independent of Windows display scaling); page element ids hover inside the page. Browser operations do not move the desktop pointer.",
     inputSchema: {
       type: "object",
@@ -421,7 +421,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_drag",
+    name: "drag",
     description: "Drag through a path of signed screen physical pixel coordinates (not DPI-scaled; may be negative on monitors left/above primary). With browserTab, the path is in CSS pixels of the current page screenshot viewport (independent of Windows display scaling) and input stays inside the page.",
     inputSchema: {
       type: "object",
@@ -448,7 +448,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_scroll",
+    name: "scroll",
     description: "Scroll at a signed screen physical pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary) or an element. An element scrolls in the background first (WM_VSCROLL on a Win32 scroll bar, else the UIA ScrollPattern of the element or of its nearest scrolling ancestor) and reports scrollPercent before/after; otherwise the wheel is real input at the point, with the foreground and pointer given back. Positive deltaY scrolls down; 120 is one wheel notch. With browserTab (the page, CSS viewport x/y independent of Windows display scaling) or a browser-lane page element id, scroll inside the page in the background.",
     inputSchema: {
       type: "object",
@@ -466,7 +466,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_type_text",
+    name: "type_text",
     description: "Type text into the focused control of the target (or active) window. method:'auto' (default) = a focused Win32 edit takes the text in the background (EM_REPLACESEL at the caret: no clipboard, keyboard or foreground; text with line breaks is pasted instead); any other control gets a clipboard paste with the window borrowed for it (reliable for CJK; the clipboard is restored and the paste kept out of clipboard history); method:'clipboard' always pastes; method:'sendinput' sends Unicode key events without the clipboard and checks readable plain Win32 edits before returning the foreground. An unavailable readback returns verification:'unconfirmed'; inspect the field before retrying any unconfirmed write. method:'background' posts WM_CHAR to the control with the keyboard focus in the target window — no clipboard, no foreground steal; checked on Win32 edits, unverified elsewhere, refused when nothing in the window has the focus. Other methods may include verifyValue (the control's value after typing, truncated to 200 chars). With browserTab, insert the text at that page's focused field inside the browser: no clipboard, pointer or foreground change.",
     inputSchema: {
       type: "object",
@@ -483,7 +483,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_keypress",
+    name: "keypress",
     description: "Press a key or key chord, such as Ctrl+L, Enter, Alt+F4, or Shift+Tab. The Windows key is blocked by design. The keys go to the target window, else the window Computer Use last worked in this turn, else the window in front; it comes forward for them and then gives the foreground back, unless a menu or dialog they opened is showing. The result's deliveredTo names the window and its focused control that received the keys. dispatch:'background' supports only a single printable character (posted as WM_CHAR to the focused control of the target window, no foreground steal); chords and functional keys must use dispatch:'foreground' (SendInput). With browserTab, the key goes to that page inside the browser: Alt+Left/Alt+Right/F5 go back/forward/reload, Enter/Escape answer an open JavaScript dialog, browser-window shortcuts such as Ctrl+L or Ctrl+T are refused, and optional holdMs (0–10000 ms, Chromium only) keeps the key held down across animation frames before releasing.",
     inputSchema: {
       type: "object",
@@ -505,7 +505,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_focus",
+    name: "focus",
     description: "Set keyboard focus to a UI Automation element, or to a browser-lane page element inside its page.",
     inputSchema: {
       type: "object",
@@ -519,7 +519,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_invoke",
+    name: "invoke",
     description: "Invoke a UI Automation element in the background: BM_CLICK on a Win32 button, else its Invoke, Toggle, SelectionItem, or ExpandCollapse pattern, with click fallback. action expands, collapses or scrolls the element into view instead. A browser-lane page element id is clicked inside the page.",
     inputSchema: {
       type: "object",
@@ -535,7 +535,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_set_value",
+    name: "set_value",
     description: "Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automation ValuePattern), or focus and type as fallback. Whether the keyboard focus moves to the element depends on the app (Chromium moves it, a Win32 edit keeps it where it was): when a key must follow in that field, such as Enter in a search box, call focus on the element first. Browser lane: a page element id fills that field, selects that option or sets that checkbox inside the page; <tab>:address (for example t1a2b:address) navigates the tab to a web address; agent:new-tab opens a dedicated tab and returns opened.id. Plain new-tab can use a connected user browser. Use <browser>:new-tab only for an authorized connected browser.",
     inputSchema: {
       type: "object",
@@ -553,7 +553,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_activate_window",
+    name: "activate_window",
     description: "Bring a top-level window to the foreground by title substring, process id, or native HWND. A minimized window is restored first; the result then says restored:true, and window describes the window after the call. If Windows leaves it minimized, activated is false and a warning says so. This tool always activates its target; the shared activate flag cannot suppress it. With browserTab, bring that tab to the front of its browser window.",
     inputSchema: {
       type: "object",
@@ -562,7 +562,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_wait",
+    name: "wait",
     description: "Wait for a short period before observing the UI again.",
     inputSchema: {
       type: "object",
@@ -573,7 +573,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_ocr",
+    name: "ocr",
     description: "Read visible text with Windows.Media.Ocr, independent of UIA by default. Returns text, lines and word boxes in SCREEN coordinates. With query, only the lines with a match come back (lineCount counts all lines); without a match, every line's text and box but no word boxes. Best effort: small or faint text can still be misread and there is no confidence score, so prefer UIA names and values when the app exposes them. query is literal text matching, not semantic recognition; inspect lines if 'search' misses a placeholder. Click matched.word.x/y using foreground dispatch, then type_text with focusMode:'preserve'. Optional resolveControl performs a potentially blocking UIA hit-test; its control may be the whole page rather than the text input.",
     inputSchema: {
       type: "object",
@@ -583,7 +583,7 @@ const tools = [
         scope: { type: "string", enum: ["active_window", "desktop"], default: "active_window" },
         maxWidth: { type: "integer", minimum: 0, maximum: 7680, default: 0, description: "Shrink the capture to at most this width before reading; 0 reads it at full size. Small text is enlarged automatically (ocrScale in the result)." },
         language: { type: "string", pattern: "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$", description: "Installed OCR language to read with, e.g. zh-Hans, en-US or ja; a prefix picks the matching installed one. Default: the Windows user languages. An unknown language fails and lists the installed ones." },
-        region:windowRegionSchema,
+        region: { ...windowRegionSchema, description: 'Window fractions [left,top,right,bottom] from 0 to 1. Omit to read the full window.' },
         resolveControl: { type: "boolean", default: false },
         includeScreenshot: { type: "boolean", default: false },
         ...maxBytesProperty("Byte budget for this result (its UTF-8 JSON). Over it word boxes go first, then the joined text (the lines carry it), then lines from the end, with the whole result saved to the file named by budget.fullResultPath."),
@@ -595,7 +595,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_screenshot",
+    name: "screenshot",
     description: "Capture a window or desktop without querying UIA. Returns an image plus bounds (physical pixels) and imageScale for mapping image pixels to physical SCREEN coordinates: screen = bounds origin + image / imageScale (downscaled captures have imageScale < 1). Use when the accessibility provider is unavailable, or to locate icons visually. Capture does not prove an action succeeded; inspect the resulting state. A minimized window shows only its title strip; the result then says minimized:true with a warning (activate_window restores it). With browserTab, capture that tab's viewport inside the browser, also in the background; its pixels are CSS viewport pixels, independent of Windows display scaling.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       ...windowTargetProperties,
@@ -605,7 +605,7 @@ const tools = [
     } }
   },
   {
-    name: "windows_computer_use_wait_for",
+    name: "wait_for",
     description: "Wait for a window, a UIA element, or literal visible OCR text to appear/disappear. condition:'window' uses native window enumeration; 'element' uses a bounded UIA query; 'text' uses OCR without UIA. Returns verification:'observed' only when the condition was observed; truncated UIA absence is inconclusive. Text is literal, so use the actual expected text, not an inferred semantic label. With browserTab, element/text conditions poll that page's accessibility outline.",
     inputSchema: {
       type: "object",
@@ -628,7 +628,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_close_window",
+    name: "close_window",
     description: "Close a window gracefully by posting WM_CLOSE (the app can veto with a save dialog). Safer than killing the process; use close_window instead of alt+f4 when the app may have unsaved state you want to handle. The shared activate flag is ignored: WM_CLOSE is posted in the background and needs no foreground switch. With browserTab, close that tab. Check for a confirmation dialog. With only a named browserSession, release that entire workspace. Only close resources you own.",
     inputSchema: {
       type: "object",
@@ -637,7 +637,7 @@ const tools = [
     }
   },
   {
-    name: "windows_computer_use_move_window",
+    name: "move_window",
     description: "Move (not resize) a window to signed screen physical pixel coordinates (not DPI-scaled) without activating it. Useful for arranging windows, and it also refreshes the homing cache for coordinate-based actions.",
     inputSchema: {
       type: "object",
@@ -655,7 +655,7 @@ const tools = [
 const batchActions = ['click','double_click','move','drag','scroll','type_text','keypress','focus','invoke','set_value','wait','expect'];
 // Self-learning: only when the user asks, never on the model's own initiative.
 const experienceText = learningMode === 'off' ? '' : ' experience: when the user asks you to learn or remember how this was done (学一下/记住这次的做法), save one or two short sentences on what worked (kind avoid: what failed) in this window\'s program or tab\'s site, such as which control or method; never typed text or personal data. For list or recent, put only operation in experience. Put the target on batch. Use forget with a listed ID.';
-tools.push({ name: 'windows_computer_use_batch', description: 'Run 1–20 already-planned actions on one explicit window or browserTab, in order, then observe once. Each action retains its normal validation, enabled-tool checks, stop and input guards. Stops before the next action on error, uncertain dispatch, navigation, a dialog or new window; such a change after the last action completes the plan and is reported as afterLastStep. Do not batch a decision that depends on unseen output, except one stated with target or expect. Never send scripts; steps are action names and their usual arguments. In a browserTab a step may name its element by target instead of elementId: {text|rowText, controlType, exact, checked|selected|expanded|disabled, match:one|first|all, max}, matched on the live page just before the action like find. rowText is text in the element row: the largest part of the page holding no other element of that controlType. one stops on none or several (notFound/ambiguous); all acts once on each match, reading the page again after each, up to max (10). expect {target, count, timeoutMs<=15000} waits until the page shows count matches (default at least 1), else stops (expectation); only expect may follow a navigation. Alternatively use testCase for saved workflows (固定工作流): list/show local Markdown cases, save a completed flow without repeating its actions (verifies the final expectation), or run one by name on a fresh explicit target. Save steps by exact name/controlType, ending in expect. Native expectText explicitly uses OCR. Supply set_value parameters only at run time.' + experienceText,
+tools.push({ name: 'batch', description: 'Run 1–20 already-planned actions on one explicit window or browserTab, in order, then observe once. Each action retains its normal validation, enabled-tool checks, stop and input guards. Stops before the next action on error, uncertain dispatch, navigation, a dialog or new window; such a change after the last action completes the plan and is reported as afterLastStep. Do not batch a decision that depends on unseen output, except one stated with target or expect. Never send scripts; steps are action names and their usual arguments. In a browserTab a step may name its element by target instead of elementId: {text|rowText, controlType, exact, checked|selected|expanded|disabled, match:one|first|all, max}, matched on the live page just before the action like find. rowText is text in the element row: the largest part of the page holding no other element of that controlType. one stops on none or several (notFound/ambiguous); all acts once on each match, reading the page again after each, up to max (10). expect {target, count, timeoutMs<=15000} waits until the page shows count matches (default at least 1), else stops (expectation); only expect may follow a navigation. Alternatively use testCase for saved workflows (固定工作流): list/show local Markdown cases, save a completed flow without repeating its actions (verifies the final expectation), or run one by name on a fresh explicit target. Save steps by exact name/controlType, ending in expect. Native expectText explicitly uses OCR. Supply set_value parameters only at run time.' + experienceText,
   inputSchema: { type: 'object', additionalProperties: false, properties: {
     testCase:testCaseSchema,
     ...(learningMode === 'off' ? {} : { experience: learning.experienceSchema }),
@@ -667,7 +667,7 @@ tools.push({ name: 'windows_computer_use_batch', description: 'Run 1–20 alread
   } } });
 
 for (const tool of tools) {
-  const short = tool.name.slice('windows_computer_use_'.length);
+  const short = tool.name;
   tool.annotations = toolAnnotations(tool.name);
   if (BROWSER_SESSION_TOOLS.has(short)) tool.inputSchema.properties.browserSession = BROWSER_SESSION_SCHEMA;
 }
@@ -697,7 +697,7 @@ const conciseDescriptions = {
   set_value: 'Set a field value. Focus first if Enter must follow. <tab>:address navigates. agent:new-tab opens a dedicated tab and returns opened.id.',
   activate_window: 'Bring target window to foreground; restores a minimized one (restored:true).',
   wait: 'Pause briefly before next observation.',
-  ocr: 'Read visible text via OCR; a literal query returns only matching lines; word x/y are physical SCREEN pixels.',
+  ocr: 'Read text via OCR. Omit language for the Windows default. Word x/y are SCREEN pixels.',
   screenshot: 'Capture window/screen; physical SCREEN = bounds origin + px / imageScale. browserTab: CSS viewport pixels.',
   wait_for: 'Wait for window, UIA element, or literal OCR text.',
   close_window: 'Close a window or tab. A browserSession alone releases that named workspace.',
@@ -757,7 +757,7 @@ if (!computerUseEnabled && browserEnabled) {
 }
 function scopeToolDefinitionFor(tool, { computerUseEnabled: cu = computerUseEnabled, browserEnabled: br = browserEnabled } = {}) {
   if (cu && br) return tool;
-  const short = tool.name.slice('windows_computer_use_'.length);
+  const short = tool.name;
   let description = tool.description;
   if (!cu && br && browserOnlyDescriptions[short]) description = browserOnlyDescriptions[short][0];
   else if (cu && !br && desktopOnlyDescriptions[short]) description = desktopOnlyDescriptions[short][0];
@@ -794,7 +794,8 @@ const concisePropertyDescriptions = {
   ocrFallback: 'Run OCR on sparse/empty UIA find.',
   focusMode: 'preserve keeps focus; main picks largest text control.',
   query: 'Literal text (OCR ignores case/spaces).',
-  language: 'OCR language (e.g. zh-Hans, en-US).',
+  language: 'Optional installed OCR language. Omit unless known.',
+  region: 'Window fractions [left,top,right,bottom] in 0..1, never pixels.',
   resolveControl: 'Optional UIA hit-test (may block on documents).',
   browserTab: 'Tab ID from list_windows or opened.id.',
   browserSession: 'Stable workspace name per task on this connection.',
@@ -820,13 +821,12 @@ const toolByName = new Map(tools.map(tool => [tool.name, tool]));
 const compactedToolByName = new Map(tools.map(tool => [tool.name, {
   name: tool.name,
   annotations: tool.annotations,
-  description: scopedConciseDescriptions[tool.name.slice('windows_computer_use_'.length)],
+  description: scopedConciseDescriptions[tool.name],
   inputSchema: compactSchema(tool.inputSchema),
 }]));
-const prefix = 'windows_computer_use_';
-const discoveryName = prefix + 'tools';
+const discoveryName = 'tools';
 const liteNames = LITE_TOOL_NAMES.filter(name => name !== 'tools');
-if (JSON.stringify([...TOOL_NAMES].sort()) !== JSON.stringify([...tools.map(tool=>tool.name.slice(prefix.length)),'tools'].sort())) throw new Error('Tool settings catalogue does not match the MCP tool definitions');
+if (JSON.stringify([...TOOL_NAMES].sort()) !== JSON.stringify([...tools.map(tool=>tool.name),'tools'].sort())) throw new Error('Tool settings catalogue does not match the MCP tool definitions');
 function createDirectorySelection(settings, env, computerUseEnabled, browserEnabled) {
   const directorySettings = normalizeSettings({
     toolPreset: settings.toolPreset,
@@ -853,14 +853,13 @@ function createDirectorySelection(settings, env, computerUseEnabled, browserEnab
       : effectiveSelection.filter(name => componentAllowedNames.includes(name)).length === componentAllowedNames.length
         ? 'full'
         : 'custom';
-  const allowedTools = new Set(effectiveSelection.map(name=>prefix+name));
+  const allowedTools = new Set(effectiveSelection);
   if (toolMode === 'lazy' && !allowedTools.has(discoveryName)) throw new Error('Lazy startup requires tools in WCU_ENABLED_TOOLS');
   const initialNames = toolMode === 'lazy'
     ? [discoveryName]
     : configuredSelection
-      ? effectiveSelection.map(name=>prefix+name)
-      : [...(toolMode === 'lite' ? liteNames : tools.map(tool => tool.name.slice(prefix.length)))
-          .map(name => prefix + name), discoveryName];
+      ? effectiveSelection
+      : [...(toolMode === 'lite' ? liteNames : tools.map(tool => tool.name)), discoveryName];
   return { allowedTools, initialNames, selectionMode, toolMode, componentAllowedNames, configuredSelection };
 }
 const startupDirectory = createDirectorySelection(startupSettings, startupEnv, computerUseEnabled, browserEnabled);
@@ -871,7 +870,7 @@ const allowedFor = context => context.directory.allowedTools;
 // from. MCP initialization instructions communicate those capabilities.
 // A Custom checklist that allows no desktop tool must not claim the capability:
 // enabling one is refused, and saying otherwise contradicts the user's setting.
-const startupNames = [...allowedTools].map(name => name.slice(prefix.length)).filter(name => componentAllowedNames.includes(name));
+const startupNames = [...allowedTools].filter(name => componentAllowedNames.includes(name));
 const hasActionTools = startupNames.some(name => name !== 'tools');
 const managementOnly = toolMode === 'lazy' && hasActionTools;
 // A Firefox-family program set as the browser (a custom path, or
@@ -919,10 +918,17 @@ function advertisedTools(context, scope = sessionComponents(context)) {
   for (const tool of tools) {
     if (!enabledTools.has(tool.name) || !isToolAvailableForComponents(tool.name, { computerUseEnabled: scope.computerUse, browserEnabled: scope.browser })) continue;
     const compact = compactedToolByName.get(tool.name);
-    const short = tool.name.slice(prefix.length);
-    list.push({ ...compact, inputSchema: scopedInputSchema(compact, short, scope, context),
-      description: !scope.computerUse && scope.browser && browserOnlyDescriptions[short] ? browserOnlyDescriptions[short][1]
-        : scope.computerUse && !scope.browser && desktopOnlyDescriptions[short] ? desktopOnlyDescriptions[short][1] : compact.description });
+    const short = tool.name;
+    let description = !scope.computerUse && scope.browser && browserOnlyDescriptions[short] ? browserOnlyDescriptions[short][1]
+      : scope.computerUse && !scope.browser && desktopOnlyDescriptions[short] ? desktopOnlyDescriptions[short][1] : compact.description;
+    if (scope.computerUse && ['accessibility_tree', 'element_info'].includes(short)) {
+      description += ' UIA checked: true/false/null (mixed), absent means unknown.';
+    }
+    if (scope.browser && ['accessibility_tree', 'set_value'].includes(short)) {
+      description += ' For page elements, copy the full <tab>:<id> including the tab prefix, even when browserTab is set.';
+    }
+    if (short === 'click' || short === 'invoke') description += ' Verify the effect before repeating.';
+    list.push({ ...compact, inputSchema: scopedInputSchema(compact, short, scope, context), description });
   }
   if (enabledTools.has(discoveryName)) list.push(discoveryTool);
   return list;
@@ -930,7 +936,6 @@ function advertisedTools(context, scope = sessionComponents(context)) {
 // Cache only the serialized projection. A full component scope can return the
 // shared definition itself, which must stay independent of session settings.
 const toolDescriptions = new Map();
-const fullToolName = name => name.startsWith(prefix) ? name : prefix + name;
 function describeTool(definition, scope, context) {
   const { computerUse, browser } = scope;
   const variant = (computerUse ? 1 : 0) | (browser ? 2 : 0) |
@@ -943,7 +948,7 @@ function describeTool(definition, scope, context) {
   let text = descriptions.get(definition);
   if (text === undefined) {
     const description = scopeToolDefinitionFor(definition, { computerUseEnabled: computerUse, browserEnabled: browser });
-    const inputSchema = scopedInputSchema(description, definition.name.slice(prefix.length), scope, context);
+    const inputSchema = scopedInputSchema(description, definition.name, scope, context);
     text = safeJson({ ...description, inputSchema });
     descriptions.set(definition, text);
   }
@@ -963,7 +968,7 @@ function manageTools(args, sessionScope, context) {
   const requested = args.names || [];
   if (requested.includes('*') && (!['enable','disable'].includes(args.operation) || requested.length !== 1)) throw new Error('INVALID_ARGUMENTS: use ["*"] alone with enable or disable');
   const names = requested[0] === '*' ? tools.filter(tool => isAvailableForCall(tool.name)).map(tool => tool.name)
-    : requested.length > 1 ? [...new Set(requested.map(fullToolName))] : requested.map(fullToolName);
+    : [...new Set(requested)];
   // Resolve every name before mutation, so one typo cannot partially change
   // the client's advertised list. Management is available only if selected.
   let definition;
@@ -975,12 +980,12 @@ function manageTools(args, sessionScope, context) {
   if (args.operation === 'list') {
     let mode = selectionMode;
     if (!sameScope) {
-      const scopeAllowed = [...allowedTools].map(n => n.slice(prefix.length)).filter(n => isToolAvailableForComponents(n, { computerUseEnabled: callComputerUse, browserEnabled: callBrowser }));
+      const scopeAllowed = [...allowedTools].filter(n => isToolAvailableForComponents(n, { computerUseEnabled: callComputerUse, browserEnabled: callBrowser }));
       const scopeTotal = TOOL_NAMES.filter(n => isToolAvailableForComponents(n, { computerUseEnabled: callComputerUse, browserEnabled: callBrowser }));
       mode = toolMode === 'lazy' ? 'lazy' : configuredSelection === null ? toolMode : scopeAllowed.length === scopeTotal.length ? 'full' : 'custom';
     }
     result = { mode, ...(adapterNotices ? { notices: adapterNotices } : {}), tools: tools.map(tool => {
-      const short = tool.name.slice(prefix.length);
+      const short = tool.name;
       const available = isAvailableForCall(tool.name);
       const description = !callComputerUse && callBrowser && browserOnlyDescriptions[short]
         ? browserOnlyDescriptions[short][1]
@@ -1357,7 +1362,7 @@ async function withBrowserTarget(args, mode, request, execute) {
 async function resolveToolApprovalTarget(action, args, request) {
   if (request.browserDomain) {
     return request.domainRequest('browser', 'target.resolveApproval', {
-      name: prefix + action, arguments: args, sessionCapabilities: request.sessionScope,
+      name: action, arguments: args, sessionCapabilities: request.sessionScope,
     });
   }
   if (request.adapters.browser && isBrowserCall(args)) return resolveBrowserTarget(action, args, request);
@@ -2022,6 +2027,9 @@ function scopedInputSchema(definition, shortName, sessionScope, context) {
 }
 
 function canonicalToolArgs(definition, action, scope, args, context) {
+  if (action === 'ocr' && Array.isArray(args?.region) && args.region.some(n => typeof n === 'number' && (n < 0 || n > 1))) {
+    throw Error('INVALID_ARGUMENTS: OCR region requires window fractions [left,top,right,bottom] in 0..1. Omit region to read the entire target window.');
+  }
   if (!batchPrevalidated.has(args)) args = validateArguments(scopedInputSchema(definition, action, scope, context), args);
   const { browserSession, ...actionArgs } = withoutDisplayArguments(args);
   const canonical = validateTargetArgs(actionArgs);
@@ -2038,15 +2046,14 @@ async function callTool(name, args, request) {
   if (typeof name !== 'string') throw new Error('INVALID_ARGUMENTS: tool name must be a string');
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error('INVALID_ARGUMENTS: arguments must be an object');
   const allowedTools = allowedFor(request);
-  const shortName = name.slice(prefix.length);
-  if (['health', 'list_windows'].includes(shortName)) request.discovery = true;
+  if (['health', 'list_windows'].includes(name)) request.discovery = true;
   const firstCall = !request.sessionScope;
   const configuredScope = request.sessionScope ?? sessionComponents(request);
   let { computerUse: callComputerUse, browser: callBrowser } = configuredScope;
-  const closeWorkspace = shortName === 'close_window' && Object.hasOwn(args, 'browserSession') &&
+  const closeWorkspace = name === 'close_window' && Object.hasOwn(args, 'browserSession') &&
     Object.keys(taskListModeFor(request) === 'plan' ? withoutDisplayArguments(args) : args).length === 1;
   if (firstCall) {
-    const workspace = request.resolveBrowserSession(args, BROWSER_SESSION_TOOLS.has(shortName));
+    const workspace = request.resolveBrowserSession(args, BROWSER_SESSION_TOOLS.has(name));
     // The legacy browser runtime uses omitted input for its default workspace.
     request.browserSession = workspace === null && !request.adapters.routeTool ? undefined : workspace;
   }
@@ -2101,10 +2108,10 @@ async function callTool(name, args, request) {
   }
   const definition = toolByName.get(name);
   if (!definition) {
-    if (!allowedTools.has(name) && TOOL_NAMES.includes(name.slice(prefix.length))) throw new Error('TOOL_DISABLED_IN_SETTINGS: This tool is disabled by the user in Settings > Computer Use (设置 > 电脑操控 in the Chinese interface).');
+    if (!allowedTools.has(name) && TOOL_NAMES.includes(name)) throw new Error('TOOL_DISABLED_IN_SETTINGS: This tool is disabled by the user in Settings > Computer Use (设置 > 电脑操控 in the Chinese interface).');
     throw new Error(`Unknown tool: ${name}`);
   }
-  if (shortName === 'batch') {
+  if (name === 'batch') {
     const steps = Array.isArray(args.steps) ? args.steps : [];
     if (steps.some(step => Object.hasOwn(step?.arguments ?? {}, 'browserSession'))) {
       throw new Error('INVALID_ARGUMENTS: browserSession belongs at the batch level.');
@@ -2112,7 +2119,7 @@ async function callTool(name, args, request) {
     if ([args.steps, args.testCase, args.experience].filter(branch => branch !== undefined).length !== 1) {
       throw new Error('INVALID_ARGUMENTS: choose steps, testCase or experience. Supply exactly one.');
     }
-    if (args.browserTab && !allowedTools.has(prefix + 'find')) {
+    if (args.browserTab && !allowedTools.has('find')) {
       const index = steps.findIndex(step => step?.action === 'expect' || step?.arguments?.target !== undefined);
       if (index >= 0) {
         const feature = steps[index].action === 'expect' ? 'expect' : 'target';
@@ -2147,18 +2154,18 @@ async function callTool(name, args, request) {
       throw new Error('WCU_BROWSER_DISABLED: Browser Use is disabled in settings.');
     }
     if (!callComputerUse) {
-      if (DESKTOP_ONLY_TOOLS.has(shortName)) {
+      if (DESKTOP_ONLY_TOOLS.has(name)) {
         throw new Error('WCU_COMPUTER_USE_DISABLED: Desktop Computer Use is disabled in settings.');
       }
-      if (!['health', 'list_windows', 'wait'].includes(shortName) && !browserCall) {
+      if (!['health', 'list_windows', 'wait'].includes(name) && !browserCall) {
         throw new Error('WCU_COMPUTER_USE_DISABLED: Desktop Computer Use is disabled in settings.');
       }
-      if (!callBrowser && ['health', 'list_windows', 'wait'].includes(shortName)) {
+      if (!callBrowser && ['health', 'list_windows', 'wait'].includes(name)) {
         throw new Error('WCU_COMPUTER_USE_DISABLED: Both Computer Use and Browser Use are disabled in settings.');
       }
     }
   }
-  if (!allowedTools.has(name) && TOOL_NAMES.includes(shortName)) throw new Error('TOOL_DISABLED_IN_SETTINGS: This tool is disabled by the user in Settings > Computer Use (设置 > 电脑操控 in the Chinese interface).');
+  if (!allowedTools.has(name) && TOOL_NAMES.includes(name)) throw new Error('TOOL_DISABLED_IN_SETTINGS: This tool is disabled by the user in Settings > Computer Use (设置 > 电脑操控 in the Chinese interface).');
   const suppliedApproval = args._wcuApproval;
   if (suppliedApproval !== undefined) {
     if (!legacyCredentials) throw Error('WCU_POLICY_DENIED: invalid, expired or already used approval grant.');
@@ -2170,8 +2177,7 @@ async function callTool(name, args, request) {
     if (request) request.approvalGrants = grantCheck.grants;
   }
   const rawArgs = args;
-  const actionName = shortName;
-  args = canonicalToolArgs(definition, actionName, sessionScope, args, request);
+  args = canonicalToolArgs(definition, name, sessionScope, args, request);
   if (closeWorkspace && (!request.browserSession || request.browserSession === 'default')) {
     throw new Error('INVALID_ARGUMENTS: the default browser workspace cannot be closed.');
   }
@@ -2179,9 +2185,9 @@ async function callTool(name, args, request) {
     if (!request.internalCall && isDesktopTool(name) && !request.acceptInitialPlan(rawArgs)) return planRequiredResult();
     const domainPrepared = await request.adapters.prepareDomain?.({ name, args, request, closeWorkspace });
     if (domainPrepared) {
-      request.browserSession = request.resolveBrowserSession(rawArgs, BROWSER_SESSION_TOOLS.has(shortName));
+      request.browserSession = request.resolveBrowserSession(rawArgs, BROWSER_SESSION_TOOLS.has(name));
     }
-    const stop = domainPrepared || request.internalCall?.broker || ['health', 'list_windows'].includes(shortName) ? null : request.adapters.stop;
+    const stop = domainPrepared || request.internalCall?.broker || ['health', 'list_windows'].includes(name) ? null : request.adapters.stop;
     if (stop) {
       let latest;
       request.stopSubscription = stop.subscribe((snapshot, error) => {
@@ -2198,7 +2204,7 @@ async function callTool(name, args, request) {
       request.signal.throwIfAborted();
     }
     request.state = await request.adapters.state?.scopedState(request);
-    request.adapters.checkConfig?.(shortName, args, closeWorkspace);
+    request.adapters.checkConfig?.(name, args, closeWorkspace);
     request.activityCall = request.adapters.activity?.onCallStart({ connectionId: request.connectionId, principal: request.principal,
       requestId: `${typeof request.requestId}:${request.requestId}`, turn: request.turnId, tool: name,
       trustedTurn: request.trustedTurn, browserSession: request.browserSession, requestContext: request,
@@ -2217,7 +2223,7 @@ async function callTool(name, args, request) {
       if (request.activityCall.error === PLAN_REQUIRED) return planRequiredResult();
       throw new Error(request.activityCall.error);
     }
-    if (shortName === 'batch' && args.testCase?.operation === 'save_draft' &&
+    if (name === 'batch' && args.testCase?.operation === 'save_draft' &&
         !(request.approvalInput?.kind === 'multi-round' && request.approvalInput.state())) {
       const draftScope = { connectionId: request.connectionId, principal: request.principal,
         browserSession: request.browserSession ?? 'default' };
@@ -2232,7 +2238,7 @@ async function callTool(name, args, request) {
     const newTab = NEW_TAB.exec(args.elementId ?? '');
     const freshDedicatedTab = newTab && (!newTab[1] || newTab[1] === 'agent');
     if (request.browserDomain && !closeWorkspace && !freshDedicatedTab && (browserTargetKey(args) || args.elementId)) {
-      request.resolveApprovalTarget = () => resolveToolApprovalTarget(shortName, args, request);
+      request.resolveApprovalTarget = () => resolveToolApprovalTarget(name, args, request);
       request.approvalTarget = await request.resolveApprovalTarget();
     }
     if (request.adapters.approval && !request.internalCall) {
@@ -2241,7 +2247,7 @@ async function callTool(name, args, request) {
       });
       if (decision.kind === 'deny') throw new Error(decision.reason);
       if (!request.resolveApprovalTarget && (decision.kind === 'ask' || request.approvalInput?.kind === 'multi-round' && request.approvalInput.state()) && !closeWorkspace) {
-        request.resolveApprovalTarget = () => resolveToolApprovalTarget(shortName, args, request);
+        request.resolveApprovalTarget = () => resolveToolApprovalTarget(name, args, request);
         request.approvalTarget = await request.resolveApprovalTarget();
       }
       const approval = await request.adapters.approval.authorize(request, name, args, reqs);
@@ -2273,61 +2279,61 @@ async function callTool(name, args, request) {
     await request.adapters.closeDomainScope?.(request);
     return { content: [{ type: 'text', text: safeJson(result.meta ?? result) }] };
   }
-  if (name === 'windows_computer_use_batch') return runBatch(args, request);
+  if (name === 'batch') return runBatch(args, request);
   const browser = isBrowserCall(args);
   if (args.visualRegion && (browser || args.scope==='desktop' || args.visualRegion[0]>=args.visualRegion[2] || args.visualRegion[1]>=args.visualRegion[3])) {
     throw new Error('INVALID_ARGUMENTS: visualRegion needs a nonempty rectangle in one native window.');
   }
-  if (browser) return runBrowser(actionName === "accessibility_tree" ? "tree" : actionName, args, request);
+  if (browser) return runBrowser(name === "accessibility_tree" ? "tree" : name, args, request);
   if (typeof args.elementId === 'string' && args.elementId.startsWith('visual-')) {
     if (!visionEnabledFor(request)) throw new Error('WCU_VISUAL_STALE: local visual controls are disabled.');
-    const visual = await (await loadVisualControls(actionName, args, request)).resolve(actionName,args,request);
-    if (actionName === 'element_info') return {content:[{type:'text',text:safeJson({ok:true,element:visual.control})}]};
+    const visual = await (await loadVisualControls(name, args, request)).resolve(name,args,request);
+    if (name === 'element_info') return {content:[{type:'text',text:safeJson({ok:true,element:visual.control})}]};
     args = {...visual.args,[visualPoint]:true};
   }
   switch (name) {
-    case "windows_computer_use_launch_app": {
+    case "launch_app": {
       const launchKey = `${String(args.target ?? '').trim().toLowerCase()}\0${String(args.arguments ?? '').trim()}`;
       const launchApproved = request?.approvalGrants?.launches?.has(launchKey) === true || process.env.WCU_ALLOW_LAUNCH_ARGUMENTS === '1' || String(process.env.WCU_ALLOWED_LAUNCH_PROGRAMS??'').split('|').some(target=>target.trim().toLowerCase()===args.target.toLowerCase());
       return launchApp({...args, _wcuLaunchApproved: launchApproved}, request);
     }
-    case "windows_computer_use_health":
+    case "health":
       return { content: [{ type: 'text', text: safeJson(await health(args, request, sessionScope)) }] };
-    case "windows_computer_use_snapshot":
+    case "snapshot":
       return observationText("snapshot", args, request);
-    case "windows_computer_use_accessibility_tree":
+    case "accessibility_tree":
       return observationText("tree", args, request);
-    case "windows_computer_use_list_windows":
+    case "list_windows":
       return { content: [{ type: 'text', text: safeJson(await listWindows(args, request, sessionScope)) }] };
-    case "windows_computer_use_find":
+    case "find":
       return observationText("find", args, request);
-    case "windows_computer_use_element_info":
+    case "element_info":
       return backendText("element_info", args, undefined, request);
-    case "windows_computer_use_click":
+    case "click":
       return backendText("click", args, undefined, request);
-    case "windows_computer_use_double_click":
+    case "double_click":
       return backendText("double_click", args, undefined, request);
-    case "windows_computer_use_move":
+    case "move":
       return backendText("move", args, undefined, request);
-    case "windows_computer_use_drag":
+    case "drag":
       return backendText("drag", args, undefined, request);
-    case "windows_computer_use_scroll":
+    case "scroll":
       return backendText("scroll", args, undefined, request);
-    case "windows_computer_use_type_text":
+    case "type_text":
       return backendText("type_text", args, undefined, request);
-    case "windows_computer_use_keypress":
+    case "keypress":
       return backendText("keypress", args, undefined, request);
-    case "windows_computer_use_focus":
+    case "focus":
       return backendText("focus", args, undefined, request);
-    case "windows_computer_use_invoke":
+    case "invoke":
       return backendText("invoke", args, undefined, request);
-    case "windows_computer_use_set_value":
+    case "set_value":
       return backendText("set_value", args, undefined, request);
-    case "windows_computer_use_activate_window":
+    case "activate_window":
       return backendText("activate_window", args, undefined, request);
-    case "windows_computer_use_wait":
+    case "wait":
       return { content: [{ type: 'text', text: safeJson(await waitForDuration(args.milliseconds ?? 500, request, !callComputerUse)) }] };
-    case "windows_computer_use_ocr": {
+    case "ocr": {
       if(args.region && (args.scope==='desktop' || !nativeTargetKeys.some(key=>args[key]!==undefined) || args.region[0]>=args.region[2] || args.region[1]>=args.region[3])) throw Error('INVALID_ARGUMENTS: OCR region needs an explicit window and normalized [left,top,right,bottom].');
       const result = await runBackend("ocr", request?.caseRegion ? {...args,_wcuInternalOcr:true} : args, 20000, request);
       const maxBytes = args.maxBytes ?? defaultObservationBudget(request.directory.toolMode);
@@ -2336,9 +2342,9 @@ async function callTool(name, args, request) {
       const shaped = await budgetOcr(rest, maxBytes);
       return imageResult(screenshot ? { ...shaped, screenshot } : shaped, true, maxBytes, undefined, imageModeFor(request));
     }
-    case "windows_computer_use_screenshot":
+    case "screenshot":
       return imageResult(await runBackend("screenshot", args, 15000, request), true, undefined, undefined, imageModeFor(request));
-    case "windows_computer_use_wait_for":
+    case "wait_for":
       if (request.adapters.desktop && !request.desktopLease) {
         const started = Date.now(), deadline = started + args.timeoutMs;
         for (;;) {
@@ -2350,9 +2356,9 @@ async function callTool(name, args, request) {
         }
       }
       return backendText("wait_for", args, Math.max(31000, Number(args?.timeoutMs || 5000) + 2000), request);
-    case "windows_computer_use_close_window":
+    case "close_window":
       return backendText("close_window", args, undefined, request);
-    case "windows_computer_use_move_window":
+    case "move_window":
       return backendText("move_window", args, undefined, request);
     default:
       throw new Error(`Unknown tool: ${name}`);
@@ -2739,9 +2745,8 @@ function waitLearningFlush(promise, ms, request) {
     Promise.resolve(promise).then(done, done);
   });
 }
-function recordCall(name, args, result, error, request) {
-  if (learningMode === 'off' || typeof name !== 'string' || !name.startsWith(prefix)) return;
-  const tool = name.slice(prefix.length);
+function recordCall(tool, args, result, error, request) {
+  if (learningMode === 'off' || !TOOL_NAMES.includes(tool)) return;
   const plain = args && typeof args === 'object' ? args : {};
   if (LEARNING_QUIET.has(tool) || (tool === 'batch' && plain.experience)) return;
   const frozenScope = request?.traceScope ?? null;
@@ -3104,13 +3109,13 @@ async function runBatch(args, request) {
     // expect reads the page as find does, so the find setting governs it.
     if (step.action === 'expect') {
       if (!target.browserTab) throw new Error(`INVALID_ARGUMENTS: batch step ${index + 1}: expect checks a page; use it in a browserTab batch.`);
-      if (!allowedFor(request).has(prefix + 'find')) throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${index + 1} (expect reads the page like find).`);
+      if (!allowedFor(request).has('find')) throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${index + 1} (expect reads the page like find).`);
       return { action: 'expect', expect: batchExpectation(step.arguments, index + 1) };
     }
     let locator;
     if (step.arguments.target !== undefined) {
       if (!target.browserTab) throw new Error(`INVALID_ARGUMENTS: batch step ${index + 1}: target finds a page element; use it in a browserTab batch.`);
-      if (!allowedFor(request).has(prefix + 'find')) throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${index + 1} (target reads the page like find).`);
+      if (!allowedFor(request).has('find')) throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${index + 1} (target reads the page like find).`);
       if (!LOCATOR_ACTIONS.has(step.action)) throw new Error(`INVALID_ARGUMENTS: batch step ${index + 1}: ${step.action} does not take a target.`);
       if (['elementId','x','y'].some(key => step.arguments[key] !== undefined)) throw new Error(`INVALID_ARGUMENTS: batch step ${index + 1}: use target or elementId/x/y, not both.`);
       locator = batchLocator(step.arguments.target, index + 1, true);
@@ -3120,7 +3125,7 @@ async function runBatch(args, request) {
       delete stepArguments.target;
       step = { ...step, arguments: stepArguments };
     }
-    const name = prefix + step.action;
+    const name = step.action;
     if (!allowedFor(request).has(name)) throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${index + 1} (${step.action}).`);
     for (const key of ['browserTab',...nativeTargetKeys]) {
       const stepTarget = key === 'browserTab' && step.arguments[key] === 'desktop' && !target.browserTab ? undefined : step.arguments[key];
@@ -3168,7 +3173,7 @@ function replayOptions(args, request, deadline) {
       deadlineMonoMs: Math.min(request.deadlineMonoMs, performance.now() + Math.max(0, deadline - Date.now())) },
     scope: workflowRefScope(request), sessionCapabilities: request.sessionScope,
     approvalGrants: request.approvalGrants, signal: request.signal, deadline,
-    env: requestPolicyEnv(request), allowed: tool => allowedFor(request).has(prefix + tool),
+    env: requestPolicyEnv(request), allowed: tool => allowedFor(request).has(tool),
     publicTabKey: browserTargetKey(args), browserSource: tab?.source ?? 'agent',
     browserKey: tab?.browserKey, connectionId: tab?.connectionId, tabGeneration: tab?.tabGeneration,
     check: () => request.signal.throwIfAborted(),
@@ -3201,13 +3206,13 @@ async function replayBrowserWorkflow({ args, request, testCase, def, caseRespons
     const state = () => browserBatchState({ browserTab: args.browserTab }, request);
     const call = async (action, params) => {
       if (request?.cancelled || userStopped()) throw Error('COMPUTER_USE_CANCELLED');
-      const schema = scopedInputSchema(toolByName.get(prefix + action), action, request?.sessionScope, request);
+      const schema = scopedInputSchema(toolByName.get(action), action, request?.sessionScope, request);
       const input = { browserTab: args.browserTab, ...params };
       if (input.elementId?.startsWith(`${tab.key}:`) && request.adapters.browser?.publishWorkflowElement) {
         input.elementId = await request.adapters.browser.publishWorkflowElement(input.elementId, request);
       }
       for (const key of Object.keys(input)) if (!Object.hasOwn(schema.properties, key)) delete input[key];
-      const result = await callTool(prefix + action, input, request);
+      const result = await callTool(action, input, request);
       const data = textData(result);
       if (!data || (result.isError && action !== 'wait_for')) {
         const rawText = result.isError && !data ? String(result.content?.[0]?.text ?? '') : '';
@@ -3222,7 +3227,7 @@ async function replayBrowserWorkflow({ args, request, testCase, def, caseRespons
       tab,
       state,
       call,
-      allowed: tool => allowedFor(request).has(prefix + tool),
+      allowed: tool => allowedFor(request).has(tool),
       deadline: Math.min(deadline, batchDeadline),
       check() { if (request?.cancelled || userStopped()) throw Error('COMPUTER_USE_CANCELLED'); },
       env: process.env,
@@ -3303,18 +3308,18 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
       }
       const call=async (action,params)=>{
         if(request.cancelled || userStopped()) throw Error('COMPUTER_USE_CANCELLED');
-        const schema=scopedInputSchema(toolByName.get(prefix+action),action,request.sessionScope, request);
+        const schema=scopedInputSchema(toolByName.get(action),action,request.sessionScope, request);
         const pinned=target.browserTab?{browserTab:target.browserTab}:{nativeWindowHandle:Number(nativeHandle)};
         const input={...pinned,...params};
         for (const key of Object.keys(input)) if(!Object.hasOwn(schema.properties,key)) delete input[key];
         request.caseRegion=action==='ocr'&&!!input.region;
         let result;
-        try { result=await callTool(prefix+action,input,request); } finally { request.caseRegion=false; }
+        try { result=await callTool(action,input,request); } finally { request.caseRegion=false; }
         const data=textData(result);
         if(!data || (result.isError && action!=='wait_for')) throw Error(result.isError && !data ? String(result.content[0]?.text??'TEST_CASE_STEP_FAILED').split(':')[0] : 'TEST_CASE_STEP_FAILED');
         return data;
       };
-      caseResult=await caseTools.executeCase(testCase,{first:before,state,call,allowed:tool=>allowedFor(request).has(prefix+tool),deadline:Math.min(deadline,batchDeadline),
+      caseResult=await caseTools.executeCase(testCase,{first:before,state,call,allowed:tool=>allowedFor(request).has(tool),deadline:Math.min(deadline,batchDeadline),
         env: requestPolicyEnv(request), deferSave: request.internalCall?.deferBrowserCaseSave === true,
         check(){if(request.cancelled || userStopped())throw Error('COMPUTER_USE_CANCELLED');}});
     }
@@ -3372,9 +3377,10 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
         await request.notifyProgress((index + 0.5) / (plan.length + 1), { total: 1, message: 'Waiting in batch' });
       }
       try { result = await callTool(step.name, stepArgs, request); }
-      catch (error) { steps.push({ index: index + 1, action: step.action, ...extra, ok: false, error: sanitizeStepError(index + 1, error.message) }); return request.cancelled ? 'cancelled' : 'error'; }
+      catch (error) { steps.push({ index: index + 1, action: step.action, ...extra, ok: false, actionStatus: 'failed', error: sanitizeStepError(index + 1, error.message) }); return request.cancelled ? 'cancelled' : 'error'; }
       const data = textData(result);
-      const summary = { index: index + 1, action: step.action, ...extra, ok: result.isError !== true, verification: data?.verification ?? 'sent' };
+      const summary = { index: index + 1, action: step.action, ...extra, ok: result.isError !== true,
+        actionStatus: actionStatus(data, result.isError), verification: data?.verification ?? 'sent' };
       for (const key of ['fileChooser','stillLoading','tabClosed','warning']) if (data?.[key] !== undefined) summary[key] = data[key];
       if (data?.openedTabs !== undefined) summary.openedTabs = sanitizeOpenedTabs(index + 1, data.openedTabs);
       if (data?.dialog !== undefined) summary.dialog = sanitizeDialog(index + 1, data.dialog);
@@ -3440,7 +3446,7 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
         const cleaned = { ...extra };
         if (cleaned.dialog !== undefined) cleaned.dialog = sanitizeDialog(index + 1, cleaned.dialog);
         if (cleaned.error !== undefined) cleaned.error = sanitizeStepError(index + 1, cleaned.error);
-        steps.push({ index: index + 1, action: step.action, ok: false, ...cleaned });
+        steps.push({ index: index + 1, action: step.action, ok: false, actionStatus: 'failed', ...cleaned });
         return reason;
       };
       if (locator.match !== 'all') {
@@ -3466,7 +3472,7 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
       if (initial.dialog) return fail('dialog', { dialog: initial.dialog, error: 'BROWSER_DIALOG_OPEN: a JavaScript dialog opened while locating target.' });
       if (request.cancelled || userStopped()) return 'cancelled';
       if (!initial.count) {
-        steps.push({ index: index + 1, action: step.action, ok: true, matched: 0, acted: 0 });
+        steps.push({ index: index + 1, action: step.action, ok: true, actionStatus: 'uncertain', matched: 0, acted: 0 });
         completedSteps++;
         return null;
       }
@@ -3568,11 +3574,11 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
       if (outcome.syncedBefore && outcome.reason !== 'newWindow') before = outcome.syncedBefore;
       if (outcome.reason === 'cancelled') return 'cancelled';
       if (outcome.reason === 'deadline') {
-        steps.push({ index: index + 1, action: 'expect', ok: false, error: 'BATCH_DEADLINE_EXCEEDED: batch deadline reached during expect.' });
+        steps.push({ index: index + 1, action: 'expect', ok: false, actionStatus: 'failed', error: 'BATCH_DEADLINE_EXCEEDED: batch deadline reached during expect.' });
         return 'deadline';
       }
       if (outcome.reason && outcome.reason !== 'expectation') {
-        const entry = { index: index + 1, action: 'expect', ok: false };
+        const entry = { index: index + 1, action: 'expect', ok: false, actionStatus: 'failed' };
         if (outcome.dialog !== undefined) entry.dialog = sanitizeDialog(index + 1, outcome.dialog);
         if (outcome.error !== undefined) entry.error = sanitizeStepError(index + 1, outcome.error);
         steps.push(entry);
@@ -3583,7 +3589,8 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
       const found = outcome.found;
       const shownMatches = (found?.matches ?? []).slice(0, 5);
       for (const hit of shownMatches) recordTargetText(index + 1, 'match', hit);
-      steps.push({ index: index + 1, action: 'expect', ok, count: found?.count ?? 0, expected: min === max ? min : { min, ...(Number.isFinite(max) ? { max } : {}) },
+      steps.push({ index: index + 1, action: 'expect', ok, actionStatus: ok ? 'verified' : 'failed',
+        count: found?.count ?? 0, expected: min === max ? min : { min, ...(Number.isFinite(max) ? { max } : {}) },
         ...(shownMatches.length ? { matchIds: shownMatches.map(hit => hit.id) } : {}),
         ...(ok ? {} : { error: outcome.staleDocument ? 'BATCH_EXPECTATION_FAILED: the page navigated while checking expect before the timeout expired.' : outcome.timedOut ? `BATCH_EXPECTATION_FAILED: expect timed out after ${timeoutMs} ms.` : `BATCH_EXPECTATION_FAILED: the page shows ${found?.count ?? 0} matching element(s).` }) });
       return ok ? null : 'expectation';
@@ -3617,12 +3624,12 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
     if (closed) content.push({ type: 'text', text: 'Final observation skipped: the target closed.' });
     else if (batchDeadline - Date.now() < 8000) content.push({ type: 'text', text: 'Final observation skipped: batch wall-clock budget reached.' });
     else if (before && !request.cancelled && !userStopped()) {
-      const observer = allowedFor(request).has(prefix + 'accessibility_tree') ? 'accessibility_tree' : allowedFor(request).has(prefix + 'screenshot') ? 'screenshot' : null;
+      const observer = allowedFor(request).has('accessibility_tree') ? 'accessibility_tree' : allowedFor(request).has('screenshot') ? 'screenshot' : null;
       if (observer) {
         const previousDeadline = request.deadlineMs;
         request.deadlineMs = batchDeadline;
         try {
-          const final = await callTool(prefix + observer, target.browserTab ? { browserTab: target.browserTab } : { ...target, nativeWindowHandle: Number(nativeHandle), activate: false }, request);
+          const final = await callTool(observer, target.browserTab ? { browserTab: target.browserTab } : { ...target, nativeWindowHandle: Number(nativeHandle), activate: false }, request);
           content.push({ type: 'text', text: 'Final observation:' }, ...final.content);
         } catch (error) { content.push({ type: 'text', text: 'Final observation unavailable: ' + error.message }); }
         finally { request.deadlineMs = previousDeadline; }
@@ -3684,7 +3691,7 @@ async function backendText(action, args, timeoutMs, request, desk) {
   return imageResult(result, false);
 }
 
-const serverInfo = { name: 'computer-use-mcp', title: 'Computer Use MCP', version: SERVER_VERSION };
+const serverInfo = { name: 'cu-mcp', title: 'Computer Use MCP', version: SERVER_VERSION };
 
 // One connection owns its public tool directory and trusted control binding.
 // The CLI can supply a DesktopArbiter, BrowserLane, StopLedger and scoped-state
@@ -3822,7 +3829,7 @@ export function createServerConnection({
       const outcome = result ? textData(result) : null;
       const tabKey = args && typeof args === 'object' ? browserTargetKey(args) : undefined;
       const entry = {
-        tool: typeof name === 'string' && TOOL_NAMES.includes(name.slice(prefix.length)) ? name.slice(prefix.length) : undefined,
+        tool: typeof name === 'string' && TOOL_NAMES.includes(name) ? name : undefined,
         ok: !error && result?.isError !== true,
         ...(error || result?.isError ? { error: learning.errorCode(error?.message ?? result.content?.[0]?.text) } : {}),
       };
@@ -3862,7 +3869,7 @@ export function createServerConnection({
     if (!adapters.getConfig && computerUse === computerUseEnabled && browser === browserEnabled) return serverInstructions;
     return buildServerInstructions({ ...settings, computerUseEnabled: computerUse, browserEnabled: browser,
       ...(isGeckoExecutable(startupEnv.WCU_BROWSER_EXE) ? { browserApp: 'firefox' } : {}) },
-    [...allowedTools].map(name => name.slice(prefix.length)), {
+    [...allowedTools], {
       managementOnly: toolMode === 'lazy' && [...allowedTools].some(name => name !== discoveryName), requireInitialPlan: needsInitialPlan(context), hasTrustedTurns: context.trustedTurn,
     });
   };
@@ -3884,7 +3891,7 @@ export function createServerConnection({
         resolveBrowserSession: () => ctx.browserSession,
         internalCall: { sessionCapabilities: caps, grants: deserializeApprovalGrants(call.grants),
           ...internalOptions,
-          browserNativeConsent: call.browserNativeConsent === true && call.name === prefix + 'set_value' &&
+          browserNativeConsent: call.browserNativeConsent === true && call.name === 'set_value' &&
             USER_CONNECT.test(call.arguments.elementId ?? '') } });
       return executor.callTool(context, call.name, call.arguments);
     },
@@ -3901,19 +3908,18 @@ export function createServerConnection({
     },
     verifyRequestState: (approval || initializeRuntime) ? token => adapters.approval?.verifyRequestState?.(token) : undefined,
     useRuntime(runtime) { Object.assign(adapters, runtime); },
-    async canonicalPreAuth(tool, rawArgs, browserSession) {
-      const name = tool.startsWith(prefix) ? tool : prefix + tool;
+    async canonicalPreAuth(name, rawArgs, browserSession) {
       const definition = toolByName.get(name);
       if (!definition || !allowedTools.has(name)) throw new Error('INVALID_ARGUMENTS: unknown or disabled tool.');
       const context = createContext({});
       context.browserSession = context.resolveBrowserSession({ ...rawArgs,
         ...(browserSession === undefined ? {} : { browserSession }) }, true);
       if (rawArgs.browserSession && (context.browserSession ?? 'default') !== rawArgs.browserSession) throw new Error('BROWSER_SESSION_MISMATCH');
-      const args = canonicalToolArgs(definition, name.slice(prefix.length), sessionComponents(context), rawArgs, context);
+      const args = canonicalToolArgs(definition, name, sessionComponents(context), rawArgs, context);
       context.sessionScope = sessionComponents(context);
       if (browserDomainCall(args)) await adapters.prepareDomain?.({ name, args, request: context, closeWorkspace: false });
       try {
-        const target = await resolveToolApprovalTarget(name.slice(prefix.length), args, context);
+        const target = await resolveToolApprovalTarget(name, args, context);
         return { args, target, browserSession: context.browserSession ?? 'default', principal: context.principal };
       } finally { await context.stopSubscription?.(); }
     },
@@ -4106,14 +4112,13 @@ export function createApplication({ startup, identity, createDomainAdapter, llmE
         await subscribing;
         return attached;
       };
-      const routesDomain = ({ name, args, request, closeWorkspace }) => {
-        const action = name.slice(prefix.length);
+      const routesDomain = ({ name: action, args, request, closeWorkspace }) => {
         if (frontendLibraryCall(action, args)) return false;
         if (!createDomainAdapter || action === 'wait') return false;
         return !localConnection.routeLocal?.({ action, args, request, closeWorkspace });
       };
       const checkDomainAdmission = ({ name, args, closeWorkspace }) => {
-        if (['health', 'list_windows'].includes(name.slice(prefix.length))) return;
+        if (['health', 'list_windows'].includes(name)) return;
         const gate = browserDomainCall(args, closeWorkspace) ? 'WCU_BROWSER_SIGNIN_APPLYING' : 'WCU_DESKTOP_SWITCHING';
         if (blocked.includes(gate)) throw new Error(`${gate}: configuration is being applied.`);
       };
@@ -4195,7 +4200,7 @@ export function createApplication({ startup, identity, createDomainAdapter, llmE
       const prepareDomain = async call => {
         const { request } = call;
         const routed = routesDomain(call);
-        const action = call.name.slice(prefix.length);
+        const action = call.name;
         const localBrowser = !routed && createDomainAdapter && localConnection.mixDiscovery && (action !== 'wait' || adapter) &&
           !['health', 'list_windows'].includes(action);
         const discovery = action === 'health' || action === 'list_windows';
@@ -4236,7 +4241,7 @@ export function createApplication({ startup, identity, createDomainAdapter, llmE
         return true;
       };
       const routeTool = createDomainAdapter ? async ({ name, args, request, closeWorkspace }) => {
-        const action = name.slice(prefix.length);
+        const action = name;
         if (!routesDomain({ name, args, request, closeWorkspace })) return;
         if (closeSession) throw new Error('COMPUTER_USE_CANCELLED');
         request.signal.throwIfAborted();
@@ -4498,13 +4503,13 @@ export function createBrokerDesktopExecutor({ startup, services }) {
         takeover.computerUseDisabled = config.computerUseEnabled === false;
       });
     }
-    const discovery = call.name === prefix + 'health' || call.name === prefix + 'list_windows';
+    const discovery = call.name === 'health' || call.name === 'list_windows';
     const desktopCall = discovery && call.sessionCapabilities ? { ...call,
       sessionCapabilities: { ...call.sessionCapabilities, browser: false },
     } : call;
     return apps.get(key).callAuthorizedTool(desktopCall, ctx, {
       broker: true,
-      mergeDiscovery: call.name === prefix + 'list_windows' && call.mergeDiscovery === true,
+      mergeDiscovery: call.name === 'list_windows' && call.mergeDiscovery === true,
       imageMode: call.imageMode === 'file' ? 'file' : 'inline',
     });
   };
@@ -4724,7 +4729,7 @@ export async function startStdio({ argv = process.argv.slice(2), connection = {}
     runtimeTimer = setTimeout(() => initializeRuntime().catch(error => process.stderr.write(`Local runtime: ${error.message}\n`)), 250);
     runtimeTimer.unref();
   }
-  process.stderr.write(`computer-use-mcp server ${SERVER_VERSION} ready\n`);
+  process.stderr.write(`cu-mcp server ${SERVER_VERSION} ready\n`);
   return app;
 }
 

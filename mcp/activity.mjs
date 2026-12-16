@@ -1,6 +1,6 @@
 import {lstatSync,readFileSync,unwatchFile,watchFile} from 'node:fs';
 import {atomicJson} from './takeover.mjs';
-import { isQuietCall, hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult } from './catalog.mjs';
+import { hostToolName as shortName, isBrowserCall, isQuietCall, hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult } from './catalog.mjs';
 export { hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult };
 import {createProgressSummarizer,createScopedSampler} from './progress-summary.mjs';
 import {formatText,overlayLocale,overlayStrings,systemLocale} from './overlay-strings.mjs';
@@ -29,7 +29,6 @@ const callArguments=value=>{
   if(typeof value==='string')try{return JSON.parse(value);}catch{return {};}
   return value&&typeof value==='object'?value:{};
 };
-const shortName=name=>String(name??'').replace(/^(?:mcp__wincu__)?windows_computer_use_/,'');
 const cleanText=text=>text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
 // Keep UTF-16 limits while moving a cut away from a surrogate pair boundary.
 const high=code=>code>=0xD800&&code<=0xDBFF;

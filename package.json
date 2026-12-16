@@ -7,8 +7,7 @@
     "access": "public"
   },
   "bin": {
-    "computer-use-mcp": "mcp/cli.mjs",
-    "wcu-mcp": "mcp/cli.mjs"
+    "cu-mcp": "mcp/cli.mjs"
   },
   "files": [
     "mcp/app-runtime.mjs",
@@ -149,13 +148,7 @@
     "docs/wiki/architecture.md",
     "docs/wiki/windows-platform.md",
     "docs/wiki/mcp-tools.md",
-    "docs/wiki/safety.md",
-    "skills/computer-use/SKILL.md",
-    "skills/computer-use/agents/openai.yaml",
-    "skills/computer-use/references/browser.md",
-    "skills/computer-use/references/desktop.md",
-    "skills/computer-use/references/learning.md",
-    "skills/computer-use/references/recovery.md"
+    "docs/wiki/safety.md"
   ],
   "exports": {
     "./mcp/server.mjs": "./mcp/server.mjs",

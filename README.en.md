@@ -17,7 +17,7 @@ The dedicated browser uses your installed Chrome or Edge. To work with existing 
 <details>
 <summary>Command-line installation</summary>
 
-Run `node .\mcp\cli.mjs install` to choose a client. You can also specify a target directly, for example `node .\mcp\cli.mjs install opencode` or `node .\mcp\cli.mjs install edge`.
+After a global npm install, run `cu-mcp install` or select a client directly with `cu-mcp install opencode`. From source, run `node .\mcp\cli.mjs install`.
 
 </details>
 

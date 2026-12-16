@@ -12,7 +12,7 @@
 
 ## Guides
 
-- The optional [computer-use Skill](../../skills/computer-use/SKILL.md) includes task examples and recovery guidance. The server also supports clients that only list and call tools.
+- The MCP server provides operating guidance during initialization and in tool descriptions. Clients can work through tools alone.
 - [Architecture](architecture.md) covers native capture, UI Automation (UIA), OCR, worker lifecycle, parallel browser workspaces, local vision, learning, and action verification.
 - [MCP tools](mcp-tools.md) describes tool schemas, presets (`full` 26 / `lite` 12 / `lazy` 1 / `custom`), parameters, and examples. Check `tools/list` for the active tool definitions in your connection.
 - [App technology matrix](app-technology-matrix.md) compares Windows UI frameworks and recommends observation and interaction fallbacks.
@@ -23,7 +23,7 @@
 
 - **Parallel browser tasks**: use a distinct `browserSession` per concurrent task, open dedicated tabs with `set_value` (`elementId: "agent:new-tab"`), reuse each returned `browserTab` inside its own workspace, and read the [parallel task rules](mcp-tools.md#parallel-tasks) before sharing a browser or persistent profile.
 - **Scoped desktop observation**: prefer a scoped UIA query (`active_window` or an explicit `nativeWindowHandle`). If UIA is sparse or truncated, `find` supplements empty results with OCR when `controlType` is unset. Inspect actual visible text when a literal query misses. Use `screenshot` for visual controls, preserve focus after coordinate clicks (`focusMode: "preserve"`), and confirm outcomes with `wait_for` or a follow-up observation.
-- **Local settings and management**: run `computer-use-mcp ui` to open the loopback management interface, which organizes common options into 4 groups (with 4 default home items) alongside searchable advanced settings while the full configuration API retains all 92 paths. Self-learning (`learning.mode`) defaults to `explicit`.
+- **Local settings and management**: run `cu-mcp ui` to open the loopback management interface, which organizes common options into 4 groups (with 4 default home items) alongside searchable advanced settings while the full configuration API retains all 92 paths. Self-learning (`learning.mode`) defaults to `explicit`.
 
 ## Built-in MCP resources
 

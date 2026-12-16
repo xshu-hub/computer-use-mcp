@@ -75,7 +75,7 @@ node test/m1-gates.mjs --strict --gate=G-W4-WORKFLOW-CLAIMS
 
 ## 3. 专项基础能力复现要点
 
-1. **双起点只读验证**：分别在空白临时数据目录（无配置文件）与含空 JSON 配置文件的目录启动服务，调用 `windows_computer_use_health`，确认无配置默认 `workMode` 为 `direct`、有配置文件默认 `workMode` 为 `quiet`，且均返回 `ok: true`。
+1. **双起点只读验证**：分别在空白临时数据目录（无配置文件）与含空 JSON 配置文件的目录启动服务，调用 `health`，确认无配置默认 `workMode` 为 `direct`、有配置文件默认 `workMode` 为 `quiet`，且均返回 `ok: true`。
 2. **双时代协议与 Schema 兼容投影**：通过 `node test/m1-protocol.mjs`、`node test/peer-compatibility.mjs --strict` 与 `node test/schema-compatibility.mjs` 验证 `2024-11-05`–`2025-11-25`（默认零依赖 stdio）与 `2026-07-28`（`--protocol=modern`，需可选 SDK `@modelcontextprotocol/server@2.5.0`），以及 `--schema-compat=relaxed` 仅调整 `tools/list` 广告而不放松服务端校验。
 3. **NTFS 一次性引用原子认领**：运行 `node test/m1-workflow-claims.mjs`，在多进程高并发下验证 `mcp/workflow-refs.mjs` 通过固定路径 `open('wx')` 守卫保证每轮仅一个调用者成功消费负载，且独占创建后、移动前崩溃时源引用不会被二次消费。
 4. **四层 E2E 套件**：运行 `node test/e2e/run-e2e.mjs` 执行分级端到端测试；`tier1`（功能覆盖）、`tier2`（边界角落）与 `tier3`（跨功能组合）支持无头离线运行，`tier4`（真实交互场景）仅在授权独享设备下启用。

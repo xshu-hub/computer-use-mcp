@@ -80,7 +80,7 @@ async function closeWorker() {
   }
 }
 async function call(name,args,expectError) {
-  const outcome = await client.call('windows_computer_use_' + name,args);
+  const outcome = await client.call(name,args);
   if (expectError) {
     assert.equal(outcome.isError,true);
     assert.match(outcome.content[0].text,expectError);
@@ -158,7 +158,7 @@ try {
   const drawn=await call('batch',{...target,testCase:{operation:'run',name:'Drawn control'}});
   assert.equal(drawn.meta.completed,2);
   assert.ok(drawn.meta.observations.ocr>=3);
-  const already=await client.call('windows_computer_use_batch',{...target,testCase:{operation:'run',name:'Drawn control'}});
+  const already=await client.call('batch',{...target,testCase:{operation:'run',name:'Drawn control'}});
   assert.equal(JSON.parse(already.content[0].text).reason,'checkpointAlreadyPresent');
   assert.equal(await readFile(path.join(root,'visual-clicks.txt'),'utf8'),'1');
   // An unrelated executable can present the very same title, class and controls.
@@ -172,14 +172,14 @@ try {
     if (!twin) await delay(100);
   }
   assert.ok(twin);
-  const wrong=await client.call('windows_computer_use_batch',{nativeWindowHandle:twin.nativeWindowHandle,testCase:{operation:'run',name:'Native save',values:{message:'wrong app'}}});
+  const wrong=await client.call('batch',{nativeWindowHandle:twin.nativeWindowHandle,testCase:{operation:'run',name:'Native save',values:{message:'wrong app'}}});
   assert.equal(JSON.parse(wrong.content[0].text).reason,'targetChanged');
   assert.equal(await readFile(path.join(root,'result.txt'),'utf8'),expected+'|from replay|inherited|app');
   // The replay's "Settings saved" is still showing, and nothing before the
   // button clears it: the run stops instead of passing on the old message.
   await save('Native button only',steps.slice(1));
   await writeFile(path.join(root,'result.txt'),'not pressed');
-  const stale=await client.call('windows_computer_use_batch',{...target,testCase:{operation:'run',name:'Native button only'}});
+  const stale=await client.call('batch',{...target,testCase:{operation:'run',name:'Native button only'}});
   assert.equal(JSON.parse(stale.content[0].text).reason,'checkpointAlreadyPresent');
   assert.equal(await readFile(path.join(root,'result.txt'),'utf8'),'not pressed');
   await call('close_window',target);

@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {TOOL_CATALOG,TOOL_NAMES,LITE_TOOL_NAMES,DESKTOP_ONLY_TOOLS,BROWSER_CAPABLE_TOOLS,INPUT_ACTIONS,isQuietCall,isToolAvailableForComponents,toolAnnotations} from '../mcp/catalog.mjs';
+import {isHostTool,isDesktopTool,TOOL_CATALOG,TOOL_NAMES,LITE_TOOL_NAMES,DESKTOP_ONLY_TOOLS,BROWSER_CAPABLE_TOOLS,INPUT_ACTIONS,isQuietCall,isToolAvailableForComponents,toolAnnotations} from '../mcp/catalog.mjs';
 import {McpTestClient} from './mcp-test-client.mjs';
+assert.equal(isHostTool('click'), true);
+assert.equal(isHostTool('mcp__cu-mcp__click'), true);
+assert.equal(isHostTool('mcp__other__click'), false);
+assert.equal(isHostTool('not_a_tool'), false);
+assert.equal(isDesktopTool('tools'), false);
+assert.equal(isDesktopTool('health'), false);
 assert.equal(TOOL_NAMES.length,26);assert.equal(new Set(TOOL_NAMES).size,26);assert.equal(LITE_TOOL_NAMES.length,12);
 assert.equal(DESKTOP_ONLY_TOOLS.size,3);assert.equal(BROWSER_CAPABLE_TOOLS.size,22);
 assert.equal(isToolAvailableForComponents('launch_app',{computerUseEnabled:false,browserEnabled:true}),false);
@@ -27,10 +33,16 @@ for(const mode of ['full','lite']){
  const client=new McpTestClient(process.execPath,[path.resolve(import.meta.dirname,'../mcp/server.mjs')],{env});
  try{
   await client.init();const {tools}=await client.request('tools/list');
-  assert.deepEqual(tools.map(x=>x.name.slice('windows_computer_use_'.length)).sort(),[...(mode==='full'?TOOL_NAMES:LITE_TOOL_NAMES)].sort());
+  assert.deepEqual(tools.map(x=>x.name).sort(),[...(mode==='full'?TOOL_NAMES:LITE_TOOL_NAMES)].sort());
+  // Neither obsolete names nor client display labels are wire aliases.
+  for (const invalid of ['windows_computer_use_health', 'cu-mcp.health', 'mcp__cu-mcp__health']) {
+   const result = await client.call(invalid, {});
+   assert.equal(result.isError, true);
+   assert.match(result.content[0].text, /Unknown tool/);
+  }
   for(const tool of tools){
    assert.deepEqual(tool.annotations,toolAnnotations(tool.name));
-   assert.equal(tool.annotations.readOnlyHint,TOOL_CATALOG.find(x=>tool.name.endsWith('_'+x.name)).readOnly===true);
+   assert.equal(tool.annotations.readOnlyHint,TOOL_CATALOG.find(x=>tool.name===x.name).readOnly===true);
   }
  }finally{client.close()}
 }

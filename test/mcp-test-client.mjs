@@ -6,7 +6,7 @@ export async function disableDesktopForOfflineHealth(client, env, { requireSameP
   const [{ resolveDataPaths }, { listControlInstances, sendControlCommand }] = await Promise.all([
     import('../mcp/data-paths.mjs'), import('../mcp/control-channel.mjs'),
   ]);
-  const wait = await client.call('windows_computer_use_wait', { milliseconds: 1 });
+  const wait = await client.call('wait', { milliseconds: 1 });
   if (wait.isError) throw new Error(wait.content[0].text);
   const scope = { env, controlRoot: resolveDataPaths(env).controlRoot };
   for (let attempt = 0; attempt < 50; attempt++) {

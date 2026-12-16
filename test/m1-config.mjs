@@ -516,7 +516,7 @@ try {
     const client = new McpTestClient(process.execPath, ['mcp/server.mjs', '--config', configFile], { env });
     try {
       await client.init();
-      assert.deepEqual((await client.request('tools/list')).tools.map(tool => tool.name), ['windows_computer_use_tools']);
+      assert.deepEqual((await client.request('tools/list')).tools.map(tool => tool.name), ['tools']);
       let instanceId;
       for (const until = Date.now() + 5000; !instanceId && Date.now() < until;) {
         [{ instanceId } = {}] = await listControlInstances({ controlRoot, env });
@@ -527,8 +527,8 @@ try {
       const reload = await sendControlCommand({ controlRoot, instanceId, env, action: 'config.reload' });
       assert.equal(reload.result.config.browser.enabled, true);
       const tools = (await client.request('tools/list')).tools;
-      assert.ok(tools.find(tool => tool.name === 'windows_computer_use_snapshot')?.inputSchema.properties.browserTab);
-      assert.ok(!tools.some(tool => tool.name === 'windows_computer_use_launch_app'));
+      assert.ok(tools.find(tool => tool.name === 'snapshot')?.inputSchema.properties.browserTab);
+      assert.ok(!tools.some(tool => tool.name === 'launch_app'));
     } finally {
       await client.closeAsync();
     }

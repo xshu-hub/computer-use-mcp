@@ -57,7 +57,7 @@ try {
     return { closedSessions: ++revocations };
   }, onDiagnosticsRecent: () => ({
     calls: Array.from({ length: 45 }, (_, i) => ({
-      tool: 'windows_computer_use_wait', completedAt: i, durationMs: 1, outcome: 'ok',
+      tool: 'wait', completedAt: i, durationMs: 1, outcome: 'ok',
     })),
     logs: Array.from({ length: 220 }, (_, i) => ({ loggedAt: i, line: '汉'.repeat(1024) })),
   }) });

@@ -9,7 +9,6 @@ process.env.WCU_BROWSER_ENABLED = '1';
 delete process.env.WCU_ENABLED_TOOLS;
 delete process.env.WCU_VISION_MODELS;
 const { createServerConnection } = await import('../mcp/server.mjs');
-const prefix = 'windows_computer_use_';
 const settings = (taskListMode, vision) => ({
   computerUseEnabled: true, browser: { enabled: true }, taskListMode, vision: { enabled: vision },
 });
@@ -46,13 +45,13 @@ try {
 
   const request = (names, extra = {}, _meta) => protocol.handle({
     jsonrpc: '2.0', id: 1, method: 'tools/call',
-    params: { name: prefix + 'tools', arguments: { operation: 'describe', names, ...extra }, _meta },
+    params: { name: 'tools', arguments: { operation: 'describe', names, ...extra }, _meta },
   });
   const first = (await request(['health'])).result;
   assert.equal(first.isError, undefined);
   // Requests with metadata use the regular tool executor.
   assert.deepEqual((await request(['health'], {}, {})).result, first);
-  assert.deepEqual((await request(['health', prefix + 'health'])).result, first);
+  assert.deepEqual((await request(['health', 'health'])).result, first);
   assert.match((await request([])).result.content[0].text, /requires exactly one name/);
   assert.match((await request(['health', 'click'])).result.content[0].text, /requires exactly one name/);
   assert.match((await request(['missing'])).result.content[0].text, /^Unknown tool:/);

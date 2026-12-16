@@ -25,7 +25,7 @@ async function command(body){
     catch(error){if(!['EBUSY','EPERM'].includes(error.code)||attempt>=20)throw error;await delay(25);}
   }
 }
-async function call(action,args){const start=performance.now();const r=await client.call('windows_computer_use_'+action,args);assert.ok(!r.isError,JSON.stringify(r));const data=JSON.parse(r.content[0].text);results.push({action,args,result:data,wallMs:Math.round(performance.now()-start)});return data;}
+async function call(action,args){const start=performance.now();const r=await client.call(action,args);assert.ok(!r.isError,JSON.stringify(r));const data=JSON.parse(r.content[0].text);results.push({action,args,result:data,wallMs:Math.round(performance.now()-start)});return data;}
 try{
   const started=performance.now();await client.init();
   for(let i=0;i<300&&!state.ready;i++){assert.equal(fixture.exitCode,null,stderr);await delay(100);}
@@ -36,9 +36,33 @@ try{
   assert.equal(tree.targetResponsive,true);assert.ok(tree.nodeCount>=3,JSON.stringify(tree));
   assert.ok(Number.isInteger(tree.countedDepth) && tree.countedDepth > 0 && tree.countedDepth <= 5);
   assert.equal(tree.structuralDepth,tree.countedDepth,'Native window levels all count toward maxDepth');
+  const states = ({tree}, checked) => {
+    const nodes = [];
+    function collect(item) { nodes.push(item); for (const child of item.children ?? []) collect(child); }
+    collect(tree);
+    const named = name => nodes.find(item => item.name === name);
+    const assertToggle = (name, value, toggleState) => {
+      const item = named(name);
+      assert.equal(item.checked, value, name);
+      assert.equal(item.toggleState, toggleState, name);
+    };
+    assertToggle('Fixture check', checked, checked ? 'on' : 'off');
+    assertToggle('Mixed state', null, 'indeterminate');
+    assertToggle('Selected state', true, 'on');
+    assert.equal(Object.hasOwn(named('Fixture button'), 'checked'), false);
+    assert.equal(named('Read only entry').readOnly, true);
+    assert.equal(named('Choice A').selected, false);
+    assert.equal(named('Choice B').selected, true);
+    assert.equal(named('Fixture options').expanded, false);
+    const slider = named('Fixture range');
+    assert.deepEqual([slider.rangeValue, slider.rangeMinimum, slider.rangeMaximum], [7, 0, 42]);
+    assert(!JSON.stringify(tree).includes('MASKED_FIXTURE_VALUE'));
+    assert(!Object.hasOwn(named('Masked entry'), 'rangeValue'));
+  };
+  states(tree, false);
   const find=await call('find',{...target,query:'native needle'});assert.ok(find.results.length>0);assert.ok(find.results[0].patterns.includes('Value'));
   const info=await call('element_info',{...target,elementId:find.results[0].id,detailLevel:'full'});assert.equal(info.element.value,'native needle');
-  const stale=await client.call('windows_computer_use_element_info',{...target,elementId:'uia:rt:42-999999999'});assert.equal(stale.isError,true);assert.match(stale.content[0].text,/stale/);
+  const stale=await client.call('element_info',{...target,elementId:'uia:rt:42-999999999'});assert.equal(stale.isError,true);assert.match(stale.content[0].text,/stale/);
   // Background element actions: BM_CLICK and EM_REPLACESEL reach the WinForms
   // controls with no pointer, keyboard or clipboard, and the fixture (shown
   // without activation) never comes to the foreground.
@@ -47,8 +71,13 @@ try{
   const pressed=await call('invoke',{...target,elementId:button.id});assert.equal(pressed.method,'BM_CLICK',JSON.stringify(pressed));
   for(let i=0;i<40&&state.clicks!==1;i++)await delay(50);assert.equal(state.clicks,1);
   const box=(await call('find',{...target,query:'Fixture check'})).results[0];
+  assert.equal(box.checked,false);
   const ticked=await call('click',{...target,elementId:box.id});assert.equal(ticked.method,'background:BM_CLICK',JSON.stringify(ticked));
   for(let i=0;i<40&&state.checked!==true;i++)await delay(50);assert.equal(state.checked,true);
+  const tickedInfo=await call('element_info',{...target,elementId:box.id,detailLevel:'compact'});
+  assert.equal(tickedInfo.element.checked,true);
+  assert.equal(tickedInfo.element.toggleState,'on');
+  states(await call('accessibility_tree',{...target,detailLevel:'compact',maxDepth:5}),true);
   const typed=await call('set_value',{...target,elementId:find.results[0].id,value:'background text'});assert.equal(typed.method,'EM_REPLACESEL',JSON.stringify(typed));
   for(let i=0;i<40&&state.text!=='background text';i++)await delay(50);assert.equal(state.text,'background text');
   assert.notEqual(await front(),state.hwnd,'Background element actions must not bring the fixture forward: '+JSON.stringify(state));
@@ -75,7 +104,7 @@ try{
   const scrolled=await call('scroll',{...target,elementId:linesBox.id,deltaY:240});assert.equal(scrolled.method,'background:WM_VSCROLL',JSON.stringify(scrolled));
   await command({id:12,action:'first-line'});
   for(let i=0;i<40&&state.firstLine===undefined;i++)await delay(50);assert.ok(state.firstLine>0,JSON.stringify(state));
-  const noExpand=await client.call('windows_computer_use_invoke',{...target,elementId:button.id,action:'expand'});assert.equal(noExpand.isError,true);assert.match(noExpand.content[0].text,/ELEMENT_ACTION_UNSUPPORTED/);
+  const noExpand=await client.call('invoke',{...target,elementId:button.id,action:'expand'});assert.equal(noExpand.isError,true);assert.match(noExpand.content[0].text,/ELEMENT_ACTION_UNSUPPORTED/);
   if(frontBeforeTyping!==state.hwnd)assert.notEqual(await front(),state.hwnd,'Background typing and scrolling must not bring the fixture forward: '+JSON.stringify(state));
   await command({id:1,action:'hang'});
   for(let i=0;i<30&&!state.hanging;i++)await delay(50);assert.equal(state.hanging,true);

@@ -1,12 +1,12 @@
 // Standalone CLI command module for the Managed Updater (M3 D2, contracts-m2 §1/§3,
 // C-189 / CFG-049 / CFG-050).
 // Supports:
-//   computer-use-mcp update --status [--install-dir <dir>] [--offline]
-//   computer-use-mcp update --check [--install-dir <dir>] [--registry <url> | --registries <u1,u2>] [--offline] [--scheduled]
-//   computer-use-mcp update --stage [--install-dir <dir>] [--target-version <ver>] [--registry <url> | --registries <u1,u2>]
-//   computer-use-mcp update --apply [--install-dir <dir>] [--from-staged] [--target-version <ver>] [--registry <url> | --registries <u1,u2>]
-//   computer-use-mcp update --rollback [--install-dir <dir>]
-//   computer-use-mcp update --auto [--install-dir <dir>] [--offline]
+//   cu-mcp update --status [--install-dir <dir>] [--offline]
+//   cu-mcp update --check [--install-dir <dir>] [--registry <url> | --registries <u1,u2>] [--offline] [--scheduled]
+//   cu-mcp update --stage [--install-dir <dir>] [--target-version <ver>] [--registry <url> | --registries <u1,u2>]
+//   cu-mcp update --apply [--install-dir <dir>] [--from-staged] [--target-version <ver>] [--registry <url> | --registries <u1,u2>]
+//   cu-mcp update --rollback [--install-dir <dir>]
+//   cu-mcp update --auto [--install-dir <dir>] [--offline]
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

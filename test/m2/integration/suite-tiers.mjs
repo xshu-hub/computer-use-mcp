@@ -10,7 +10,7 @@ export const SPLIT_FROM_ZERO_DESKTOP_TO_WIN32_NATIVE = Object.freeze([
   },
   {
     name: 'update-guard',
-    reason: 'Invokes real windows_computer_use_list_windows desktop enumeration and TakeoverControl({ testMode: true }).',
+    reason: 'Invokes real list_windows desktop enumeration and TakeoverControl({ testMode: true }).',
   },
   {
     name: 'activity-unicode',
@@ -150,7 +150,7 @@ export const ZERO_DESKTOP_SAFE_SUITES = Object.freeze([
   'm4-learning',
   'm4-management-ui',
   'm4-live-wiring',
-  'm4-skill',
+  'm4-direct-tools',
   'm4-tools-only',
   'm4-fanout',
   'm1-shared-state',
@@ -212,6 +212,7 @@ export const WIN32_NATIVE_SUITES = Object.freeze([
   'presentation-failure',
   'clipboard-delayed',
   'takeover-native',
+  'takeover-turn',
   'takeover-cancellation',
   'helper-assembly-load',
   'launch-app',

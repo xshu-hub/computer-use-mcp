@@ -117,7 +117,7 @@ const suites = [
   ['atomic-json', process.execPath, ['test/atomic-json.mjs']],
   ['takeover-cancellation', powershell, ['-NoProfile', '-File', 'test/takeover-cancellation.ps1']],
   ['selftest', process.execPath, ['mcp/server.mjs', '--self-test']],
-  ['mcp-roundtrip', process.execPath, ['test/mcp-test.mjs', 'mcp/server.mjs', 'windows_computer_use_wait', '{"milliseconds":1}']],
+  ['mcp-roundtrip', process.execPath, ['test/mcp-test.mjs', 'mcp/server.mjs', 'wait', '{"milliseconds":1}']],
   ['backend-lifecycle', process.execPath, ['test/backend-lifecycle.mjs']],
   ['backend-startup-error', process.execPath, ['test/backend-startup-error.mjs']],
   ['helper-assembly-load', powershell, ['-NoProfile', '-File', 'test/helper-assembly-load.ps1']],
@@ -224,7 +224,7 @@ const suites = [
   ['m4-learning', process.execPath, ['test/m4/learning.mjs']],
   ['m4-management-ui', process.execPath, ['test/m4/management-ui.mjs']],
   ['m4-live-wiring', process.execPath, ['test/m4/live-wiring.mjs']],
-  ['m4-skill', process.execPath, ['test/m4/skill.mjs']],
+  ['m4-direct-tools', process.execPath, ['test/m4/direct-tools.mjs']],
   ['m4-tools-only', process.execPath, ['test/m4/tools-only.mjs']],
   ['m4-fanout', process.execPath, ['test/m4/fanout.mjs']],
   ...(existsSync(path.join(checkout, 'test', 'm2', 'integration', 'frameworks-selftest.mjs'))

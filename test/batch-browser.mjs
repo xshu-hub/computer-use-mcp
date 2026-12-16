@@ -24,7 +24,7 @@ const serverFixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off',
 });
 const serverEntry = fileURLToPath(new URL('../mcp/server.mjs', import.meta.url));
 const client = new McpTestClient(process.execPath, [serverEntry], { env: serverFixture.env });
-const call = (name, args = {}) => client.call('windows_computer_use_' + name, args);
+const call = (name, args = {}) => client.call(name, args);
 const data = result => JSON.parse(result.content[0].text);
 const good = result => { assert.equal(result.isError, undefined, JSON.stringify(result)); return data(result); };
 const open = async () => good(await call('set_value', { elementId: 'new-tab', value: `http://127.0.0.1:${site.address().port}/` })).opened.id;
@@ -33,7 +33,7 @@ const ref = async (tab, query, controlType) => { const rows = await find(tab, qu
 const reports = [], stops = [];
 try {
   await client.init();
-  const definitions=new Map((await client.request('tools/list')).tools.map(tool=>[tool.name.replace('windows_computer_use_',''),tool.inputSchema]));
+  const definitions=new Map((await client.request('tools/list')).tools.map(tool=>[tool.name,tool.inputSchema]));
   for (const workload of ['form','music']) {
     for (const mode of ['single','batch']) {
       const tab = await open();

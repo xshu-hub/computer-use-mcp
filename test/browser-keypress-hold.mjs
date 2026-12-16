@@ -470,7 +470,7 @@ const client = new McpTestClient(process.execPath, [path.join(import.meta.dirnam
 });
 
 async function call(tool, args, expectErrorPattern = null) {
-  const response = await client.call('windows_computer_use_' + tool, args);
+  const response = await client.call(tool, args);
   const text = response.content.map(c => c.text ?? '').join('\n');
   if (expectErrorPattern) {
     assert.equal(response.isError, true, `Expected error ${expectErrorPattern}, got OK: ${text}`);

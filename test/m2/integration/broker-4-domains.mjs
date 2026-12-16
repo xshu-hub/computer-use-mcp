@@ -101,7 +101,7 @@ try {
   }
   const control = { env, controlRoot: broker.startup.paths.controlRoot, ...await resolveControlTransport({ env }) };
   const verifyStdioDomains = async clients => {
-    const health = await Promise.all(clients.map(client => client.call('windows_computer_use_health', {})));
+    const health = await Promise.all(clients.map(client => client.call('health', {})));
     for (const result of health) {
       assert.equal(result.isError, undefined, result.content[0].text);
       const { browserLane } = JSON.parse(result.content[0].text);

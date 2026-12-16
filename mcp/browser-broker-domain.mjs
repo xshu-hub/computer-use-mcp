@@ -33,7 +33,6 @@ export {
   projectBrowserSignInConfig,
 };
 
-const TOOL_PREFIX = 'windows_computer_use_';
 const ELEMENT_ID = /^(t[0-9a-z]+):(\d+|address)$/;
 const USER_CONNECT = /^(b[0-9a-z]+):connect$/;
 const WORKSPACE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -65,11 +64,6 @@ const REPLAY_NON_STEP_HELPER_SET = new Set([
   'tab.state', 'element.publish', 'selector.resolve', 'input.inspect', 'click.inspect',
   'WCU.workflowTabState', 'WCU.workflowResolveSelector', 'WCU.workflowInspectInput', 'WCU.workflowInspectClick',
 ]);
-
-function shortToolName(name) {
-  if (typeof name !== 'string' || !name) return '';
-  return name.startsWith(TOOL_PREFIX) ? name.slice(TOOL_PREFIX.length) : name;
-}
 
 function stableCanonical(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -777,7 +771,7 @@ export async function createDomain(services, options = {}) {
     const caps = payload?.sessionCapabilities;
     if (caps && caps.browser === false) return null;
     if (currentConfig().browser?.enabled === false || lane.disabled) return null;
-    const action = shortToolName(payload?.name);
+    const action = payload?.name;
     const args = stripAndValidateToolArgs(payload?.arguments ?? {});
     const tabRefs = collectReferencedTabKeys(action, args);
     const workspace = lane.workspaces.workspace(scope, false);
@@ -943,8 +937,8 @@ export async function createDomain(services, options = {}) {
 
   async function executeToolCall(payload, ctx) {
     const scope = scopeOf(ctx);
-    const action = shortToolName(payload?.name);
-    if (!action) throw browserError('INVALID_ARGUMENTS', 'tool name is required');
+    const action = payload?.name;
+    if (typeof action !== 'string' || !action) throw browserError('INVALID_ARGUMENTS', 'tool name is required');
     const args = stripAndValidateToolArgs(payload?.arguments ?? {});
     const grants = deserializeApprovalGrants(payload?.grants ?? null);
     const caps = payload?.sessionCapabilities;
@@ -1012,7 +1006,7 @@ export async function createDomain(services, options = {}) {
         let completed = 0;
         for (const step of args.steps) {
           checkBrowserRequest(req);
-          const stepAction = shortToolName(step?.action ?? step?.name);
+          const stepAction = step?.action ?? step?.name;
           const stepArgs = { ...(args.browserTab ? { browserTab: args.browserTab } : {}), ...(step?.arguments ?? {}) };
           const stepRes = await lane.run(stepAction, stepArgs, req);
           results.push(stepRes.meta ?? { ok: true, action: stepAction });

@@ -47,7 +47,7 @@ async function finish(client) {
   assert.equal(client.child.exitCode, 0, 'Fixture server must exit cleanly on EOF');
   clients.delete(client);
 }
-const call=(client,name,args={})=>client.request('tools/call',{name:'windows_computer_use_'+name,arguments:args});
+const call=(client,name,args={})=>client.request('tools/call',{name:name,arguments:args});
 const wait=(client,timeoutMs)=>call(client,'wait_for',{ nativeWindowHandle: 42, timeoutMs: Math.max(100, timeoutMs) });
 const cancel=(client,id)=>client.child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/cancelled',params:{requestId:id}})+'\n');
 try{

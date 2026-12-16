@@ -13,7 +13,7 @@ for (const [taskListMode, enabled] of [['plan', true], ['auto', false], ['auto',
   try {
     await rpc.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } }, () => {});
     const description = await rpc.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
-      name: 'windows_computer_use_tools', arguments: { operation: 'describe', names: ['snapshot'] },
+      name: 'tools', arguments: { operation: 'describe', names: ['snapshot'] },
     } }, () => {});
     const properties = JSON.parse(description.result.content[0].text).inputSchema.properties;
     assert.equal(!!properties.plan, taskListMode === 'plan');
@@ -42,7 +42,7 @@ const protocol = createLegacyProtocol(app);
 const sent = [];
 let id = 0;
 const call = (method, params) => protocol.handle({ jsonrpc: '2.0', method, params, id: ++id }, event => sent.push(event));
-const tool = (name, args) => call('tools/call', { name: 'windows_computer_use_' + name, arguments: args });
+const tool = (name, args) => call('tools/call', { name: name, arguments: args });
 const listing = async () => (await call('tools/list')).result.tools;
 await call('initialize', { protocolVersion: '2025-11-25' });
 const original = app.getSessionTools();
@@ -58,7 +58,7 @@ assert.equal(sent.length, 1);
 app.setSessionTools({ computerUse: false });
 assert.equal(sent.length, 1, 'An identical capability view does not notify');
 app.setSessionTools({ browser: false });
-assert.deepEqual((await listing()).map(entry => entry.name), ['windows_computer_use_tools']);
+assert.deepEqual((await listing()).map(entry => entry.name), ['tools']);
 assert.equal((await tool('wait', { milliseconds: 1 })).result.isError, true);
 assert.equal(fresh.getSessionTools().computerUse, true);
 assert.equal(sent.length, 2);

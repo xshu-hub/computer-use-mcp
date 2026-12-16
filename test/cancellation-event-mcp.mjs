@@ -47,7 +47,7 @@ while ($null -ne ($line=[Console]::ReadLine())) {
   await client.init(15000);
   const requestId = client.next;
   const active = client.request('tools/call', {
-    name: 'windows_computer_use_type_text', arguments: { text: 'fixture', method: 'sendinput' },
+    name: 'type_text', arguments: { text: 'fixture', method: 'sendinput' },
   }, 30000);
   const deadline = Date.now() + 20000;
   while (true) {

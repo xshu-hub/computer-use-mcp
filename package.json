@@ -1,6 +1,6 @@
 {
   "name": "@xshu/computer-use-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Standalone MCP server for Windows desktop and browser automation.",
   "type": "module",
   "publishConfig": {

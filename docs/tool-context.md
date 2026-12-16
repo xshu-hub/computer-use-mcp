@@ -50,19 +50,19 @@
 - **仅启用桌面**（`computerUseEnabled=true, browser.enabled=false`）：保留 26 个工具，裁剪 `browserTab`、`browserSession`、`click.modifiers` 及浏览器相关引导说明。
 - **两项均关闭**：仅保留管理工具（1 项），无法通过 `enable` 启用已关闭组件的工具。
 
-## 当前测量数据（v0.1.0）
+## 当前测量数据（v0.2.0）
 
 下表汇总自 [tool-context-sizes.json](tool-context-sizes.json)，口径为 `JSON.stringify({ tools })` 的精确字节与字符统计（`initialize.instructions` 单独统计，不做估算 token 换算）：
 
 | 配置 | 工具数 | `tools/list` UTF-8 字节 | `tools/list` UTF-16 字符 | `instructions` UTF-16 字符 |
 | --- | ---: | ---: | ---: | ---: |
-| `full` | 26 | 34,866 | 34,848 | 4,853 |
-| `lite` | 12 | 17,790 | 17,772 | 3,922 |
-| `lazy` | 1 | 703 | 703 | 5,321 |
-| `browserOnly` | 23 | 16,524 | 16,508 | 3,369 |
-| `browserOnlyLazy` | 1 | 701 | 701 | 3,751 |
-| `desktopOnly` | 26 | 29,371 | 29,355 | 1,735 |
-| `disabled` | 1 | 515 | 515 | 716 |
+| `full` | 26 | 34,812 | 34,794 | 5,659 |
+| `lite` | 12 | 17,664 | 17,646 | 4,288 |
+| `lazy` | 1 | 682 | 682 | 6,106 |
+| `browserOnly` | 23 | 16,330 | 16,314 | 4,099 |
+| `browserOnlyLazy` | 1 | 680 | 680 | 4,460 |
+| `desktopOnly` | 26 | 29,090 | 29,074 | 2,198 |
+| `disabled` | 1 | 494 | 494 | 1,103 |
 
 注意：按需加载会把能力引导放进 `initialize.instructions`，且实际使用时需额外发起 `enable` 调用并刷新工具列表（可能影响提示词缓存命中）；计算真实 token 消耗请使用目标模型分词器与客户端实际请求。
 

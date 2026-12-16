@@ -7,6 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveBrokerIdentity } from '../mcp/broker-client.mjs';
 import { EXTENSION_IDS, EXTENSION_RELEASE_PROFILE, REGISTRY_ROOTS, createBrowserExtensionHandler, createExtensionHostSetup, extensionBrowserForPath, extensionBrowsersFor, cscPath, extensionHostState, extensionIds, extensionInProfiles, extensionPipe, extensionSetupAllowed, installExtensionHost, installedBrowsers, storeFor, uninstallExtensionHost } from '../mcp/browser-extension-install.mjs';
 
 const pluginRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -197,6 +198,8 @@ try {
 
   const first = await installExtensionHost({ pluginRoot, localAppData, hostName, executable: 'C:\\Example\\Example Desktop.exe', browsers: all });
   assert.deepEqual(first.registrations, { chrome: 'added', edge: 'added', brave: 'added', chromium: 'added' });
+  assert.equal(first.pipe, process.env.WCU_BROWSER_EXTENSION_PIPE || extensionPipe(await resolveBrokerIdentity()),
+    'A CLI install before broker startup must target the same Windows logon session as the listener');
   for (const browser of all) assert.equal(value(browser), first.manifest);
   const manifest = JSON.parse(readFileSync(first.manifest, 'utf8'));
   assert.deepEqual(manifest.allowed_origins, extensionIds().map(id => 'chrome-extension://' + id + '/'));
@@ -315,6 +318,8 @@ try {
   assert.equal(listed.status, 200); assert.equal(listed.body.available, true); assert.equal(listed.body.folder, first.extension);
   assert.equal(listed.body.browsers.some(item => item.updatePending), false);
   const connectedProfiles = JSON.parse(readFileSync(stateFile, 'utf8'));
+  writeFileSync(stateFile, JSON.stringify({ ...connectedProfiles, ownerPlatform: process.platform, ownerPid: 0x7fffffff }));
+  assert.equal((await ask('GET')).body.browsers.some(item => item.connected), false, 'Ignore a stale snapshot after a service crash');
   writeFileSync(stateFile, JSON.stringify({ browsers: [...connectedProfiles.browsers, { id: 'b2', app: 'chrome', updatePending: true }] }));
   assert.deepEqual((await ask('GET')).body.browsers.filter(item => item.updatePending).map(item => item.id), ['chrome']);
   writeFileSync(stateFile, JSON.stringify(connectedProfiles));

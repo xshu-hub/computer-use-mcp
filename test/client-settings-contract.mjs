@@ -139,10 +139,13 @@ try {
       assert.equal((await getStatus('/api/wizards/extension')).status.guidance, strings.extensionNeedsUpdate);
       diagnostics.connectedBrowsers = [{ app: 'edge' }];
       assert.equal((await getStatus()).guidance, undefined, 'A successful reconnect clears stale guidance');
+      assert.equal((await getStatus()).connectionLabel, strings.extensionConnected.replace('{browser}', 'Edge'));
       diagnostics.connectedBrowsers[0].updatePending = true;
       assert.equal((await getStatus()).guidance, strings.extensionUpdatePending.replace('{browser}', 'Edge'));
       diagnostics = { hostStatus: { state: 'waiting', reason: 'waiting_for_server' } };
       assert.equal((await getStatus()).guidance, strings.extensionNeedsServer);
+      diagnostics = { connectionState: 'disconnected', connectedBrowsers: [], lastHostEventByBrowser: { chrome: { state: 'connected' } } };
+      assert.equal((await getStatus()).guidance, strings.extensionDisconnected);
     } finally { await wizard.close(); }
   }
 } finally {

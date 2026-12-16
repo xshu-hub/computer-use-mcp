@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ISSUE_URL, aggregateRecentDiagnostics, createDiagnosticsHandler, describeArgs, diagnosticsText, environmentSummary, exportDiagnostics,
-  installCallLog, makeRedactor, pluginLogLines, readInstallSpec, redactRecentDiagnostics, revealAndOpen, sanitizeBrowserExtensionDiagnostics, trustedRequest,
+  browserExtensionDiagnostics, installCallLog, makeRedactor, pluginLogLines, readInstallSpec, redactRecentDiagnostics, revealAndOpen, sanitizeBrowserExtensionDiagnostics, trustedRequest,
 } from '../mcp/diagnostics.mjs';
 
 assert.doesNotMatch(JSON.stringify(describeArgs({testCase:{values:{city:'private test input'}}})),/private test input/);
@@ -95,6 +95,36 @@ assert.ok(!/```|^#|^\|/m.test(text), 'No Markdown fences, headings or tables');
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-diagnostics-'));
 try {
+  const hostDir = path.join(root, 'extension-host');
+  await mkdir(hostDir);
+  const stateFile = path.join(root, 'browser-extension.json');
+  const statusFile = path.join(hostDir, 'host-status-chrome.json');
+  const at = '2020-01-01T00:00:00.000Z';
+  const event = { at, state: 'connected', browser: 'chrome', pid: process.pid };
+  const snapshot = { ownerPlatform: process.platform, ownerPid: process.pid, browsers: [{ app: 'chrome', product: 'private' }] };
+  const inspect = () => browserExtensionDiagnostics({ hostDir, stateFile });
+  await writeFile(statusFile, JSON.stringify({ ...event, extra: 'private' }));
+  assert.equal(inspect().hostStatus.state, 'disconnected', 'Missing service snapshot is not a live connection');
+  await writeFile(stateFile, JSON.stringify(snapshot));
+  const live = inspect();
+  assert.equal(live.connectionState, 'connected', 'Long-lived connections do not expire by age');
+  assert.deepEqual(live.connectedBrowsers, [{ app: 'chrome' }]);
+  assert.doesNotMatch(JSON.stringify(live), /private/);
+  await writeFile(stateFile, JSON.stringify({ ...snapshot, browsers: [] }));
+  const closed = inspect();
+  assert.equal(closed.connectionState, 'disconnected');
+  assert.equal(closed.hostStatus.state, 'disconnected');
+  assert.equal(closed.hostStatusByBrowser.chrome.state, 'disconnected');
+  assert.deepEqual(closed.lastHostEventByBrowser.chrome, event);
+  await writeFile(stateFile, JSON.stringify({ ...snapshot, ownerPid: 0x7fffffff }));
+  assert.deepEqual(inspect().connectedBrowsers, [], 'An exited service cannot report live browsers');
+  await writeFile(statusFile, JSON.stringify({ ...event, state: 'waiting', reason: 'waiting_for_server' }));
+  assert.equal(inspect().connectionState, 'disconnected', 'Expired waiting event is only history');
+  await writeFile(statusFile, JSON.stringify({ ...event, at: new Date().toISOString(), state: 'waiting', reason: 'waiting_for_server' }));
+  assert.equal(inspect().connectionState, 'waiting');
+  await writeFile(stateFile, JSON.stringify(snapshot));
+  assert.equal(inspect().hostStatus.state, 'connected', 'The current roster supersedes a stale waiting event');
+
   // The export writes one .txt file (BOM, CRLF) and redacts it as a whole.
   const out = path.join(root, 'Downloads');
   const env = { ...process.env, WCU_APPROVAL_SECRET: 'approval-secret-abcdef', __COMPAT_LAYER: 'RunAsInvoker' };

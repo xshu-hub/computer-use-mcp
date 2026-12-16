@@ -38,7 +38,8 @@ const EXT_VERSION = /^\d+(?:\.\d+){0,3}$/;
 const EXT_BROWSERS = new Set(['chrome', 'edge', 'brave', 'chromium']);
 const EXT_HOST_SLOTS = ['chrome', 'edge', 'brave', 'chromium', 'unknown'];
 const EXT_HOST_KINDS = new Set(['exe', 'node']);
-const EXT_HOST_STATES = new Set(['connected', 'waiting']);
+const EXT_HOST_STATES = new Set(['connected', 'waiting', 'disconnected']);
+const EXT_CONNECTION_STATES = new Set(['connected', 'waiting', 'disconnected', 'error']);
 const EXT_HOST_STAGES = new Set(['config', 'connect', 'secret', 'handshake', 'runtime', 'connected']);
 const EXT_HOST_REASONS = new Set([
   'config_unreadable', 'waiting_for_server', 'access_denied', 'secret_unreadable',
@@ -445,6 +446,7 @@ function sanitizeHostDiagEntry(raw) {
 export function sanitizeBrowserExtensionDiagnostics(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out = {};
+  if (EXT_CONNECTION_STATES.has(raw.connectionState)) out.connectionState = raw.connectionState;
   if (EXT_NATIVE_HOST_ISSUES.has(raw.nativeHostIssue)) out.nativeHostIssue = raw.nativeHostIssue;
   if (EXT_LISTENER_STATES.has(raw.listener?.state)) {
     const listener = { state: raw.listener.state };
@@ -471,13 +473,14 @@ export function sanitizeBrowserExtensionDiagnostics(raw) {
   }
   const hostStatus = sanitizeHostDiagEntry(raw.hostStatus);
   if (hostStatus) out.hostStatus = hostStatus;
-  if (raw.hostStatusByBrowser && typeof raw.hostStatusByBrowser === 'object' && !Array.isArray(raw.hostStatusByBrowser)) {
+  for (const key of ['hostStatusByBrowser', 'lastHostEventByBrowser']) {
+    if (!raw[key] || typeof raw[key] !== 'object' || Array.isArray(raw[key])) continue;
     const byBrowser = {};
     for (const slot of EXT_HOST_SLOTS) {
-      const sanitized = sanitizeHostDiagEntry(raw.hostStatusByBrowser[slot]);
+      const sanitized = sanitizeHostDiagEntry(raw[key][slot]);
       if (sanitized) byBrowser[slot] = sanitized;
     }
-    if (Object.keys(byBrowser).length) out.hostStatusByBrowser = byBrowser;
+    if (Object.keys(byBrowser).length) out[key] = byBrowser;
   }
   if (Array.isArray(raw.recentHostEvents)) {
     const events = [];
@@ -490,22 +493,29 @@ export function sanitizeBrowserExtensionDiagnostics(raw) {
   return Object.keys(out).length ? out : undefined;
 }
 
+// A healthy connection can be silent for hours. Discard a snapshot only if
+// the local writer is known to be gone, never because the file is old.
+function exited(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
+  try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
+}
+
+export function readBrowserExtensionState(stateFile) {
+  try {
+    const state = JSON.parse(readRegularText(stateFile));
+    if (!state || typeof state !== 'object' || Array.isArray(state)) return;
+    if (state.ownerPlatform === process.platform && exited(state.ownerPid)) return;
+    const browsers = Array.isArray(state.browsers) ? state.browsers.filter(item => EXT_BROWSERS.has(item?.app)) : [];
+    return { browsers, listener: state.listener, lastHandshakeError: state.lastHandshakeError };
+  } catch { return; }
+}
+
 export function browserExtensionDiagnostics({ hostDir, stateFile, nativeHostIssue, now = Date.now() } = {}) {
-  const out = {};
+  const snapshot = readBrowserExtensionState(stateFile);
+  const out = { connectedBrowsers: snapshot?.browsers ?? [] };
   if (EXT_NATIVE_HOST_ISSUES.has(nativeHostIssue)) out.nativeHostIssue = nativeHostIssue;
-  if (typeof stateFile === 'string' && stateFile) {
-    const rawState = readRegularText(stateFile);
-    if (rawState !== null) {
-      try {
-        const parsed = JSON.parse(rawState);
-        if (parsed && typeof parsed === 'object') {
-          if (parsed.listener) out.listener = parsed.listener;
-          if (parsed.lastHandshakeError) out.lastHandshakeError = parsed.lastHandshakeError;
-          if (Array.isArray(parsed.browsers)) out.connectedBrowsers = parsed.browsers;
-        }
-      } catch { }
-    }
-  }
+  if (snapshot?.listener) out.listener = snapshot.listener;
+  if (snapshot?.lastHandshakeError) out.lastHandshakeError = snapshot.lastHandshakeError;
   if (typeof hostDir === 'string' && hostDir) {
     const byBrowser = {};
     for (const slot of EXT_HOST_SLOTS) {
@@ -525,20 +535,7 @@ export function browserExtensionDiagnostics({ hostDir, stateFile, nativeHostIssu
         } catch { }
       }
     }
-    const statusList = Object.values(byBrowser);
-    if (statusList.length) {
-      out.hostStatusByBrowser = byBrowser;
-      const byTimeDesc = (a, b) => String(b.at ?? '').localeCompare(String(a.at ?? ''));
-      // Only prioritize a waiting failure when its heartbeat is still fresh
-      // (hosts refresh steady waiting states every 60 s), so a historical error
-      // from a closed browser cannot overshadow a later healthy connection.
-      const freshWaiting = statusList.filter(item => {
-        if (item.state !== 'waiting' || typeof item.at !== 'string') return false;
-        const ts = Date.parse(item.at);
-        return Number.isFinite(ts) && (now - ts) <= EXT_ACTIVE_FAILURE_MS;
-      }).sort(byTimeDesc);
-      out.hostStatus = freshWaiting[0] ?? [...statusList].sort(byTimeDesc)[0];
-    }
+    if (Object.keys(byBrowser).length) out.lastHostEventByBrowser = byBrowser;
     const entries = [];
     for (const slot of EXT_HOST_SLOTS) {
       const rawLog = readRegularText(path.join(hostDir, `host-diagnostics-${slot}.log`));
@@ -568,6 +565,29 @@ export function browserExtensionDiagnostics({ hostDir, stateFile, nativeHostIssu
       out.recentHostEvents = entries.slice(-EXT_DIAG_LOG_LIMIT);
     }
   }
+  // The native host writes transitions, not an online roster. On browser
+  // exit it may never get a chance to replace its last "connected" event.
+  const current = {};
+  for (const [slot, event] of Object.entries(out.lastHostEventByBrowser ?? {})) {
+    const alive = process.platform !== 'win32' || !exited(event.pid);
+    const waiting = event.state === 'waiting' && alive && Math.abs(now - Date.parse(event.at)) <= EXT_ACTIVE_FAILURE_MS;
+    const hostOnly = !stateFile && alive && event.state === 'connected' && event.pid;
+    current[slot] = waiting || hostOnly ? event : { state: 'disconnected', browser: slot };
+  }
+  for (const { app } of out.connectedBrowsers) {
+    const event = out.lastHostEventByBrowser?.[app];
+    current[app] = event?.state === 'connected' ? event : { state: 'connected', browser: app };
+  }
+  const statuses = Object.values(current).sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')));
+  const waiting = statuses.find(entry => entry.state === 'waiting');
+  const connected = statuses.find(entry => entry.state === 'connected');
+  if (statuses.length) {
+    out.hostStatusByBrowser = current;
+    out.hostStatus = waiting ?? connected ?? statuses[0];
+  }
+  out.connectionState = connected ? 'connected'
+    : out.nativeHostIssue || snapshot?.listener?.state === 'error' || snapshot?.lastHandshakeError ? 'error'
+    : waiting ? 'waiting' : 'disconnected';
   return sanitizeBrowserExtensionDiagnostics(out);
 }
 

@@ -254,15 +254,19 @@ function toExtensionSync(message) {
   }
 }
 
-let config;
-try {
+function readConfig() {
   const parsed = JSON.parse(readFileSync(path.join(HOST_DIR, 'host-config.json'), 'utf8'));
   if (!parsed || typeof parsed.pipe !== 'string' || !parsed.pipe || typeof parsed.secretFile !== 'string' || !parsed.secretFile) {
     const invalid = new Error('invalid config');
     invalid.code = 'EINVAL';
     throw invalid;
   }
-  config = parsed;
+  return parsed;
+}
+
+let config;
+try {
+  config = readConfig();
 } catch (error) {
   const errorCode = safeCode(error?.code, 'EINVAL');
   const diag = { stage: 'config', reason: 'config_unreadable', errorCode };
@@ -480,8 +484,19 @@ function connect() {
     pipe = null; ready = false; challenge = null; sent = null; toPipe.length = 0;
     if (wasReady) toExtension({ type: 'reset' });
     reportWaiting(diag);
-    setTimeout(connect, RETRY_MS);
+    setTimeout(reconnect, RETRY_MS);
   });
+}
+
+// Pick up a broker endpoint written after the extension was first opened.
+function reconnect() {
+  try { config = readConfig(); }
+  catch (error) {
+    reportWaiting({ stage: 'config', reason: 'config_unreadable', errorCode: safeCode(error?.code, 'EINVAL') });
+    setTimeout(reconnect, RETRY_MS);
+    return;
+  }
+  connect();
 }
 
 process.stdin.on('data', chunk => {

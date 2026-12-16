@@ -83,9 +83,9 @@ cu-mcp browser signins clear
 
 **更新已有扩展**　任务结束后，重新运行安装程序并选择原浏览器。在工具栏点击「应用扩展更新」，或在扩展管理页重新加载本地扩展。当前版本为 `0.1.5`。运行 `cu-mcp browser extension status` 可检查本地连接服务。
 
-- 若状态显示 `waiting_for_server`，请确认 MCP 服务正在运行、`browser.extension` 已开启，且 Windows 账户与当前浏览器配置一致。
+- 若扩展显示「等待本地服务连接」，请确认 MCP 客户端已启动服务且已开启「浏览器扩展」。运行 `cu-mcp browser extension status` 查看连接状态。若旧版连接程序持续显示 `waiting_for_server`，而服务已在监听，请在任务结束后到扩展管理页重新加载 Computer Use MCP。
 - 使用已解压的开发版时，若 Edge 重启后找不到扩展，请在同一个配置的 `edge://extensions/` 页面检查开发人员模式和扩展开关。仅通过启动参数加载的开发版在下次启动时可能被 Edge 停用。扩展标签页沿用该浏览器配置的 Cookie，已有标签页断连后仍需重新授权。
-- **WCU-ACL** 安装主机时若提示目录权限过宽，请改用当前 Windows 账户专用的本地 NTFS 目录，并检查父目录继承权限。
+- **WCU-ACL** 安装时，若当前账户拥有的默认目录 `%LOCALAPPDATA%\computer-use-mcp` 继承了其他用户组的只读权限，安装程序会在该目录内收紧权限并复查。它不会修改上级目录或自定义数据目录。若仍报错，请检查提示中的路径，确保使用当前账户专用的本地 NTFS 目录。显式共享、共享写入等情况需要自行处理。
 - 停用扩展时，先运行 `cu-mcp browser extension uninstall` 移除本机主机注册，再在浏览器中移除扩展。
 
 ## 启动与连接故障

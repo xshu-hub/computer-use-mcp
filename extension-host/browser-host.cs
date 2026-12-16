@@ -49,6 +49,19 @@ static class BrowserHost {
     if (args.Length == 1 && args[0] == "--probe") return 0;
     hostDir = AppDomain.CurrentDomain.BaseDirectory;
     try { stdout = Console.OpenStandardOutput(); } catch (Exception) { stdout = null; }
+    if (stdout == null || !LoadConfig()) return 2;
+    // No error dialog, ever: the browser starts this program unseen.
+    AppDomain.CurrentDomain.UnhandledException += (sender, e) => Environment.Exit(3);
+    var reader = new Thread(ReadExtension) { IsBackground = true };
+    reader.Start();
+    for (;;) {
+      try { RunPipe(); } catch (Exception) { }
+      // The broker can replace the bootstrap endpoint while Chrome is open.
+      do { Thread.Sleep(2000); } while (!LoadConfig());
+    }
+  }
+
+  static bool LoadConfig() {
     string configPath = Path.Combine(hostDir, "host-config.json");
     try {
       var config = Json.DeserializeObject(File.ReadAllText(configPath, Utf8)) as Dictionary<string, object>;
@@ -61,22 +74,14 @@ static class BrowserHost {
       if (string.IsNullOrEmpty(pipeName)) throw new FormatException();
       secretFile = secret;
       extensionDir = GetString(config, "extensionDir");
+      return true;
     } catch (Exception ex) {
       string errCode; int win32;
       Classify(ex, configPath, out errCode, out win32);
       if (errCode == null) errCode = "EINVAL";
       RecordDiagnostic("waiting", "config", "config_unreadable", errCode, win32);
       if (stdout != null) State("waiting", "config", "config_unreadable", errCode, win32);
-      return 2;
-    }
-    if (stdout == null) return 2;
-    // No error dialog, ever: the browser starts this program unseen.
-    AppDomain.CurrentDomain.UnhandledException += (sender, e) => Environment.Exit(3);
-    var reader = new Thread(ReadExtension) { IsBackground = true };
-    reader.Start();
-    for (;;) {
-      try { RunPipe(); } catch (Exception) { }
-      Thread.Sleep(2000);
+      return false;
     }
   }
 

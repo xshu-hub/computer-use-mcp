@@ -95,6 +95,46 @@ try {
   delete process.env.WCU_DATA_DIR;
   delete process.env.WCU_LEGACY_DATA_DIR;
 
+  // A default LocalAppData tree can inherit a read-only group rule. Protect
+  // just the app folder, including when the client created it before install.
+  const acl = dir => execFileSync('icacls.exe', [dir], { windowsHide: true });
+  mkdirSync(local, { recursive: true });
+  execFileSync('icacls.exe', [local, '/grant', '*S-1-1-0:(OI)(CI)(RX)'], { windowsHide: true });
+  mkdirSync(path.join(standaloneDefault, 'control'), { recursive: true });
+  const parentBefore = acl(local);
+  const fixed = await installExtensionHost(installation);
+  assert.ok(existsSync(fixed.secretFile));
+  assert.deepEqual(acl(local), parentBefore, 'Never modify LocalAppData itself');
+  const protectedAcl = acl(standaloneDefault);
+  await installExtensionHost(installation);
+  assert.deepEqual(acl(standaloneDefault), protectedAcl, 'A second install keeps the protected ACL');
+
+  // Keep the same inherited rule on a custom directory. Native PowerShell
+  // should report the path in UTF-8, without the localized error stack.
+  const custom = path.join(local, '共享 目录');
+  process.env.WCU_DATA_DIR = custom;
+  mkdirSync(custom);
+  const unchanged = acl(custom);
+  await assert.rejects(installExtensionHost(installation), error =>
+    error.code === 'WCU-ACL' && error.message.includes('private NTFS') && error.message.includes(custom) &&
+    !error.message.includes('CategoryInfo') && !error.message.includes('\uFFFD'));
+  assert.deepEqual(acl(custom), unchanged);
+  assert.equal(existsSync(extensionPaths().secretFile), false);
+  delete process.env.WCU_DATA_DIR;
+
+  for (const [name, permission] of [['explicit', 'RX'], ['writable', 'M']]) {
+    const location = path.join(scratch, name);
+    process.env.LOCALAPPDATA = location;
+    const target = path.join(location, 'computer-use-mcp');
+    mkdirSync(target, { recursive: true });
+    execFileSync('icacls.exe', [name === 'explicit' ? target : location, '/grant', '*S-1-1-0:(OI)(CI)(' + permission + ')'], { windowsHide: true });
+    const before = acl(target);
+    await assert.rejects(installExtensionHost(installation), /private NTFS/);
+    assert.deepEqual(acl(target), before);
+    assert.equal(existsSync(extensionPaths().secretFile), false);
+  }
+  process.env.LOCALAPPDATA = local;
+
   // 4. Cross-volume / junction migration for standalone WCU_DATA_DIR
   const freshBase = path.join(scratch, 'standalone-base');
   mkdirSync(freshBase, { recursive: true });
@@ -155,6 +195,8 @@ try {
   console.log(JSON.stringify({
     passed: true,
     standaloneDefault: true,
+    inheritedReadRepair: true,
+    utf8AclErrors: true,
     junctionMigration: true,
     sharedFolderProtection: true,
     wslInterop: true,

@@ -611,6 +611,7 @@
   "extensionHostFailedHint": "The local connection service could not start. Retry or use the dedicated browser.",
   "extensionMissing": "Not installed",
   "extensionConnected": "{browser} connected",
+  "extensionDisconnected": "No personal browser connected. Open Chrome or Edge with the extension enabled, then check again. The dedicated browser needs no extension.",
   "extensionUpdatePending": "An extension update is ready for {browser}. Open Computer Use MCP in its toolbar and choose Apply extension update.",
   "extensionConnectedHint": "While active, the browser shows a debugging banner; Cancel there stops the agent.",
   "extensionSeen": "In {browser}",

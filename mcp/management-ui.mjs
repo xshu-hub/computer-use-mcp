@@ -1098,21 +1098,37 @@ function renderWizardExtra(container, tab) {
     actions.className = 'row-actions';
     const guidance = document.createElement('p');
     guidance.setAttribute('role', 'status');
-    guidance.hidden = true;
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = t('libraryStepDetails');
+    details.append(summary, out);
+    async function checkExtension(action) {
+      const buttons = actions.querySelectorAll('button');
+      for (const btn of buttons) btn.disabled = true;
+      guidance.textContent = t('extensionChecking');
+      try {
+        const options = action === 'status' ? {} : { method: 'POST', body: JSON.stringify({ action }) };
+        const { data } = await api('/api/browser/extension', options);
+        const { guidance: message, connectionLabel, ...status } = data;
+        guidance.textContent = [connectionLabel, message].filter(Boolean).join(' ') || (data.ok ? '' : t('extensionHostUnavailable'));
+        details.open = action !== 'status' || !data.ok;
+        out.textContent = JSON.stringify(status, null, 2);
+      } catch {
+        guidance.textContent = t('extensionHostUnavailable');
+        out.textContent = '';
+      } finally {
+        for (const btn of buttons) btn.disabled = false;
+      }
+    }
     for (const [label, action] of [[t('extensionWizardStatusBtn'), 'status'], [t('extensionWizardInstallBtn'), 'install'], [t('extensionWizardUninstallBtn'), 'uninstall']]) {
       const btn = document.createElement('button');
       btn.textContent = label;
-      btn.onclick = async () => {
-        const res = await api('/api/browser/extension', { method: 'POST', body: JSON.stringify({ action }) });
-        const { guidance: message, ...status } = res.data;
-        guidance.textContent = message || '';
-        guidance.hidden = !message;
-        out.textContent = JSON.stringify(status, null, 2);
-      };
+      btn.onclick = () => checkExtension(action);
       actions.append(btn);
     }
-    card.append(actions, guidance, out);
+    card.append(guidance, actions, details);
     container.append(card);
+    void checkExtension('status');
   } else if (tab === 'vision') {
     const actions = document.createElement('div');
     actions.className = 'row-actions';
@@ -1328,18 +1344,24 @@ function withExtensionGuidance(status, strings) {
   if (!diagnostics) return status;
   const connected = Array.isArray(diagnostics.connectedBrowsers) ? diagnostics.connectedBrowsers : [];
   const pending = connected.find(browser => browser.updatePending);
-  if (pending && strings.extensionUpdatePending) {
-    const name = strings['browserApp_' + pending.app] || pending.app;
-    return { ...status, guidance: strings.extensionUpdatePending.replace('{browser}', name) };
+  if (connected.length) {
+    const name = browser => strings['browserApp_' + browser.app] || browser.app;
+    const names = [...new Set(connected.map(name))].join(' / ');
+    return { ...status, connectionLabel: strings.extensionConnected.replace('{browser}', names),
+      ...(pending && { guidance: strings.extensionUpdatePending.replace('{browser}', name(pending)) }) };
   }
-  if (connected.length) return status;
+  if (diagnostics.nativeHostIssue === 'policy-blocked') return { ...status, guidance: strings.extensionHostBlockedHint };
+  if (diagnostics.nativeHostIssue === 'launch-failed') return { ...status, guidance: strings.extensionHostFailedHint };
   if (diagnostics.lastHandshakeError?.reason === 'policy_unsupported') {
     return { ...status, guidance: strings.extensionNeedsUpdate };
   }
   if (diagnostics.hostStatus?.state === 'waiting' && diagnostics.hostStatus.reason === 'waiting_for_server') {
     return { ...status, guidance: strings.extensionNeedsServer };
   }
-  return status;
+  if (diagnostics.connectionState === 'error' || diagnostics.hostStatus?.state === 'waiting') {
+    return { ...status, guidance: strings.extensionHostFailedHint };
+  }
+  return { ...status, guidance: strings.extensionDisconnected };
 }
 
 export async function createLocalUiServer({

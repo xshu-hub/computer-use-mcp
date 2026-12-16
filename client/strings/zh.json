@@ -611,6 +611,7 @@
   "extensionHostFailedHint": "本地连接服务启动失败。请重试，或使用专用浏览器。",
   "extensionMissing": "未安装扩展",
   "extensionConnected": "已连接 {browser}",
+  "extensionDisconnected": "未连接个人浏览器。打开装有扩展的 Chrome 或 Edge，确认扩展已启用，再检查连接。专用浏览器无需扩展。",
   "extensionUpdatePending": "请在 {browser} 工具栏打开 Computer Use MCP，点击“应用扩展更新”。",
   "extensionConnectedHint": "操作时浏览器顶部会提示“已开始调试此浏览器”，点“取消”立即停止。",
   "extensionSeen": "已装到 {browser}",

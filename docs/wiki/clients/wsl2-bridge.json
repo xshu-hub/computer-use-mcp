@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "computer-use": {
+      "command": "wsl.exe",
+      "args": [
+        "-e",
+        "node",
+        "/opt/computer-use-mcp/mcp/server.mjs"
+      ],
+      "env": {
+        "WCU_IMAGE_MODE": "inline"
+      }
+    }
+  }
+}

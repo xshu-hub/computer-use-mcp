@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Computer Use MCP 图标</title>
+<style>
+  html, body, img { display: block; margin: 0; width: 100vw; height: 100vh; background: transparent; }
+</style>
+</head>
+<body>
+<img src="../icon.svg" alt="Computer Use MCP">
+<script>
+  window.figureReady = (async () => {
+    const logo = document.images[0];
+    await logo.decode();
+    return { width: logo.width, height: logo.height, problems: logo.naturalWidth === logo.naturalHeight ? [] : ['Invalid icon'] };
+  })();
+</script>
+</body>
+</html>

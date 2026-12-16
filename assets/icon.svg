@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" role="img" aria-label="Computer Use MCP">
+  <rect width="64" height="64" rx="14" fill="#bce2ff"/>
+  <path d="M50 18v4H26l-5 5v10l5 5h24v4l-6 6H22L10 40V24l12-12h22Z" fill="#0b2e62"/>
+  <rect x="42" y="26" width="12" height="12" rx="1.5" fill="#008fed"/>
+</svg>

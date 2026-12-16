@@ -1,0 +1,37 @@
+{
+    "schemaVersion":  1,
+    "version":  "0.1.0",
+    "runtime":  "netfx-clr4",
+    "helpers":  {
+                    "native":  {
+                                   "file":  "wcu-native-netfx.dll",
+                                   "sourceHash":  "1ed3aed749a10d82",
+                                   "sha256":  "fc2cc22f3de45c391bb3fd2bc8c37bb2d483501f1520366d5076c17539681053"
+                               },
+                    "ocr":  {
+                                "file":  "wcu-ocr-netfx.dll",
+                                "sourceHash":  "18e834a4e9d031f6",
+                                "sha256":  "b76c3b941de9f62d7ee889beed2670bf0601a88af22ef3dcf6979437d1bbe87b"
+                            },
+                    "clipboard":  {
+                                      "file":  "wcu-clipboard-netfx.dll",
+                                      "sourceHash":  "61d9dc22d8eb645c",
+                                      "sha256":  "f99f30d2b7db9b84767feb1b07279d509e35880b84fb7e808682eaaa0d0b571c"
+                                  },
+                    "takeover":  {
+                                     "file":  "wcu-takeover-netfx.dll",
+                                     "sourceHash":  "cfe2804274462426",
+                                     "sha256":  "54d83e38dfb49b2bda83bb773c376aee34d1c15940dcababbeb5883a9af15d77"
+                                 }
+                },
+    "ipc":  {
+                "file":  "wcu-ipc-netfx.exe",
+                "sourceSha256":  "ce76671e84faf9fcf04e869736fc662d19fd302c6c239e65939adf3b9f63adda",
+                "sha256":  "db4188730b72ca5eeb40a27326f3175cbee16c92e66fc4dc64a243c9b85c7fdd"
+            },
+    "control":  {
+                    "file":  "wcu-control-netfx.exe",
+                    "sourceSha256":  "42cc6524745dafc04e0f9ac0b249577eebd41354555ff6dffe825044028c20d0",
+                    "sha256":  "e488aaa2df965c60d08e9aaca63271d5aa85d563dea3f2ee3a704cfca21ce627"
+                }
+}

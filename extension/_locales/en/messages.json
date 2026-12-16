@@ -1,0 +1,97 @@
+{
+  "name": {
+    "message": "Computer Use MCP Browser Connector"
+  },
+  "description": {
+    "message": "Browser Connector for Computer Use MCP on Windows. Connects your Chromium browser tabs to local MCP automation."
+  },
+  "state_off": {
+    "message": "Not connected to Computer Use"
+  },
+  "state_waiting": {
+    "message": "Waiting for Computer Use"
+  },
+  "state_connected": {
+    "message": "Connected to Computer Use"
+  },
+  "state_working": {
+    "message": "Computer Use is working"
+  },
+  "state_paused": {
+    "message": "Paused"
+  },
+  "popup_working": {
+    "message": "Tabs in use: $COUNT$",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "popup_stop": {
+    "message": "Stop"
+  },
+  "popup_allow": {
+    "message": "Let Computer Use control this browser"
+  },
+  "popup_waiting_hint": {
+    "message": "Start Computer Use MCP and check that “Browser extension” is enabled in settings."
+  },
+  "popup_off_missing": {
+    "message": "Run browser extension setup in Computer Use MCP and enable “Browser extension”."
+  },
+  "popup_off_hint": {
+    "message": "Start Computer Use MCP and turn on “Browser extension” in settings."
+  },
+  "popup_paused_hint": {
+    "message": "Turn on the switch below to let Computer Use operate this browser."
+  },
+  "library_open": { "message": "Find pages and downloads" },
+  "library_pending": { "message": "Review search request" },
+  "library_options": { "message": "Browser shortcuts" },
+  "library_panel": { "message": "Open search in the side panel" },
+  "library_menu": { "message": "Show search in the right-click menu" },
+  "library_context": { "message": "Find pages and downloads" },
+  "library_unavailable": { "message": "Open this menu in a regular browser window." },
+  "popup_companion": {
+    "message": "Requires Computer Use MCP on Windows"
+  },
+  "popup_companion_link": {
+    "message": "computer-use-mcp companion host"
+  },
+  "popup_companion_link_edge_store": {
+    "message": "computer-use-mcp companion host"
+  },
+  "popup_allow_tab": {
+    "message": "Allow this tab"
+  },
+  "tab_approval_hint": {
+    "message": "Open $NAME$ in this tab and choose “$ACTION$”.",
+    "placeholders": { "name": { "content": "$1" }, "action": { "content": "$2" } }
+  },
+  "popup_tab_error": {
+    "message": "Open the extension menu again on the tab you want to allow."
+  },
+  "state_recording": {
+    "message": "Learning demo"
+  },
+  "popup_recording": {
+    "message": "Learning demo (REC)"
+  },
+  "popup_stop_record": {
+    "message": "Stop recording"
+  },
+  "popup_recording_hint": {
+    "message": "Recording steps on $ORIGIN$ only; typed values are never saved.",
+    "placeholders": { "origin": { "content": "$1" } }
+  },
+  "popup_recording_blocked": {
+    "message": "Automated actions were blocked while recording; keep demonstrating or stop recording."
+  },
+  "popup_allow_record": {
+    "message": "Allow demo recording on this tab"
+  },
+  "popup_record_note": {
+    "message": "Records steps only; does not allow auto control and stops off-origin."
+  },
+  "record_approval_hint": {
+    "message": "Open $NAME$ in this tab and choose “$ACTION$”.",
+    "placeholders": { "name": { "content": "$1" }, "action": { "content": "$2" } }
+  }
+}

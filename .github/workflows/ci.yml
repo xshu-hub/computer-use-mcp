@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  push:
+    branches: ['**'] # Version tags are verified once, by Release.
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# A docs-only push must not cancel an earlier master code check. Supersede
+# master jobs only once the new run has selected the same Windows checks.
+concurrency:
+  group: >-
+    ci-${{ github.event_name }}-${{
+      (inputs.full || github.event_name == 'workflow_dispatch' ||
+       github.ref_type == 'tag' || github.ref == 'refs/heads/master')
+      && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      scope: ${{ steps.plan.outputs.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Select verification scope
+        id: plan
+        env:
+          FULL: ${{ inputs.full || false }}
+          BEFORE: ${{ github.event.before }}
+        run: node .github/scripts/ci-scope.mjs
+      - run: node --test .github/scripts/ci-scope.test.mjs
+      - run: npm run check:docs
+      - run: npm run check:assets
+      - name: Check JavaScript syntax
+        if: steps.plan.outputs.scope != 'docs'
+        shell: bash
+        run: git ls-files -z -- '*.mjs' '*.cjs' '*.js' | xargs -0 -P 4 -n 1 node --check
+      - uses: actions/setup-python@v5
+        if: steps.plan.outputs.scope == 'quick'
+        with:
+          python-version: '3.12'
+      - name: Smoke test stdio, catalogue and contract rejection cases
+        if: steps.plan.outputs.scope == 'quick'
+        run: |
+          node test/m1-protocol.mjs
+          node test/catalog-contract.mjs
+          npm run test:parity:negatives
+
+  selftest:
+    needs: checks
+    if: needs.checks.outputs.scope == 'core' || needs.checks.outputs.scope == 'full'
+    concurrency:
+      group: ci-selftest-${{ needs.checks.outputs.scope == 'core' && github.ref || github.run_id }}-${{ matrix.powershell }}-${{ matrix.tier }}
+      cancel-in-progress: true
+    # The backend drives a real Windows desktop (UIA + SendInput), so the
+    # smoke test must run on a Windows runner with a desktop session.
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        powershell: ${{ fromJSON(needs.checks.outputs.scope == 'full' && '["powershell.exe","pwsh.exe"]' || '["powershell.exe"]') }}
+        tier: ${{ fromJSON(needs.checks.outputs.scope == 'full' && '["zero-desktop","win32-native","live-desktop"]' || '["zero-desktop"]') }}
+    env:
+      WINDOWS_CU_POWERSHELL: ${{ matrix.powershell }}
+      WCU_BACKEND_TRACE: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Electron is used by the dedicated Chromium UIA fixtures.
+      - name: Install regression dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Download Electron test runtime
+        if: matrix.tier == 'live-desktop'
+        run: node test/install-electron.mjs
+        env:
+          WCU_ELECTRON_INSTALL_LOG: ${{ runner.temp }}/electron-install.log
+        timeout-minutes: 5
+
+      - name: Preserve Electron installation diagnostics
+        if: always() && matrix.tier == 'live-desktop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-install-${{ matrix.powershell }}
+          path: ${{ runner.temp }}/electron-install.log
+          if-no-files-found: warn
+
+      # Each desktop tier owns its runner. Preserve failures independently.
+      - name: Isolated backend regression suite
+        id: regression
+        run: node test/run-tests.mjs --tier=${{ matrix.tier }}
+        env:
+          WCU_RUN_LIVE_DESKTOP: ${{ matrix.tier == 'zero-desktop' && '0' || '1' }}
+        timeout-minutes: 45
+
+      - name: Live Firefox BiDi verification
+        if: "!cancelled() && matrix.tier == 'live-desktop'"
+        run: node test/browser-bidi.mjs --live
+
+      # The one check that sends real input, so it runs here and never in the
+      # isolated suite: a fixture "user" types while Computer Use works in another
+      # window under Low disruption, and every character must land where it
+      # was typed.
+      - name: Live input hold
+        if: "!cancelled() && matrix.tier == 'live-desktop'"
+        run: node test/input-hold-live.mjs
+        timeout-minutes: 5
+
+      - name: Preserve regression diagnostics
+        # Earlier setup failures leave artifactRoot empty. Never expand an
+        # empty root into a glob covering the runner's entire drive.
+        if: ${{ always() && steps.regression.outputs.artifactRoot != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-${{ matrix.powershell }}-${{ matrix.tier }}
+          path: |
+            ${{ steps.regression.outputs.artifactRoot }}/results.json
+            ${{ steps.regression.outputs.artifactRoot }}/*/*.log
+            ${{ steps.regression.outputs.artifactRoot }}/*/results.json
+          if-no-files-found: warn
+
+  contracts:
+    needs: checks
+    if: needs.checks.outputs.scope == 'core' || needs.checks.outputs.scope == 'full'
+    concurrency:
+      group: ci-contracts-${{ needs.checks.outputs.scope == 'core' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    timeout-minutes: 30
+    env:
+      WCU_RUN_LIVE_DESKTOP: '0'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - name: Run strict M1 gates including parity, negatives, pack and tarball smoke
+        run: npm run test:m1 -- --skip-bench --out "${{ runner.temp }}/m1-gates-report.json"
+      - name: Verify upgrades from the npm tarball
+        shell: pwsh
+        run: |
+          $tarball = npm pack --silent --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node test/m4/package-update.mjs $tarball
+      - name: Check shared stdio workspaces across worker processes
+        run: node test/m4/host/shared-session.mjs
+        timeout-minutes: 5
+      - name: Check concurrent browser work and cancellation over modern HTTP
+        run: node test/m4/fanout.mjs --modern-http
+        timeout-minutes: 5
+      - name: Upload M1 gate report and unexecuted environment inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-gates-report
+          path: ${{ runner.temp }}/m1-gates-report.json
+          if-no-files-found: warn
+
+  strict-offline:
+    needs: checks
+    if: needs.checks.outputs.scope == 'full'
+    runs-on: windows-latest
+    env:
+      WCU_RUN_LIVE_DESKTOP: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - name: Run strict M3 gates including inherited M2 and W0
+        run: npm run test:m3:strict -- --out "${{ runner.temp }}/m3-gates-report.json"
+        timeout-minutes: 60
+      - name: Preserve strict offline gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3-gates-report
+          path: ${{ runner.temp }}/m3-gates-report.json
+          if-no-files-found: warn

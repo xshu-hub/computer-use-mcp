@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "computer-use": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Tools\\computer-use-mcp\\mcp\\server.mjs"
+      ]
+    }
+  }
+}

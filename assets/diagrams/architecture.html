@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Computer Use MCP · Architecture</title>
+  <link rel="stylesheet" href="diagram.css">
+  <script defer src="diagram.js"></script>
+</head>
+<body>
+  <main class="figure architecture">
+    <header>
+      <img src="../icon.svg" width="50" height="50" alt="">
+      <div>
+        <div class="product">Computer Use MCP</div>
+        <h1 data-en="System architecture">系统架构</h1>
+      </div>
+      <div class="header-note">
+        <b data-en="Windows automation">Windows 自动化</b>
+        <span data-en="Default connection via stdio">默认通过 stdio 连接</span>
+      </div>
+    </header>
+
+    <section class="routes" aria-label="Request routing">
+      <article class="clients panel">
+        <i data-icon="terminal"></i>
+        <h2 data-en="MCP client">MCP 客户端</h2>
+        <p data-en="Multiple tasks share one connection.">多个任务共用一条连接。</p>
+        <div class="task"><i data-icon="tab"></i><b data-en="Session A">会话 A</b></div>
+        <div class="task"><i data-icon="tab"></i><b data-en="Session B">会话 B</b></div>
+        <div class="task"><i data-icon="desktop"></i><b data-en="Desktop task">桌面任务</b></div>
+      </article>
+
+      <svg class="wires" viewBox="0 0 44 356" aria-hidden="true">
+        <path d="M0 178H41m-7-6 7 6-7 6"/>
+      </svg>
+
+      <article class="service panel">
+        <i data-icon="server"></i>
+        <h2 data-en="MCP server">独立 MCP 服务</h2>
+        <p data-en="Checks permissions and routes each request to its target.">检查调用权限，将请求分配到对应目标。</p>
+        <hr>
+        <i data-icon="fork"></i>
+        <h2 data-en="Shared broker">共享调度服务</h2>
+        <p data-en="By default, one broker coordinates clients in the same Windows session.">同一 Windows 会话内，<br>客户端默认共享调度器。</p>
+      </article>
+
+      <svg class="wires branches" viewBox="0 0 56 356" aria-hidden="true">
+        <path d="M0 178H17Q25 178 25 170V112Q25 104 33 104H53m-7-6 7 6-7 6"/>
+        <path d="M17 178Q25 178 25 186V282Q25 290 33 290H53m-7-6 7 6-7 6"/>
+        <circle cx="25" cy="178" r="4.5"/>
+      </svg>
+
+      <div class="targets">
+        <article class="browser panel">
+          <h2><i data-icon="browser"></i><span data-en="Browser tabs">浏览器标签页</span></h2>
+          <p class="key" data-en="Different tabs can run in parallel. Actions on one tab run in order.">不同标签页可并行，同页操作依次执行。</p>
+          <ul>
+            <li data-en="Dedicated tabs default to Chromium">专用标签页默认使用 Chromium</li>
+            <li data-en="Personal tabs require approval">访问个人标签页需用户授权</li>
+            <li><span>Firefox BiDi</span><small data-en="Experimental">实验性</small></li>
+          </ul>
+        </article>
+        <article class="desktop panel">
+          <h2><i data-icon="desktop"></i><span data-en="Windows desktop">Windows 桌面</span></h2>
+          <p data-en="UI Automation, screenshots and OCR.">支持 UI 自动化、截图和文字识别。</p>
+          <p class="key" data-en="Mouse, keyboard and clipboard access is serialized.">真实键鼠和剪贴板操作串行执行。</p>
+        </article>
+      </div>
+    </section>
+
+    <footer class="catalogue">
+      <div class="catalogue-title">
+        <i data-icon="collection"></i>
+        <b data-en="Tools at startup">启动时的工具目录</b>
+      </div>
+      <div class="mode">
+        <strong>26</strong><span data-en="Full · default">全量 · 默认</span>
+      </div>
+      <div class="mode">
+        <strong>12</strong><span data-en="Lite">精简</span>
+      </div>
+      <div class="mode">
+        <strong>1</strong><span data-en="On demand">按需加载</span>
+      </div>
+      <div class="mode">
+        <i data-icon="sliders"></i><span data-en="Custom list">自定义列表</span>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,266 @@
+{
+  "inputs": {
+    "assets/browser/demo.css": "0f1d8f231c822e94c40ed5b74672e0a1b8b062c55af011ee464367379b97aaf5",
+    "assets/browser/demo.html": "342a2a5a6132e77aa17772b2909486728a0f4abf620a4beaa277bea6006edb17",
+    "assets/browser/demo.js": "8887573a40c89c0cbfc8fbea29bf4270b9b442755285c378dd0e538e2afd791a",
+    "assets/browser/render.mjs": "e1283a364ce38ac3477f3e515e6496afdc40f2700fc2e729a731c2654b531cce",
+    "assets/chromium.mjs": "b5ebf0cf9cce561e5dba89103cadbba2685eb119c71b10bcff011fc74a34c518",
+    "assets/diagrams/architecture.html": "6c057056a55cb64e4bd17803c8912c7e8f2109ae39bfa044a36c5c1bbbfcae59",
+    "assets/diagrams/diagram.css": "f9a8edc3ba1d136eecb1dbf78195b1b16b644574e90fde9d8cb7bc3654609e50",
+    "assets/diagrams/diagram.js": "6d53ba61622d593546abc914aad139c69e1e98769fe1174000a4cca5e3d2e37d",
+    "assets/diagrams/how-it-works.html": "42bbac64e70b7e5ab6a264cfef8c8515c97d89a0c2ffd702337016d1e7c1741f",
+    "assets/diagrams/render.mjs": "13901d40970776acfe9d838bcdf41e7faa15b981f5189f343d30ed08ca999880",
+    "assets/diagrams/store-button.html": "0a2616f7df5c63c2542156ee6deb22456150b7f3f3b5272ff149bafd39d2e840",
+    "assets/icon.svg": "fc303a81cf1c880a9839262d7bb882e7b6fb10ad3634b3a59541f83d16fc995d",
+    "assets/market/icon.html": "c25611e3971a7fedb46b7ee1d902f04109ca0570fa5fed31fd4d6c4aff3d847d",
+    "assets/market/market.html": "80988c99109c79aa6c4c3a38dcb523d066707d85b618b936465035f3564f3ba0",
+    "assets/market/render.mjs": "de6d52c15533c1c9c320f71254e2ee18e8f754d4e59be26d8d100ce8b4836714",
+    "assets/render.mjs": "75d67f7bb740861496d9848b15472724e39e5ce0a42f784d91d1e86206c82bf7",
+    "assets/ui/render.mjs": "8c332bc71a632779844a16bfeecbcaf9031bb748ae54fd7f4700c5b82793995d",
+    "client/strings/en.json": "3bc488011d1f48d711b393cd0a3b771f198ec85df9d7e57aaa6a5f6da129c459",
+    "client/strings/zh.json": "19e1655f87bb89cec10f781ef472c4c2d571263737994b304daf0dbeb0b080e3",
+    "mcp/management-library.mjs": "d75ec74756ea741e2eb187db66eda6969ef288786c2b62e6b3a6e6fa0e80c7a4",
+    "mcp/management-ui.mjs": "510025064b9915c4be947d905d8e92e316d60bfcc14ecafd69454d840457086c",
+    "mcp/overlay-strings.mjs": "d1f1cc434a94717425425947a0b9a965923472f2a5947cdbe458b79735b94932",
+    "mcp/settings-schema.mjs": "9664acee67cbae8f6ea80b067d6b05b3d11d86d9c703e0933e8c97a7e652a723",
+    "mcp/settings.mjs": "3eb35f32f29bc9f5e74ae5a03e1d1f391bb51d49a2d511867d28ac3b1c2f4278",
+    "screenshots.json": "725f8c9a2ca8ad57d1ff38fd16f823982e15cc4c9f2580dabd89e26675f51ad4"
+  },
+  "outputs": {
+    "assets/browser/form-en.png": {
+      "width": 1264,
+      "height": 805,
+      "sha256": "e188af72eb4a847313a57736ed1b46e9d86b9e41b7bb7db1db3761b6ed5dc64e"
+    },
+    "assets/browser/form-zh.png": {
+      "width": 1264,
+      "height": 805,
+      "sha256": "77d57c75e1e72636effbbe540f0046584ff38921d381261b99bdd0cb61e89459"
+    },
+    "assets/browser/orders-en.png": {
+      "width": 1264,
+      "height": 805,
+      "sha256": "2d0ac5e5104bb726a6d28258afae1fe936072ba82d58456fee9a52244c06c299"
+    },
+    "assets/browser/orders-zh.png": {
+      "width": 1264,
+      "height": 805,
+      "sha256": "7b61b599e2219eabe8d1012163ff215926734715681f49b0ed1be854b96c2682"
+    },
+    "assets/browser/window-en.png": {
+      "width": 1280,
+      "height": 900,
+      "sha256": "fc4a166666a7f2f17f11610b382a8b73feb1df0f9d0c36bfe7f868b8c13a2fdc"
+    },
+    "assets/browser/window-zh.png": {
+      "width": 1280,
+      "height": 900,
+      "sha256": "91ef5a90fce9a3382affd3eb31db8153594eeb3912012cf63a6aace15f81bc66"
+    },
+    "assets/cover.png": {
+      "width": 2000,
+      "height": 667,
+      "sha256": "0f49a543234e489d53e0934d2f00fcbfea418c2fb42a0e0ec47e4011822feef1"
+    },
+    "assets/diagrams/architecture-en-dark.png": {
+      "width": 1920,
+      "height": 1288,
+      "sha256": "0fb40dd7d803285a828890671774ffbfc64e4e700650e4c72dd35b6a2503ac71"
+    },
+    "assets/diagrams/architecture-en-light.png": {
+      "width": 1920,
+      "height": 1288,
+      "sha256": "0c819076c211693ca5e81f462b8eab06057145dc13b90ab0fef8714e86ce2f22"
+    },
+    "assets/diagrams/architecture-zh-dark.png": {
+      "width": 1920,
+      "height": 1288,
+      "sha256": "dfaa94c559acc657472bf398194c4bd12519c0cd6f56626c3f14bbb9ba30f020"
+    },
+    "assets/diagrams/architecture-zh-light.png": {
+      "width": 1920,
+      "height": 1288,
+      "sha256": "03d343c38a7c57da07eeebbf659c1f7d2b5c50d4a4571eb63efcc087161a8a21"
+    },
+    "assets/diagrams/how-it-works-en-dark.png": {
+      "width": 1920,
+      "height": 1350,
+      "sha256": "f7e9670344c50ad9033917db2b3903c7bef0d06bc47e40294518376f242e7da1"
+    },
+    "assets/diagrams/how-it-works-en-light.png": {
+      "width": 1920,
+      "height": 1350,
+      "sha256": "9505d05221ce11bfb1a19950f8adf7c2fc337d64ec96a75081e79c52db551f43"
+    },
+    "assets/diagrams/how-it-works-zh-dark.png": {
+      "width": 1920,
+      "height": 1350,
+      "sha256": "fb982295157ac668b91bc3a0be81e0f05ec111439a024b73ee3c9c24055b7f07"
+    },
+    "assets/diagrams/how-it-works-zh-light.png": {
+      "width": 1920,
+      "height": 1350,
+      "sha256": "78d0ba87dd7c4de088d58f93e57e746f6c96f840409156d5f98dc5f63de0a25d"
+    },
+    "assets/diagrams/store-chrome-en-dark.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "2e055e5342c44f253c95d80ab17291541f6b91feef562f5464af8e79c701210d"
+    },
+    "assets/diagrams/store-chrome-en-light.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "d398e813e73c2358f783c17c74fd5957781596ebf187effb5749b31e14168e8c"
+    },
+    "assets/diagrams/store-chrome-zh-dark.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "7d5d403784aee443f557bb75423abc11ac25bc0b381ac1df9f4d0128bf2e3071"
+    },
+    "assets/diagrams/store-chrome-zh-light.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "f403fdfcc2a2e4c21e8d0665adeeee23c68ad033565264b86a32e2790aeb8e36"
+    },
+    "assets/diagrams/store-edge-en-dark.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "5015630acf48565f46187716d991df879ca8d8e8e29e517327427133213a887d"
+    },
+    "assets/diagrams/store-edge-en-light.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "2712234eea72aebae6ac723cba5fc05964705fba67723a4fe2f2c770475e5eda"
+    },
+    "assets/diagrams/store-edge-zh-dark.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "b78d3494a61f4762c1a0d284320d35f0ab8d2207921df7b40a62fb9e4694a70b"
+    },
+    "assets/diagrams/store-edge-zh-light.png": {
+      "width": 516,
+      "height": 140,
+      "sha256": "9414db154d9a773c5bedf847a6894068933ac229f2eb84054944ba3879851cbb"
+    },
+    "assets/logo.png": {
+      "width": 1024,
+      "height": 1024,
+      "sha256": "f04359c09007bd07ff18c39dbaa9a2d4f5af61b5ef4fb21dbcc669b4cc920726"
+    },
+    "assets/market/icon-180.png": {
+      "width": 180,
+      "height": 180,
+      "sha256": "1fccad16005056796f7e9c9c51a152964c677a3b8dab53e03b47e348f67f5c56"
+    },
+    "assets/market/market-1.png": {
+      "width": 1500,
+      "height": 1000,
+      "sha256": "9b60f0e872f8e66ce924ff692fac4e80d5c5ede2936f6feaf9c233c3a495990e"
+    },
+    "assets/market/market-2.png": {
+      "width": 1500,
+      "height": 1000,
+      "sha256": "1a7ab0feb59bd9d7392c7da7e7276435e73cb72af7f406907cc9bd9f0fb303d7"
+    },
+    "assets/market/market-3.png": {
+      "width": 1500,
+      "height": 1000,
+      "sha256": "e02561fb0c90859de4b9aec49140fb7e148385272ccd4e2c1ba8845c412d7615"
+    },
+    "assets/market/market-4.png": {
+      "width": 1500,
+      "height": 1000,
+      "sha256": "ec641e6c4d2062aa06ff982f2093d63b35057b02b2fe324dff0d1349e2162665"
+    },
+    "assets/market/market-5.png": {
+      "width": 1500,
+      "height": 1000,
+      "sha256": "32c9ab224409cc8d455a06f0e5d41e614e067cfdb3c0c82b7a8c8689fb64f2ce"
+    },
+    "assets/market/market-6.png": {
+      "width": 1500,
+      "height": 1000,
+      "sha256": "1c38dd7bad649d3cd275dc5e5bc0a1032d34d51b177a377a65730df827745f6a"
+    },
+    "assets/ui/browser-en.png": {
+      "width": 2360,
+      "height": 1296,
+      "sha256": "e235c0d9dbbba0aef521d84d65c22db67b9497b6de52902aaee84bfecfa557ce"
+    },
+    "assets/ui/browser-zh.png": {
+      "width": 2360,
+      "height": 1252,
+      "sha256": "9b2454ceea33c7eae89ad9cbbffe16eb77987096e6acb671fc0191058830d784"
+    },
+    "assets/ui/concurrency-en.png": {
+      "width": 2360,
+      "height": 3198,
+      "sha256": "5c8f14d2cc7daaea01ab0a3698ff4d7bfb1121180729c01aa4c670dac46bcf10"
+    },
+    "assets/ui/concurrency-zh.png": {
+      "width": 2360,
+      "height": 3118,
+      "sha256": "1d7120dc9ee99a11becd4d9d8bb21c2965d31ed74a8daf7d2124d4c527904f48"
+    },
+    "assets/ui/failsafe-en.png": {
+      "width": 2360,
+      "height": 1296,
+      "sha256": "b0eeee21080b64ea576261750b8212f45951b48b3769af14d9ecc996f5cb0903"
+    },
+    "assets/ui/failsafe-zh.png": {
+      "width": 2360,
+      "height": 1252,
+      "sha256": "fc9f58d5bafe8790407c87b4dd32e625b6fc90a952d6687ac55ad43b25e82e7c"
+    },
+    "assets/ui/general-en.png": {
+      "width": 2360,
+      "height": 1252,
+      "sha256": "51a7c921b3204567fb62118162a6d2e4c63aa057c2090edd421c97ce8d9ce82c"
+    },
+    "assets/ui/general-zh.png": {
+      "width": 2360,
+      "height": 1252,
+      "sha256": "5c8123da6d1b3e806ecdd4573a8b68d37eb5c67488e726021db3e30b023ba750"
+    },
+    "assets/ui/overlay-en.png": {
+      "width": 2360,
+      "height": 4014,
+      "sha256": "cd3f74ee2affab74ba00292617b11f2ef329cdb271e676575227133c437b42f5"
+    },
+    "assets/ui/overlay-zh.png": {
+      "width": 2360,
+      "height": 4014,
+      "sha256": "c30e06b73ce7a2d7d361a8d20299d14b3da70026b428990cf7093c07dba1052e"
+    },
+    "assets/ui/tools-en.png": {
+      "width": 2360,
+      "height": 1200,
+      "sha256": "e7ef590a3da09146608278285cebb001156c7210ca29fce6b76007efaf86129c"
+    },
+    "assets/ui/tools-zh.png": {
+      "width": 2360,
+      "height": 1200,
+      "sha256": "d68294255f284f6923182c12dfd744f10ef40d7693c0df87148b965480948d18"
+    },
+    "extension/icons/icon-128.png": {
+      "width": 128,
+      "height": 128,
+      "sha256": "c90e7dc04d4b4e4af1a284b8df956e201f7bf3965146b2d6fb9235991e7c664b"
+    },
+    "extension/icons/icon-16.png": {
+      "width": 16,
+      "height": 16,
+      "sha256": "3520fcf828ba795338f4a3402d879a6c189de151f8e9762f5a68471cb4f05d98"
+    },
+    "extension/icons/icon-32.png": {
+      "width": 32,
+      "height": 32,
+      "sha256": "8db8b1d2c2bb27ef7ef990b7510ef3ca652b53695a7cea87d00d2e1132e82fb9"
+    },
+    "extension/icons/icon-48.png": {
+      "width": 48,
+      "height": 48,
+      "sha256": "a986221a1ff73d1400ab44d0b7876b17998ec6fb2b6f19313540460e1fab4d19"
+    }
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "name": "computer-use-mcp",
+  "version": "0.1.0",
+  "description": "Standalone MCP server for Windows desktop and browser automation.",
+  "type": "module",
+  "bin": {
+    "computer-use-mcp": "mcp/cli.mjs",
+    "wcu-mcp": "mcp/cli.mjs"
+  },
+  "files": [
+    "mcp/app-runtime.mjs",
+    "mcp/broker.mjs",
+    "mcp/broker-client.mjs",
+    "mcp/native-helpers.mjs",
+    "mcp/broker-protocol.mjs",
+    "mcp/management-service.mjs",
+    "scripts/win-ipc-bridge.ps1",
+    "scripts/win-control-host.cs",
+    "mcp/activity.mjs",
+    "mcp/approval.mjs",
+    "mcp/background-desktop.mjs",
+    "mcp/browser-bidi-dom.mjs",
+    "mcp/browser-bidi.mjs",
+    "mcp/browser-check.mjs",
+    "mcp/browser-detection.mjs",
+    "mcp/browser-extension.mjs",
+    "mcp/browser-extension-install.mjs",
+    "mcp/browser-frames.mjs",
+    "mcp/browser-pipe.mjs",
+    "mcp/browser-png.mjs",
+    "mcp/browser-profile-lock.mjs",
+    "mcp/browser-signin-policy.mjs",
+    "mcp/browser-signin-store.mjs",
+    "mcp/browser-target-queue.mjs",
+    "mcp/browser-workspaces.mjs",
+    "mcp/public-suffix-list.mjs",
+    "mcp/browser-wsl.mjs",
+    "mcp/browser.mjs",
+    "mcp/browser-broker-domain.mjs",
+    "mcp/catalog.mjs",
+    "mcp/cli.mjs",
+    "mcp/entrypoint.mjs",
+    "mcp/cli-commands/http.mjs",
+    "mcp/cli-commands/ui.mjs",
+    "mcp/cli-commands/update.mjs",
+    "mcp/cli-commands/doctor.mjs",
+    "mcp/mcp-http.mjs",
+    "mcp/mcp-http-legacy.mjs",
+    "mcp/mcp-http-modern.mjs",
+    "mcp/management-ui.mjs",
+    "mcp/management-library.mjs",
+    "mcp/learned-catalog.mjs",
+    "mcp/config.mjs",
+    "mcp/control-channel.mjs",
+    "mcp/data-paths.mjs",
+    "mcp/devtools-importer.mjs",
+    "mcp/desktop-arbiter.mjs",
+    "mcp/diagnostics.mjs",
+    "mcp/experience.mjs",
+    "mcp/file-lock.mjs",
+    "mcp/experience-learner.mjs",
+    "mcp/learned-index.mjs",
+    "mcp/mcp-request-context.mjs",
+    "mcp/mcp-stdio-modern.mjs",
+    "mcp/overlay-strings.mjs",
+    "mcp/page-values.mjs",
+    "mcp/policy.mjs",
+    "mcp/progress-summary.mjs",
+    "mcp/protocol.mjs",
+    "mcp/observation-budget.mjs",
+    "mcp/server.mjs",
+    "mcp/schema-compat.mjs",
+    "mcp/scoped-state.mjs",
+    "mcp/session-tools.mjs",
+    "mcp/standalone-runtime.mjs",
+    "mcp/stop-ledger.mjs",
+    "mcp/tool-executor.mjs",
+    "mcp/test-cases.mjs",
+    "mcp/workflow-recorder.mjs",
+    "mcp/workflow-schema.mjs",
+    "mcp/workflow-refs.mjs",
+    "mcp/settings-schema.mjs",
+    "mcp/settings.mjs",
+    "mcp/takeover.mjs",
+    "mcp/update-guard.mjs",
+    "mcp/npm-update.mjs",
+    "mcp/visual-controls.mjs",
+    "mcp/vision-check.mjs",
+    "mcp/vision-broker-domain.mjs",
+    "client/strings/en.json",
+    "client/strings/zh.json",
+    "scripts/visual-controls.py",
+    "scripts/vision-parser.py",
+    "scripts/vision_glyphs.py",
+    "scripts/windows-uia.ps1",
+    "scripts/background-desktop.ps1",
+    "scripts/workflow-local.mjs",
+    "extension/manifest.json",
+    "extension/page-operations.js",
+    "extension/debug-policy.js",
+    "extension/tab-access.js",
+    "extension/browser-tools.js",
+    "extension/task-tab-groups.js",
+    "extension/task-downloads.js",
+    "extension/library.html",
+    "extension/library.js",
+    "extension/library-requests.js",
+    "extension/library.css",
+    "extension/sw.js",
+    "extension/popup.html",
+    "extension/popup.js",
+    "extension/popup-update.js",
+    "extension/icons/icon-16.png",
+    "extension/icons/icon-32.png",
+    "extension/icons/icon-48.png",
+    "extension/icons/icon-128.png",
+    "extension/_locales/en/messages.json",
+    "extension/_locales/zh_CN/messages.json",
+    "extension-host/host.mjs",
+    "extension-host/browser-host.cs",
+    "scripts/windows-takeover.ps1",
+    "scripts/windows-takeover.cs",
+    "scripts/windows-clipboard.cs",
+    "scripts/native-loader.ps1",
+    "scripts/wcu-data-paths.ps1",
+    "scripts/check-extension-storage.ps1",
+    "scripts/native/wcu-clipboard-netfx.dll",
+    "scripts/native/wcu-control-netfx.exe",
+    "scripts/native/wcu-ipc-netfx.exe",
+    "scripts/native/wcu-native-netfx.dll",
+    "scripts/native/wcu-ocr-netfx.dll",
+    "scripts/native/wcu-takeover-netfx.dll",
+    "scripts/native/manifest.json",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD_PARTY.md",
+    "mcp/control-directory.mjs",
+    "mcp/stdio-config.mjs",
+    "scripts/build-native.ps1",
+    "docs/wiki/ATTRIBUTION.md",
+    "docs/wiki/Home.md",
+    "docs/wiki/app-technology-matrix.md",
+    "docs/wiki/architecture.md",
+    "docs/wiki/windows-platform.md",
+    "docs/wiki/mcp-tools.md",
+    "docs/wiki/safety.md",
+    "skills/computer-use/SKILL.md",
+    "skills/computer-use/agents/openai.yaml",
+    "skills/computer-use/references/browser.md",
+    "skills/computer-use/references/desktop.md",
+    "skills/computer-use/references/learning.md",
+    "skills/computer-use/references/recovery.md"
+  ],
+  "exports": {
+    "./mcp/server.mjs": "./mcp/server.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "selftest": "node mcp/server.mjs --self-test",
+    "mcp-test": "node test/mcp-test.mjs",
+    "test": "node test/run-tests.mjs",
+    "e2e": "node test/notepad-e2e.mjs",
+    "prepack": "node scripts/check-build.mjs",
+    "check:build": "node scripts/check-build.mjs",
+    "check:pack": "node scripts/check-build.mjs --pack",
+    "assets:render": "node assets/render.mjs",
+    "check:assets": "node assets/render.mjs --check",
+    "check:docs": "node scripts/check-docs.mjs",
+    "build:native": "powershell.exe -NoProfile -File scripts/build-native.ps1",
+    "test:smoke": "node test/stdio-smoke.mjs",
+    "bench:startup": "node test/measure-tool-context.mjs --startup",
+    "bench:broker": "node test/bench-broker.mjs",
+    "bench:browser": "node test/bench-browser.mjs",
+    "bench:firefox": "node test/bench-firefox.mjs",
+    "test:parity": "python docs/design/tools/check_parity_coverage.py --expect-browser-session",
+    "test:parity:negatives": "python docs/design/tools/check_parity_coverage.py --self-test-negatives",
+    "test:clients": "node test/m1-client-matrix.mjs",
+    "test:concurrency": "node test/e2e/m1-concurrency-scenarios.mjs",
+    "test:e2e": "node test/e2e/run-e2e.mjs",
+    "test:safe": "node test/run-tests.mjs --tier=zero-desktop",
+    "test:win32-native": "node test/run-tests.mjs --tier=win32-native",
+    "test:m1": "node test/m1-gates.mjs --strict",
+    "test:m1:strict": "node test/m1-gates.mjs --strict",
+    "test:m2": "node test/m2-gates.mjs",
+    "test:m2:strict": "node test/m2-gates.mjs --strict",
+    "test:m3": "node test/m3-gates.mjs",
+    "test:m3:strict": "node test/m3-gates.mjs --strict",
+    "bench:golden": "node test/measure-tool-context.mjs --compare-baseline"
+  },
+  "wcuPackaging": {
+    "schemaVersion": 1,
+    "noWildcardsInFiles": true,
+    "lockedVersions": {
+      "optionalDependencies": {
+        "@modelcontextprotocol/server": "2.5.0"
+      },
+      "devDependencies": {
+        "electron": "44.0.0",
+        "semver": "7.8.5"
+      }
+    },
+    "fileSlots": {
+      "A": {
+        "owner": "A",
+        "pathRules": [
+          "mcp/{broker,broker-client,broker-protocol,native-helpers,background-desktop,desktop-arbiter,stop-ledger,takeover,overlay-strings,approval}.mjs",
+          "scripts/{background-desktop,windows-uia,windows-takeover,native-loader,wcu-data-paths,win-ipc-bridge,build-native}.ps1",
+          "scripts/{windows-clipboard,windows-takeover,win-control-host}.cs",
+          "scripts/native/{wcu-clipboard-netfx,wcu-native-netfx,wcu-ocr-netfx,wcu-takeover-netfx}.dll",
+          "scripts/native/{wcu-ipc-netfx,wcu-control-netfx}.exe",
+          "scripts/native/manifest.json"
+        ],
+        "reserved": [
+          { "path": "mcp/broker.mjs", "phase": "M2", "entry": "broker" },
+          { "path": "mcp/broker-client.mjs", "phase": "M2" },
+          { "path": "mcp/broker-protocol.mjs", "phase": "M2" },
+          { "path": "scripts/win-ipc-bridge.ps1", "phase": "M2" }
+        ]
+      },
+      "B": {
+        "owner": "B",
+        "pathRules": [
+          "mcp/browser*.mjs",
+          "mcp/{page-values,public-suffix-list,workflow-recorder}.mjs",
+          "extension/**",
+          "extension-host/{host.mjs,browser-host.cs}",
+          "scripts/check-extension-storage.ps1"
+        ],
+        "reserved": [
+          { "path": "mcp/browser-broker-domain.mjs", "phase": "M2" }
+        ]
+      },
+      "D1": {
+        "owner": "D1",
+        "pathRules": [
+          "mcp/{server,cli,standalone-runtime,config,settings,settings-schema,stdio-config,data-paths,control-channel,control-directory,session-tools,catalog,protocol,tool-executor,mcp-request-context,mcp-stdio-modern,schema-compat,observation-budget,policy,file-lock,app-runtime,management-service}.mjs"
+        ],
+        "reserved": [
+          { "path": "mcp/app-runtime.mjs", "phase": "M2" },
+          { "path": "mcp/management-service.mjs", "phase": "M2" }
+        ]
+      },
+      "D2": {
+        "owner": "D2",
+        "pathRules": [
+          "mcp/{mcp-http,mcp-http-legacy,mcp-http-modern,management-ui,management-library,diagnostics,npm-update,update-guard}.mjs",
+          "mcp/cli-commands/{http,ui,doctor,update}.mjs",
+          "client/strings/{en,zh}.json"
+        ],
+        "reserved": [
+          { "path": "mcp/mcp-http.mjs", "phase": "M2" },
+          { "path": "mcp/mcp-http-legacy.mjs", "phase": "M2" },
+          { "path": "mcp/mcp-http-modern.mjs", "phase": "M2", "optionalSdk": true },
+          { "path": "mcp/management-ui.mjs", "phase": "M2" },
+          { "path": "mcp/management-library.mjs", "phase": "M4" },
+          { "path": "mcp/cli-commands/http.mjs", "phase": "M2" },
+          { "path": "mcp/cli-commands/ui.mjs", "phase": "M2" },
+          { "path": "mcp/cli-commands/doctor.mjs", "phase": "M2" },
+          { "path": "mcp/cli-commands/update.mjs", "phase": "M3" }
+        ]
+      },
+      "E": {
+        "owner": "E",
+        "pathRules": [
+          "mcp/{visual-controls,vision-check,vision-broker-domain}.mjs",
+          "scripts/{visual-controls,vision-parser,vision_glyphs}.py"
+        ],
+        "reserved": [
+          { "path": "mcp/vision-broker-domain.mjs", "phase": "M2" }
+        ]
+      },
+      "F": {
+        "owner": "F",
+        "pathRules": [
+          "mcp/{activity,progress-summary,experience,experience-learner,learned-index,learned-catalog,scoped-state,test-cases,workflow-schema,workflow-refs,devtools-importer}.mjs",
+          "scripts/workflow-local.mjs"
+        ],
+        "reserved": []
+      }
+    }
+  },
+  "keywords": [
+    "mcp",
+    "computer-use",
+    "windows",
+    "uia",
+    "desktop-automation"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xshu-hub/computer-use-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xshu-hub/computer-use-mcp/issues"
+  },
+  "homepage": "https://github.com/xshu-hub/computer-use-mcp#readme",
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "win32",
+    "linux"
+  ],
+  "license": "MIT",
+  "optionalDependencies": {
+    "@modelcontextprotocol/server": "2.5.0"
+  },
+  "devDependencies": {
+    "electron": "44.0.0",
+    "semver": "7.8.5"
+  }
+}

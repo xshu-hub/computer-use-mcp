@@ -1,0 +1,97 @@
+{
+  "name": {
+    "message": "Computer Use MCP 浏览器连接扩展"
+  },
+  "description": {
+    "message": "Computer Use MCP 浏览器连接扩展，将当前 Chromium 浏览器标签页连接到本地电脑操控 MCP 服务。"
+  },
+  "state_off": {
+    "message": "未连接到电脑操控"
+  },
+  "state_waiting": {
+    "message": "等待电脑操控连接"
+  },
+  "state_connected": {
+    "message": "已连接到电脑操控"
+  },
+  "state_working": {
+    "message": "电脑操控正在操作"
+  },
+  "state_paused": {
+    "message": "已暂停"
+  },
+  "popup_working": {
+    "message": "正在操作 $COUNT$ 个标签页",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "popup_stop": {
+    "message": "停止"
+  },
+  "popup_allow": {
+    "message": "允许电脑操控控制这个浏览器"
+  },
+  "popup_waiting_hint": {
+    "message": "请启动 Computer Use MCP，并确认设置中已开启“浏览器扩展”。"
+  },
+  "popup_off_missing": {
+    "message": "请在 Computer Use MCP 中完成浏览器扩展配置，并开启“浏览器扩展”。"
+  },
+  "popup_off_hint": {
+    "message": "请启动 Computer Use MCP，并在设置中开启“浏览器扩展”。"
+  },
+  "popup_paused_hint": {
+    "message": "打开下面的开关，才能让电脑操控使用这个浏览器。"
+  },
+  "library_open": { "message": "查找网页和下载文件" },
+  "library_pending": { "message": "查看搜索请求" },
+  "library_options": { "message": "浏览器快捷入口" },
+  "library_panel": { "message": "在侧栏打开查找" },
+  "library_menu": { "message": "在右键菜单显示查找入口" },
+  "library_context": { "message": "查找网页和下载文件" },
+  "library_unavailable": { "message": "请在普通浏览窗口里打开此菜单。" },
+  "popup_companion": {
+    "message": "需要 Windows 版 Computer Use MCP"
+  },
+  "popup_companion_link": {
+    "message": "computer-use-mcp 本地配套宿主"
+  },
+  "popup_companion_link_edge_store": {
+    "message": "computer-use-mcp 本地配套宿主"
+  },
+  "popup_allow_tab": {
+    "message": "允许操作此标签页"
+  },
+  "tab_approval_hint": {
+    "message": "在此标签页打开“$NAME$”，然后点“$ACTION$”。",
+    "placeholders": { "name": { "content": "$1" }, "action": { "content": "$2" } }
+  },
+  "popup_tab_error": {
+    "message": "请回到要授权的网页，重新打开扩展菜单。"
+  },
+  "state_recording": {
+    "message": "正在示范学习"
+  },
+  "popup_recording": {
+    "message": "正在示范学习（REC）"
+  },
+  "popup_stop_record": {
+    "message": "停止录制"
+  },
+  "popup_recording_hint": {
+    "message": "仅记录 $ORIGIN$ 的步骤，不记输入内容。",
+    "placeholders": { "origin": { "content": "$1" } }
+  },
+  "popup_recording_blocked": {
+    "message": "示范期间已拦截自动操作，请继续手动演示或点击停止录制。"
+  },
+  "popup_allow_record": {
+    "message": "允许示范录制此标签页"
+  },
+  "popup_record_note": {
+    "message": "只记步骤，不授权自动操作，跨站自动停。"
+  },
+  "record_approval_hint": {
+    "message": "在此标签页打开“$NAME$”，然后点“$ACTION$”。",
+    "placeholders": { "name": { "content": "$1" }, "action": { "content": "$2" } }
+  }
+}

@@ -1,0 +1,107 @@
+# 浏览器选择与排障
+
+[设置指南](computer-use-settings.md) · [Firefox 使用说明](browser-bidi.md) · [扩展隐私说明](browser-extension-privacy.md) · [工作流指南](workflow-recording-design.md) · [订单与表单示例](../assets/README.md) · [并发实测](impl/browser-performance.md)
+
+Computer Use MCP 既可以启动专用浏览器，也可以通过 Browser Connector `0.1.3` 连接用户明确授权的个人浏览器标签页。需要在多个任务中并行操作时，优先使用专用浏览器并配合独立的 `browserSession`；仅当任务依赖个人浏览器的已有登录时，再选择扩展连接。
+
+下文命令默认使用安装后的 `computer-use-mcp`；在源码目录中可将 `computer-use-mcp` 替换为 `node .\mcp\cli.mjs`。
+
+## 选择浏览器
+
+| `browser.app` 或 `WCU_BROWSER_APP` | 选择方式 |
+| --- | --- |
+| `default` | 优先使用 Windows 默认的 Chrome 或 Edge，否则从已安装的兼容 Chromium 浏览器中选择。Firefox 需显式选择。 |
+| `chrome` / `edge` | 选择指定的 Chromium 浏览器。 |
+| `firefox` | 查找已注册的 Firefox 系浏览器（优先检查 Windows 默认浏览器 ProgId，再查找 `App Paths`）。 |
+| `custom` | 在 `browser.path` 指定可执行文件绝对路径，或设置 `WCU_BROWSER_EXE`。便携版通常需选此项。 |
+
+服务会读取程序旁或其 `browser` 子目录中的 `application.ini`，依据应用 ID 识别 Firefox 系程序。Firefox 自动启动仅支持无头模式；需要可见窗口或手工登录时请选择 Chromium。详情见[Firefox 使用说明](browser-bidi.md)。
+
+```powershell
+computer-use-mcp config show
+computer-use-mcp browser check "C:\Program Files\Google\Chrome\Application\chrome.exe"
+computer-use-mcp doctor
+```
+
+请将示例路径替换为本机安装路径。`browser check` 会使用临时配置检测可执行文件能否启动并提供自动化连接。`health` 与 `list_windows` 会报告当前浏览器连接状态；专用浏览器尚未启动时显示 `notStarted` 属正常状态。
+
+## 先打开一个专用标签页
+
+在 MCP 客户端中调用 `windows_computer_use_set_value`，传入独立 `browserSession` 与 `agent:new-tab`：
+
+```json
+{"browserSession":"orders-a","elementId":"agent:new-tab","value":"https://example.com/"}
+```
+
+从返回结果读取 `opened.id`。后续调用 `windows_computer_use_accessibility_tree`、`snapshot`、`click` 或 `batch` 时，继续使用同一个 `browserSession` 并将该 ID 填入 `browserTab`。第二个并行任务可使用 `orders-b`；不要跨会话混用标签页 ID 或元素 ID。
+
+- `agent:new-tab` 明确在专用浏览器中新建标签页；默认工作区中的 `new-tab` 可优先使用已连接的个人浏览器。
+- `list_windows` 返回各浏览器及当前工作区可见的标签页（每个浏览器最多展示前 40 项，超出由 `moreTabs` 标明）。指定某个浏览器新建标签页时，使用该条目公布的 `newTab` 标识（`<browserId>:new-tab`）。
+- 不同标签页可并发执行；同一标签页上的操作按序排队。独立的 `wait_for` 会在轮询间隙释放队列，`batch` 执行期间持续持有该标签页。
+- 命名会话中的 `screenshot` 与带图 `snapshot` 按浏览器共享 `concurrency.maxConcurrentScreenshots` 配额（默认 4）。
+- 任务结束后，向 `windows_computer_use_close_window` 仅传入具名 `browserSession` 可关闭并释放该工作区。若连接异常断开，先核查上次操作是否已生效，再决定是否重做。
+
+## 识别正在操作的窗口和标签页
+
+![专用浏览器正在勾选本地演示页面上的订单 42](../assets/browser/window-zh.png)
+
+在支持自定义主题的 Chromium 浏览器中，专用窗口使用浅蓝色边框。浏览器版本和系统主题可能影响颜色。登录前请核对窗口和地址栏中的站点。
+
+- **正在操作**的标签页临时显示 Computer Use MCP 图标。浅蓝色指针标出目标，点击时会出现圆环。系统启用“减少动态效果”后，指针直接定位并省略圆环动画。
+- **操作结束**后，指针消失，标签页恢复网站图标。网页弹窗可能让恢复时间延后。指针不会拦截鼠标操作，也不会出现在 MCP 返回的网页截图里。
+- **个人浏览器**保留自己的主题。Browser Connector 会将它新建的任务标签页放入青色 `MCP` 组，已有标签页保留原来的分组。
+- **无头模式**没有窗口。通过 `list_windows` 核对工作区和标签页，用 `snapshot` 检查页面结果。
+
+## 选择是否保留登录
+
+专用浏览器默认使用临时配置（`browser.signIn=false`）。如需在专用浏览器中保留登录状态，请按最小信任范围配置：
+
+- 开启 `browser.signIn=true` 保留登录；默认范围 `browser.signInMode="all"`。
+- 推荐设置 `browser.signInMode="allowlist"` 并通过 `browser.signInSites` 限定站点，域名匹配方式由 `browser.signInMatch` 控制（默认 `subdomains`，可选 `exact`、`site`）。
+- 白名单模式下默认各站点相互隔离（`browser.signInIsolation="isolated"`）。确需跨域单点登录时，再显式设置 `browser.signInIsolation="shared"`，并将应用站点与身份提供方同时加入白名单；切勿让不互信的站点共享同一配置。
+- 默认临时模式下，不同命名 `browserSession` 使用独立的浏览器上下文，同一工作区内的标签页按浏览器规则共享 Cookie。
+- 开启持久化后，默认的 `concurrency.signInPolicy="share_tabs"` 允许命名工作区使用同一配置的登录态。若命名任务需要独立的临时环境，可设为 `"ephemeral_context"`。若多个账号都要保留登录，请为每个账号使用单独的 `WCU_BROWSER_PROFILE` 目录。
+- 短时运行的客户端应在退出前等待 `close_window` 完成。专用无头浏览器仅剩启动空白页且没有其他客户端或命名工作区使用时，会在返回前正常关闭，便于浏览器保存最近的站点状态。
+- 自定义路径的 Chromium / Firefox 程序按可执行文件路径区分持久化配置，更换路径后可能需要重新登录。
+
+查看或清理已保留的登录配置：
+
+```powershell
+computer-use-mcp browser signins list
+computer-use-mcp browser signins prepare-clear
+computer-use-mcp browser signins clear
+```
+
+## 使用 Browser Connector
+
+1. 确认 `browser.extension` 已开启，运行 `computer-use-mcp browser extension install`（也可在 `computer-use-mcp ui` 管理页的浏览器分组中操作）。使用自定义浏览器前，请先保存 `browser.app="custom"` 与 `browser.path`。
+2. 在浏览器的扩展管理页开启「开发者模式」，加载安装结果中 `extension` 字段所指的已解压目录。请使用当前配套的 **Browser Connector 0.1.3**。存在未完成任务时，先等待任务结束，再在扩展工具栏应用更新或在扩展管理页重新加载。
+3. 启动 MCP 服务，点击浏览器工具栏中的扩展图标核对连接状态，或运行 `computer-use-mcp browser extension status` 检查本机主机注册与连接诊断。
+4. 首次操作已有标签页时，切换到该标签页，在扩展菜单核对站点并点击授权。跨来源导航、关闭标签页、停止或断连后需重新授权；工作流示范录制需单独授权。详见[扩展隐私说明](browser-extension-privacy.md)。
+
+- 若状态显示 `waiting_for_server`，请确认 MCP 服务正在运行、`browser.extension` 已开启，且 Windows 账户与当前浏览器配置一致。
+- 使用已解压的开发版时，若 Edge 重启后找不到扩展，请在同一个配置的 `edge://extensions/` 页面检查开发人员模式和扩展开关。仅通过启动参数加载的开发版在下次启动时可能被 Edge 停用。扩展标签页沿用该浏览器配置的 Cookie，已有标签页断连后仍需重新授权。
+- 安装主机时若提示目录权限过宽，请改用当前 Windows 账户专用的本地 NTFS 目录，并检查父目录继承权限。
+- 停用扩展时，先运行 `computer-use-mcp browser extension uninstall` 移除本机主机注册，再在浏览器中移除扩展。
+
+## 启动与连接故障
+
+| 现象 / 错误码 | 排查方式 |
+| --- | --- |
+| 找不到可执行文件 | 核对 `browser.app`、`browser.path` 与当前账户安装路径；便携版请直接运行 `browser check` 验证。 |
+| `BROWSER_POLICY_BLOCKED` | Firefox 的 `DisableDeveloperTools` 等策略会阻止 WebDriver BiDi 启动。打开 `about:policies` 核对生效策略，受管设备联系管理员。 |
+| 退出码 `3221225781` / `0xC0000135` | 缺少运行库 DLL，请安装或修复 Microsoft Visual C++ 2015–2022 x64 运行库。 |
+| `spawn UNKNOWN` | 核对可执行文件签名及 Windows 应用控制策略，优先使用已签名且允许运行的版本。 |
+| `BROWSER_PROFILE_BUSY` / `BROWSER_PROFILE_IN_USE` | 确认是否仍有其他任务或残留浏览器进程占用该配置；等待原任务正常退出或改用空闲目录，勿手工删除使用中的锁文件。 |
+| `BROWSER_VISIBILITY_CONFLICT` | 已运行的持久化专用浏览器处于另一种窗口可见模式。确认共享任务全部结束后，再切换 `browser.visible`。 |
+| `BROWSER_TAB_NOT_FOUND` / `BROWSER_ELEMENT_STALE` | 在同一连接和 `browserSession` 下重新调用 `list_windows` 获取标签页 ID；页面导航或刷新后重新观察页面获取新元素 ID。 |
+| `BROWSER_BUSY` / `BROWSER_SESSION_LIMIT_REACHED` / `BROWSER_TAB_LIMIT_REACHED` | 检查并发配额、未关闭的具名工作区、长批次或大量并发截图，优先释放已完成的工作区。 |
+| `COMPUTER_USE_STOPPED_BY_USER` | 本轮任务已被用户急停。停止继续操作，等用户明确要求恢复后再继续。 |
+
+### 其他连接方式与环境注意
+
+- **远程调试连接（`browser.attachUser`）**：默认关闭。开启后连接运行中的 Chrome / Edge 需在浏览器内明确确认，且开放范围大于扩展按页授权；日常应优先使用 Browser Connector。
+- **外部端点（`browser.cdpUrl` / `browser.bidiUrl`）**：仅建议指向本机专用自动化实例，不要暴露给不可信程序或指向日常个人配置。
+- **WSL2 环境**：在 WSL 中启动可见 Linux 浏览器需要可用的显示环境；若将文件交给 Windows 浏览器上传，须提供该浏览器可访问且位于 `browser.allowedUploadRoots` 允许范围内的路径。
+
+导出或分享诊断信息前，请先检查并清除个人路径、站点地址、账号信息与含敏感内容的截图。数据根目录位置见[设置指南](computer-use-settings.md)。

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Computer Use MCP · Workflow</title>
+  <link rel="stylesheet" href="diagram.css">
+  <script defer src="diagram.js"></script>
+</head>
+<body>
+  <main class="figure workflow">
+    <header>
+      <img src="../icon.svg" width="50" height="50" alt="">
+      <div>
+        <div class="product">Computer Use MCP</div>
+        <h1 data-en="Parallel lookups, one desktop">并行查单，依次录入</h1>
+      </div>
+      <div class="header-note">
+        <b data-en="Workflow example">工作流程示例</b>
+        <span data-en="Two orders · one workbook">两笔订单 · 一张表格</span>
+      </div>
+    </header>
+
+    <ol class="steps">
+      <li>
+        <h2 data-en="Give each task its own session">为每个任务分配独立会话</h2>
+        <p data-en="Set a different browserSession for each task. Use agent:new-tab to open a dedicated tab.">为两个任务分别指定不同的 browserSession，并用 agent:new-tab 打开专用标签页。</p>
+      </li>
+      <li>
+        <h2 data-en="Read both tabs in parallel">并行读取两个标签页</h2>
+        <p data-en="Use the returned tab ID for each lookup. Actions on the same tab run in order.">每个任务使用自己收到的标签页 ID，同一标签页内的操作依次执行。</p>
+        <div class="windows">
+          <article class="window panel">
+            <div class="titlebar">
+              <i data-icon="tab"></i>
+              <b data-en="Session A">会话 A</b>
+              <span class="controls"></span>
+            </div>
+            <div class="order">
+              <i data-icon="parcel"></i><b data-en="Order #1042">订单 #1042</b>
+              <span class="status"><i data-icon="check"></i><span data-en="Shipped">已发货</span></span>
+            </div>
+            <div class="sequence">
+              <span data-en="Find order">定位订单</span><i data-icon="arrow"></i>
+              <span data-en="Read status">读取状态</span><i data-icon="arrow"></i>
+              <span data-en="Verify">核对结果</span>
+            </div>
+          </article>
+          <article class="window panel">
+            <div class="titlebar">
+              <i data-icon="tab"></i>
+              <b data-en="Session B">会话 B</b>
+              <span class="controls"></span>
+            </div>
+            <div class="order">
+              <i data-icon="parcel"></i><b data-en="Order #1043">订单 #1043</b>
+              <span class="status pending"><i data-icon="clock"></i><span data-en="Pending">待发货</span></span>
+            </div>
+            <div class="sequence">
+              <span data-en="Find order">定位订单</span><i data-icon="arrow"></i>
+              <span data-en="Read status">读取状态</span><i data-icon="arrow"></i>
+              <span data-en="Verify">核对结果</span>
+            </div>
+          </article>
+        </div>
+      </li>
+      <li>
+        <h2 data-en="Update the workbook one row at a time">逐行更新桌面表格</h2>
+        <p data-en="Both tasks share the physical keyboard, mouse and clipboard. Only one can use them at a time.">两个任务共用真实键鼠和剪贴板。完成一笔订单的录入后，再处理下一笔。</p>
+        <div class="write-order">
+          <i data-icon="keyboard"></i>
+          <b data-en="Desktop input">桌面输入</b>
+          <i data-icon="arrow"></i>
+          <div class="entry"><span>1</span><b>#1042</b><span data-en="Shipped">已发货</span></div>
+          <i data-icon="arrow"></i>
+          <div class="entry"><span>2</span><b>#1043</b><span data-en="Pending">待发货</span></div>
+          <i data-icon="arrow"></i>
+          <i data-icon="sheet"></i>
+        </div>
+      </li>
+    </ol>
+  </main>
+</body>
+</html>

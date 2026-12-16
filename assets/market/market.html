@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Computer Use MCP 项目配图</title>
+<style>
+  :root {
+    --ink: #11233f;
+    --slate: #485f76;
+    --accent: #0e65b8;
+    --sky: #4287d5;
+    --amber: #f4a344;
+    --line: #d1e3e6;
+    --paper: #f5fafb;
+    --zh: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --ui: "Segoe UI", Arial, sans-serif;
+    --shadow: 0 26px 55px -21px #103c5438, 0 6px 12px -6px #13395012;
+  }
+  * { box-sizing: border-box; }
+  body, h1, h2, h3, p, figure, ol { margin: 0; padding: 0; }
+  body { color: var(--ink); font: 26px/1.5 var(--zh); background: white; }
+  main {
+    width: 1500px; height: 1000px; position: relative; isolation: isolate;
+    background: radial-gradient(ellipse at 88% 100%, #d7e8fb, transparent 51%),
+      linear-gradient(120deg, #f7fbfc, #eef6f8);
+  }
+  .symbols { position: absolute; width: 0; height: 0; }
+  .icon {
+    display: inline-block; flex: none; width: 32px; height: 32px; fill: none;
+    stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8;
+  }
+  header, .brand, .edition, .index { display: flex; align-items: center; }
+  header { position: absolute; top: 48px; left: 72px; right: 72px; justify-content: space-between; }
+  .brand { gap: 16px; font: 650 31px/1.1 var(--ui); letter-spacing: -.65px; }
+  .brand img { width: 53px; height: 53px; }
+  .edition { color: var(--slate); gap: 24px; font-weight: 500; font-size: 22px; }
+  .edition::after { content: ""; height: 23px; width: 1px; background: #aababf; order: 1; }
+  .index { order: 2; gap: 12px; font: 500 23px/1 var(--ui); font-variant-numeric: tabular-nums; }
+  .index b { font: 700 27px/1 var(--ui); color: var(--accent); }
+  .index span { color: #95abb3; }
+  h1 { font-size: 72px; line-height: 1.28; font-weight: 700; letter-spacing: -2px; }
+  h1 em { color: var(--accent); font-style: normal; }
+  .intro { position: absolute; top: 145px; width: 100%; text-align: center; }
+  .intro p { margin-top: 18px; color: var(--slate); font-size: 29px; letter-spacing: .1px; }
+  .intro.tight { top: 127px; }
+  .intro.tight h1 { font-size: 62px; }
+  .intro.tight p { margin-top: 10px; font-size: 26px; }
+  .dot-field {
+    position: absolute; inset: 290px 0 0; z-index: -1;
+    background: radial-gradient(#3279ad38 1.6px, transparent 1.8px) 0 0 / 26px 26px;
+    mask-image: radial-gradient(ellipse, black 10%, transparent 71%);
+  }
+  .dark {
+    color: white; --slate: #bcd1df; --accent: #88bdff;
+    background: radial-gradient(ellipse at 90% 65%, #124e94, transparent 46%),
+      linear-gradient(135deg, #11233f 25%, #102c43);
+  }
+  .dark .dot-field { background-image: radial-gradient(#99bef540 1.6px, transparent 1.8px); }
+  .dark .edition::after { background: #638698; }
+
+  /* 1. One client forks into three independent tab groups. */
+  .parallel { background: radial-gradient(ellipse at 50% 72%, #d4e6fb, transparent 69%), #f6fafc; }
+  .hub {
+    position: absolute; left: 603px; top: 352px; width: 294px; height: 85px;
+    display: flex; align-items: center; justify-content: center; gap: 18px;
+    background: var(--ink); color: white; border-radius: 23px; font-weight: 600;
+    box-shadow: 0 12px 25px -9px #11233f46, inset 0 1px 1px #ffffff38;
+  }
+  .hub .icon { color: #88bdff; width: 39px; height: 39px; }
+  .routes { position: absolute; top: 433px; left: 240px; width: 1020px; height: 128px; }
+  .workspaces { position: absolute; top: 550px; left: 91px; display: flex; gap: 38px; }
+  .workspace { width: 414px; text-align: center; }
+  .mini {
+    height: 259px; border: 2px solid #d0e1e4; border-radius: 21px; background: white;
+    box-shadow: var(--shadow);
+  }
+  .mini .bar {
+    display: flex; align-items: center; height: 52px; padding: 0 18px; gap: 8px;
+    border-bottom: 1px solid #dbe8eb; background: #f9fbfc; border-radius: 20px 20px 0 0;
+  }
+  .bar i { display: block; height: 9px; width: 9px; border-radius: 50%; background: #bfced8; }
+  .bar span { flex: 1; margin: 0 24px; background: #e7f0f3; height: 14px; border-radius: 7px; }
+  .bar .icon { width: 21px; height: 21px; color: #83a0ad; }
+  .mini > svg { display: block; width: 100%; height: 203px; }
+  .workspace h2 { font-size: 33px; line-height: 1.4; margin-top: 32px; }
+  .workspace p { color: var(--slate); font: 500 22px/1.35 var(--ui); margin-top: 5px; }
+
+  /* All captures are shown at their native aspect ratio. */
+  .capture { position: absolute; background: white; box-shadow: var(--shadow);
+    padding: 10px; border-radius: 20px; border: 1px solid #d5e3e7; }
+  .capture img { display: block; height: auto; width: 100%; }
+  .center-shot { top: 285px; left: 50%; transform: translateX(-50%); width: max-content; }
+  .center-shot img { width: auto; max-width: 1240px; max-height: 650px; }
+  .orders { background: radial-gradient(ellipse at 20% 83%, #d5f1f1, transparent 51%), #f7fafc; }
+  .orders .dot-field, .tools .dot-field {
+    inset: 200px 0 0; mask-image: linear-gradient(transparent, black 35%, black 65%, transparent);
+  }
+  .columns { position: absolute; inset: 148px 72px 65px; display: flex; align-items: center; justify-content: space-between; }
+  .columns h1 { font-size: 63px; line-height: 1.32; }
+  .columns h1 em { display: block; }
+  .columns .copy { width: 422px; }
+  .steps { list-style: none; display: grid; row-gap: 34px; margin-top: 55px; }
+  .steps li { display: grid; grid-template-columns: 55px 1fr; gap: 19px; align-items: start; }
+  .steps .symbol {
+    display: grid; place-items: center; width: 55px; height: 55px;
+    border-radius: 17px; background: #ddeafb; color: var(--accent);
+  }
+  .steps h2 { font-size: 29px; line-height: 1.4; }
+  .steps p { font-size: 22px; margin-top: 6px; color: var(--slate); }
+  .dark .steps .symbol { background: #216ab759; }
+  .form .capture { width: 912px; position: relative; border: 0; box-shadow: 0 36px 95px -20px #03112eaa; }
+  .form .dot-field { inset: 90px 0 0 330px; }
+  .form .steps li { position: relative; }
+  .form .steps li:not(:last-child)::after {
+    content: ""; position: absolute; top: 66px; bottom: -22px;
+    left: 27px; width: 2px; background: #47869087;
+  }
+
+  /* 4. Desktop input and explicit stop controls. */
+  .desktop { background: radial-gradient(ellipse at 72% 65%, #d9f1f1, transparent 53%), var(--paper); }
+  .desktop .intro { top: 133px; }
+  .desktop .intro h1 { font-size: 68px; }
+  .desktop .intro p { margin-top: 16px; }
+  .desktop .diagram { position: absolute; top: 350px; left: 140px; width: 1220px; height: 405px; }
+  .queue { display: grid; gap: 18px; position: absolute; top: 19px; width: 453px; }
+  .queue figure {
+    display: flex; align-items: center; padding: 0 26px; gap: 18px;
+    height: 106px; border-radius: 20px; background: white; border: 1px solid var(--line);
+    box-shadow: 0 12px 28px -14px #234b612b;
+  }
+  .queue figure:first-child { background: var(--ink); color: white; border-color: transparent; }
+  .queue .icon { width: 37px; height: 37px; }
+  .queue strong { font-size: 28px; }
+  .queue span { display: flex; align-items: center; gap: 12px; margin-left: auto; font-size: 23px; color: var(--slate); }
+  .queue span::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--amber); }
+  .queue figure:first-child span { color: #9bc8ff; }
+  .queue figure:first-child span::before { background: #73b2fc; }
+  .queue-links { position: absolute; left: 451px; width: 256px; top: 0; height: 393px; }
+  .monitor { position: absolute; top: 0; right: 0; width: 520px; height: 397px; }
+  .stop {
+    position: absolute; left: 138px; right: 138px; top: 825px; display: flex; align-items: center;
+    gap: 27px; border-top: 1px solid #b9d5da; padding-top: 43px; justify-content: center;
+    font-size: 26px;
+  }
+  .stop > span { margin: 0 15px; width: 1px; height: 35px; background: #aec8d0; }
+  .stop kbd {
+    font: 700 28px var(--ui); line-height: 56px; background: white; padding: 0 22px;
+    border: 2px solid #aec7cd; border-bottom-width: 6px; border-radius: 14px;
+  }
+  .stop .icon { width: 47px; height: 47px; color: var(--accent); }
+
+  /* 5. Illustration of per-tab consent, separate from recording. */
+  .connector { background: radial-gradient(ellipse at 30% 57%, #d0e2f7, transparent 55%), #f7fafc; }
+  .connector .columns { inset: 145px 100px 72px; }
+  .connector .copy { width: 515px; }
+  .connector .dot-field { inset: 0 470px 0 0; }
+  .consent { width: 722px; height: 605px; position: relative; }
+  .browser {
+    width: 654px; height: 510px; background: white; border-radius: 28px;
+    border: 2px solid #cadfe5; box-shadow: var(--shadow);
+  }
+  .tabs {
+    display: flex; gap: 7px; padding: 14px 22px 0; height: 72px; align-items: center;
+    border-radius: 26px 26px 0 0; background: #e4eff2;
+  }
+  .tabs > * { height: 58px; padding: 0 28px; display: flex; gap: 13px; align-items: center; font-size: 22px; }
+  .tabs strong { background: white; border-radius: 15px 15px 0 0; color: var(--accent); }
+  .tabs span { color: #667e90; }
+  .tabs .icon { width: 25px; height: 25px; }
+  .tabs > .icon { padding: 0; margin-left: 10px; color: #7793a4; }
+  .browser .address { display: flex; gap: 23px; padding: 22px 27px; align-items: center; border-bottom: 1px solid #dfebee; }
+  .address > .icon { color: #7b96a7; width: 25px; }
+  .address > div { flex: 1; background: #f2f7f8; padding-left: 20px; display: flex; align-items: center; gap: 12px; height: 42px; border-radius: 13px; }
+  .address > div .icon { color: var(--accent); width: 21px; }
+  .address > div span { width: 162px; height: 11px; border-radius: 7px; background: #cedfe6; }
+  .address > img { width: 42px; height: 42px; }
+  .paper { width: 254px; position: absolute; top: 207px; left: 42px; }
+  .dialog {
+    position: absolute; right: 0; top: 167px; width: 477px; padding: 36px 35px 38px;
+    background: var(--ink); color: white; border-radius: 27px; box-shadow: 0 28px 50px -14px #11233f66;
+  }
+  .dialog::before { content: ""; position: absolute; right: 105px; top: -12px;
+    width: 28px; height: 28px; transform: rotate(45deg); background: var(--ink); }
+  .dialog h2 { font: 600 28px var(--ui); display: flex; align-items: center; gap: 15px; }
+  .dialog h2 .icon { color: #94c3ff; width: 36px; height: 36px; }
+  .dialog p { color: #c1d5df; margin: 26px 0 23px; font-size: 22px; }
+  .dialog div {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    font-size: 23px; font-weight: 600; height: 70px; border-radius: 14px;
+    background: #93c2ff; color: var(--ink);
+  }
+  .dialog div + div { background: transparent; color: white; border: 1px solid #7993a5; margin-top: 17px; }
+  .dialog .icon { width: 27px; }
+  .connector .steps { margin-top: 46px; }
+  .connector .steps li { gap: 22px; }
+  .connector .steps p { font-size: 23px; }
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="network" viewBox="0 0 24 24">
+    <rect x="7" y="2.5" width="10" height="6" rx="1.5"/><path d="M12 9v4M5 16v-3h14v3"/>
+    <rect x="2" y="16" width="6" height="5.5" rx="1.3"/><rect x="16" y="16" width="6" height="5.5" rx="1.3"/>
+  </symbol>
+  <symbol id="dots" viewBox="0 0 24 24">
+    <path d="M4 12h.1M12 12h.1M20 12h.1" stroke-width="3.7"/>
+  </symbol>
+  <symbol id="pencil" viewBox="0 0 24 24">
+    <path d="M15 5l4 4M4 16L17 3a1.6 1.6 0 0 1 2.3 0l1.7 1.7a1.6 1.6 0 0 1 0 2.3L8 20l-5 1zM14 21h7"/>
+  </symbol>
+  <symbol id="pointer" viewBox="0 0 24 24">
+    <path d="M10 10l12 4-5 2-2 5zM4 4l2 2M11 2v3m-9 6h3M4 18l2-2M18 4l-2 2"/>
+  </symbol>
+  <symbol id="check" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.5"/><path d="M7.5 12l3.1 3.1L17 8.9"/>
+  </symbol>
+  <symbol id="keyboard" viewBox="0 0 24 24">
+    <rect x="1.5" y="5" width="21" height="14" rx="3"/>
+    <path d="M5.5 9h.1M10 9h.1M14 9h.1M18.4 9h.1M5.5 12h.1M10 12h.1M14 12h.1M18.4 12h.1M8 15.2h8"/>
+  </symbol>
+  <symbol id="mouse" viewBox="0 0 24 24">
+    <rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>
+  </symbol>
+  <symbol id="clipboard" viewBox="0 0 24 24">
+    <path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/>
+    <rect x="9" y="2" width="6" height="5" rx="1.5"/><path d="M8 12h8M8 16h5"/>
+  </symbol>
+  <symbol id="corner" viewBox="0 0 24 24">
+    <rect x="2" y="3" width="20" height="15" rx="2.5"/><path d="M8 21h8M12 18v3M13 7h5v5M18 7l-7 7"/>
+  </symbol>
+  <symbol id="shield" viewBox="0 0 24 24">
+    <path d="M12 2l8 3v6c0 4.8-3.3 8.8-8 11-4.7-2.2-8-6.2-8-11V5zM8.5 11.5l2.3 2.3 4.8-4.8"/>
+  </symbol>
+  <symbol id="lock" viewBox="0 0 24 24">
+    <rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/>
+  </symbol>
+  <symbol id="tab" viewBox="0 0 24 24">
+    <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 10h20M11 4v6"/>
+  </symbol>
+  <symbol id="record" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="stop" viewBox="0 0 24 24">
+    <rect x="2" y="2" width="20" height="20" rx="6"/><rect x="8" y="8" width="8" height="8" rx="1"/>
+  </symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M10 5l-7 7 7 7M3 12h18"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24">
+    <path d="M20 4v6h-6m6-1a8.3 8.3 0 1 0-.4 7"/>
+  </symbol>
+</svg>
+
+<main>
+  <header>
+    <div class="brand"><img src="../icon.svg" alt="">Computer Use MCP</div>
+    <div class="edition"><span id="category"></span><div class="index"><b id="page"></b><span>/</span>06</div></div>
+  </header>
+  <div class="dot-field" aria-hidden="true"></div>
+</main>
+
+<template id="slide-1" data-theme="parallel" data-title="并行工作区">
+  <div class="intro">
+    <h1>一条连接，<em>并行处理多个任务</em></h1>
+    <p>每个任务使用自己的浏览器工作区，同一标签页上的操作按顺序执行。</p>
+  </div>
+  <svg class="routes" viewBox="0 0 1020 128" fill="none" aria-hidden="true">
+    <path d="M510 0v120M58 120V89q0-32 32-32h840q32 0 32 32v31" stroke="#7a9ed5" stroke-width="4"/>
+    <g fill="#0e65b8" stroke="#e8f1ff" stroke-width="5">
+      <circle cx="510" cy="57" r="11"/><circle cx="208" cy="57" r="9"/><circle cx="812" cy="57" r="9"/>
+    </g>
+    <path d="M47 100l11 11 11-11m430 0 11 11 11-11m430 0 11 11 11-11" stroke="#0e65b8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>
+  <div class="hub"><svg class="icon"><use href="#network"/></svg>MCP 客户端</div>
+  <div class="workspaces">
+    <div class="workspace">
+      <div class="mini">
+        <div class="bar"><i></i><i></i><i></i><span></span><svg class="icon"><use href="#dots"/></svg></div>
+        <svg viewBox="0 0 410 203" aria-hidden="true">
+          <rect x="23" y="75" width="364" height="53" rx="11" fill="#ddebfd"/>
+          <g fill="none" stroke="#c4d6df" stroke-width="3">
+            <rect x="39" y="37" width="23" height="23" rx="6"/><rect x="39" y="143" width="23" height="23" rx="6"/>
+          </g>
+          <rect x="38" y="89" width="25" height="25" rx="6" fill="#0e65b8"/>
+          <path d="M44 101l5 5 9-10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"/>
+          <g fill="none" stroke="#cbdce4" stroke-linecap="round" stroke-width="12">
+            <path d="M89 49h127M89 155h98M251 49h28M251 155h28"/>
+            <path d="M89 102h109M251 102h28" stroke="#7ea2d9"/>
+          </g>
+          <rect x="310" y="37" width="60" height="24" rx="12" fill="#fcead4"/>
+          <rect x="310" y="90" width="60" height="24" rx="12" fill="#4287d5"/>
+          <rect x="310" y="143" width="60" height="24" rx="12" fill="#dce7ed"/>
+        </svg>
+      </div>
+      <h2>复核订单</h2><p>browserSession = orders</p>
+    </div>
+    <div class="workspace">
+      <div class="mini">
+        <div class="bar"><i></i><i></i><i></i><span></span><svg class="icon"><use href="#dots"/></svg></div>
+        <svg viewBox="0 0 410 203" aria-hidden="true">
+          <g stroke="#b7cdd9" stroke-width="11" stroke-linecap="round">
+            <path d="M43 44h48M43 101h48M43 158h48"/>
+          </g>
+          <g fill="#f7fafb" stroke="#d9e6eb" stroke-width="2">
+            <rect x="125" y="24" width="246" height="40" rx="9"/>
+            <rect x="125" y="81" width="246" height="40" rx="9" fill="#f1f7ff" stroke="#4287d5" stroke-width="3"/>
+            <rect x="125" y="138" width="132" height="40" rx="9"/>
+          </g>
+          <path d="M145 44h137" stroke="#849dae" stroke-width="9" stroke-linecap="round"/>
+          <path d="M145 101h84" stroke="#7499d0" stroke-width="9" stroke-linecap="round"/>
+          <path d="M243 89v24" stroke="#0e65b8" stroke-width="3"/>
+          <rect x="272" y="138" width="99" height="40" rx="10" fill="#0e65b8"/>
+          <path d="M307 158h27m-8-8 8 8-8 8" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h2>填写申请</h2><p>browserSession = form</p>
+    </div>
+    <div class="workspace">
+      <div class="mini">
+        <div class="bar"><i></i><i></i><i></i><span></span><svg class="icon"><use href="#dots"/></svg></div>
+        <svg viewBox="0 0 410 203" aria-hidden="true">
+          <path d="M39 54h332M39 106h332M39 158h332" stroke="#e4edf1" stroke-width="2"/>
+          <g fill="#c5d8ee">
+            <rect x="55" y="116" width="36" height="43" rx="6"/><rect x="122" y="84" width="36" height="75" rx="6"/>
+            <rect x="188" y="98" width="36" height="61" rx="6"/><rect x="255" y="63" width="36" height="96" rx="6"/>
+            <rect x="322" y="83" width="36" height="76" rx="6" fill="#a0c0f4"/>
+          </g>
+          <path d="M73 95l67-43 66 20 67-36 67 12" fill="none" stroke="#0e65b8" stroke-width="5" stroke-linejoin="round"/>
+          <g stroke="white" stroke-width="4" fill="#0e65b8">
+            <circle cx="73" cy="95" r="8"/><circle cx="140" cy="52" r="8"/><circle cx="206" cy="72" r="8"/>
+            <circle cx="273" cy="36" r="8"/><circle cx="340" cy="48" r="10" fill="#f4a344"/>
+          </g>
+        </svg>
+      </div>
+      <h2>查看报表</h2><p>browserSession = report</p>
+    </div>
+  </div>
+</template>
+
+<template id="slide-2" data-theme="orders" data-title="订单复核 · 本地演示数据">
+  <div class="intro tight">
+    <h1>找到<em>订单 42</em>，勾选并核对结果</h1>
+    <p>按订单号定位复选框，勾选后确认已选 1 笔，金额为 1,280 元。</p>
+  </div>
+  <figure class="capture center-shot">
+    <img src="../browser/orders-zh.png" alt="本地订单复核页，已勾选订单 42">
+  </figure>
+</template>
+
+<template id="slide-3" data-theme="form dark" data-title="批量操作 · 本地演示数据">
+  <div class="columns">
+    <div class="copy">
+      <h1>批量填写<em>采购申请</em></h1>
+      <ol class="steps">
+        <li><div class="symbol"><svg class="icon"><use href="#pencil"/></svg></div>
+          <div><h2>依次填写</h2><p>一次调用填入项目、物品、<br>数量和单价。</p></div></li>
+        <li><div class="symbol"><svg class="icon"><use href="#pointer"/></svg></div>
+          <div><h2>检查申请</h2><p>点击“检查申请”，等待校验。</p></div></li>
+        <li><div class="symbol"><svg class="icon"><use href="#check"/></svg></div>
+          <div><h2>核对结果</h2><p>核对总额 1,280 元，保留草稿。</p></div></li>
+      </ol>
+    </div>
+    <figure class="capture"><img src="../browser/form-zh.png" alt="本地采购申请表，校验通过并保留草稿"></figure>
+  </div>
+</template>
+
+<template id="slide-4" data-theme="desktop" data-title="桌面输入 · 排队示意">
+  <div class="intro">
+    <h1>桌面输入按序执行，<em>可随时停止</em></h1>
+    <p>多个任务共用鼠标、键盘和剪贴板，默认排队使用桌面输入。</p>
+  </div>
+  <div class="diagram">
+    <div class="queue">
+      <figure><svg class="icon"><use href="#keyboard"/></svg><strong>输入文字</strong><span>执行中</span></figure>
+      <figure><svg class="icon"><use href="#mouse"/></svg><strong>点击按钮</strong><span>等待中</span></figure>
+      <figure><svg class="icon"><use href="#clipboard"/></svg><strong>粘贴内容</strong><span>等待中</span></figure>
+    </div>
+    <svg class="queue-links" viewBox="0 0 256 393" fill="none" aria-hidden="true">
+      <path d="M4 72h68q35 0 35 35v21q0 35 35 35h103" stroke="#0e65b8" stroke-width="5"/>
+      <path d="M231 150l15 13-15 13" stroke="#0e65b8" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="107" cy="118" r="10" fill="#4287d5" stroke="#e6f1ff" stroke-width="3"/>
+      <path d="M4 196h50q23 0 23-23v-23M4 320h50q23 0 23-23V201" stroke="#a9bec8" stroke-dasharray="8 9" stroke-width="4" stroke-linecap="round"/>
+      <rect x="58" y="125" width="38" height="38" rx="13" fill="#fff4de" stroke="#f4a344" stroke-width="2"/>
+      <path d="M72 138v12m10-12v12" stroke="#bb7319" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <svg class="monitor" viewBox="0 0 520 397" aria-hidden="true">
+      <ellipse cx="260" cy="382" rx="232" ry="10" fill="#bedfe1" opacity=".65"/>
+      <path d="M207 321h106l10 47H197z" fill="#7795a9"/>
+      <rect x="151" y="362" width="218" height="18" rx="9" fill="#34536c"/>
+      <rect x="3" y="1" width="514" height="329" rx="29" fill="#11233f"/>
+      <rect x="20" y="18" width="480" height="282" rx="14" fill="#ebf4f7"/>
+      <circle cx="260" cy="315" r="4" fill="#8fc0ff"/>
+      <rect x="63" y="53" width="394" height="216" rx="16" fill="#d3e6e9"/>
+      <rect x="63" y="47" width="394" height="215" rx="16" fill="white" stroke="#ccdde4" stroke-width="2"/>
+      <path d="M64 91h392" stroke="#dce8ed" stroke-width="2"/>
+      <g fill="#adbfca"><circle cx="89" cy="69" r="5"/><circle cx="107" cy="69" r="5"/><circle cx="125" cy="69" r="5"/></g>
+      <path d="M99 124h91m-91 98h224" stroke="#c2d4de" stroke-width="13" stroke-linecap="round"/>
+      <rect x="90" y="149" width="338" height="47" rx="9" fill="#f3f8ff" stroke="#4287d5" stroke-width="3"/>
+      <path d="M110 172h126" stroke="#7ea0d5" stroke-width="12" stroke-linecap="round"/>
+      <path d="M253 159v27" stroke="#0e65b8" stroke-width="3"/>
+      <path d="M352 170l67 31-28 10 18 35-20 9-17-35-20 18z" fill="#0e65b8" stroke="white" stroke-width="5" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div class="stop">
+    <kbd>Esc</kbd><div>桌面接管时，按 Esc 停止</div>
+    <span></span><svg class="icon"><use href="#corner"/></svg><div>屏幕角落急停默认开启</div>
+  </div>
+</template>
+
+<template id="slide-5" data-theme="connector" data-title="浏览器扩展 · 授权示意">
+  <div class="columns">
+    <div class="consent">
+      <div class="browser">
+        <div class="tabs">
+          <strong><svg class="icon"><use href="#tab"/></svg>采购申请</strong>
+          <span><svg class="icon"><use href="#tab"/></svg>订单复核</span>
+          <svg class="icon"><use href="#plus"/></svg>
+        </div>
+        <div class="address">
+          <svg class="icon"><use href="#back"/></svg><svg class="icon"><use href="#refresh"/></svg>
+          <div><svg class="icon"><use href="#lock"/></svg><span></span></div>
+          <img src="../icon.svg" alt="">
+        </div>
+        <svg class="paper" viewBox="0 0 254 249" aria-hidden="true">
+          <path d="M10 12h132" stroke="#7b9baa" stroke-width="20" stroke-linecap="round"/>
+          <g stroke="#c2d6df" stroke-width="13" stroke-linecap="round">
+            <path d="M7 66h120M7 159h94"/>
+          </g>
+          <rect y="86" width="250" height="45" rx="9" fill="#ecf3f7"/>
+          <rect y="179" width="250" height="45" rx="9" fill="#ecf3f7"/>
+        </svg>
+      </div>
+      <div class="dialog">
+        <h2><svg class="icon"><use href="#shield"/></svg>Browser Connector</h2>
+        <p>当前标签页　采购申请</p>
+        <div><svg class="icon"><use href="#pointer"/></svg>允许操作此标签页</div>
+        <div><svg class="icon"><use href="#record"/></svg>允许示范录制此标签页</div>
+      </div>
+    </div>
+    <div class="copy">
+      <h1>已有标签页<em>由你逐页授权</em></h1>
+      <ol class="steps">
+        <li><div class="symbol"><svg class="icon"><use href="#tab"/></svg></div>
+          <div><h2>先核对网站</h2><p>在目标标签页打开扩展，确认后授权。</p></div></li>
+        <li><div class="symbol"><svg class="icon"><use href="#record"/></svg></div>
+          <div><h2>录制需单独同意</h2><p>手动示范期间，该页会拦截自动操作。</p></div></li>
+        <li><div class="symbol"><svg class="icon"><use href="#stop"/></svg></div>
+          <div><h2>随时停止</h2><p>从扩展工具栏停止浏览器操作。</p></div></li>
+      </ol>
+    </div>
+  </div>
+</template>
+
+<template id="slide-6" data-theme="tools" data-title="本机管理页 · 工具与学习">
+  <div class="intro tight">
+    <h1>选择工具预设<em>和学习方式</em></h1>
+    <p>按需加载工具，或自定义清单。默认只在明确要求时保存经验。</p>
+  </div>
+  <figure class="capture center-shot">
+    <img src="../ui/tools-zh.png" alt="Computer Use MCP 本机管理页的工具预设与学习方式">
+  </figure>
+</template>
+
+<script>
+  const id = new URLSearchParams(location.search).get('slide') || '1';
+  const template = document.getElementById('slide-' + id);
+  const page = document.querySelector('main');
+  page.className = template.dataset.theme;
+  document.getElementById('category').textContent = template.dataset.title;
+  document.getElementById('page').textContent = id.padStart(2, '0');
+  page.append(template.content.cloneNode(true));
+
+  // The renderer checks the selected slide before replacing any published PNG.
+  window.figureReady = (async () => {
+    if (document.readyState !== 'complete') await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+    await document.fonts.ready;
+    const issues = [];
+    const bounds = page.getBoundingClientRect();
+    const inside = (rect, frame, margin = 0) =>
+      rect.top >= frame.top + margin - 1 && rect.left >= frame.left + margin - 1 &&
+      rect.right <= frame.right - margin + 1 && rect.bottom <= frame.bottom - margin + 1;
+    for (const img of document.images) {
+      if (!img.complete || !img.naturalWidth || !img.naturalHeight) {
+        issues.push('Missing ' + img.getAttribute('src'));
+      } else {
+        const rect = img.getBoundingClientRect();
+        if (Math.abs(rect.height - rect.width * img.naturalHeight / img.naturalWidth) > 1)
+          issues.push('Distorted ' + img.getAttribute('src'));
+      }
+    }
+    for (const item of page.querySelectorAll('header, .intro, .icon, .mini, .capture, .steps, img, svg:not(.icon)')) {
+      const rect = item.getBoundingClientRect();
+      if (!inside(rect, bounds) || !rect.width || !rect.height)
+        issues.push('Out of frame ' + (item.getAttribute('class') || item.tagName));
+    }
+    for (const mark of page.querySelectorAll('svg.icon use')) {
+      const box = mark.getBBox();
+      if (!(box.width || box.height)) issues.push('Missing symbol ' + mark.getAttribute('href'));
+    }
+    const strings = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = strings.nextNode(); node; node = strings.nextNode()) {
+      if (!node.data.trim()) continue;
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()];
+      if (!rects.length || rects.some(rect => !inside(rect, bounds, 36)))
+        issues.push('Invalid text bounds ' + node.data);
+      const group = node.parentElement.closest('h1,h2,p,.steps li,.tabs,.dialog,.queue figure,.brand,.edition,.stop,.hub');
+      if (group && rects.some(rect => !inside(rect, group.getBoundingClientRect(), -3)))
+        issues.push('Text overflows its container ' + node.data);
+      if (rects.length > 1 && node.parentElement.closest('h1,h2,.steps,.intro,.queue,.stop'))
+        issues.push('Unexpected line wrap ' + node.data);
+    }
+    const shot = page.querySelector('.capture');
+    if (shot) {
+      const rect = shot.getBoundingClientRect();
+      if (!inside(rect, bounds, 35)) issues.push('Insufficient screenshot margin');
+      const copy = page.querySelector('.intro, .copy').getBoundingClientRect();
+      if (rect.top < copy.bottom + 18 && rect.left < copy.right + 18) issues.push('Image overlaps text');
+    }
+    return { width: bounds.width, height: bounds.height, problems: issues };
+  })();
+</script>
+</body>
+</html>

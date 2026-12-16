@@ -1,0 +1,4 @@
+interface:
+  display_name: "Computer Use"
+  short_description: "Use browser workspaces and Windows apps over MCP"
+  default_prompt: "Use $computer-use to fill the requested form and verify its result."

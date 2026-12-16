@@ -1,0 +1,183 @@
+/* Source dimensions are CSS pixels. The renderer captures each figure at 2x. */
+:root {
+  --paper: #f7fafb;
+  --panel: #fff;
+  --ink: #11233f;
+  --body: #435875;
+  --line: #c8d7df;
+  --signal: #0e65b8;
+  --strong: #0e559b;
+  --wash: #e6effd;
+  --route: #1077d7;
+  --night: #11233f;
+  --night-line: #3c546e;
+  --white: #f7fbff;
+  --mist: #c2d4e6;
+  --sky: #85bafd;
+  --amber: #f4a344;
+  --pending: #945006;
+  --pending-bg: #fff2da;
+}
+:root[data-theme=dark] {
+  --paper: #0a1628;
+  --panel: #13253c;
+  --ink: #f1f7ff;
+  --body: #c0cfdf;
+  --line: #314965;
+  --signal: #61a0ea;
+  --strong: #89bcfe;
+  --wash: #12365c;
+  --route: #4287d5;
+  --night: #122f44;
+  --night-line: #356478;
+  --pending: #ffbc68;
+  --pending-bg: #412e20;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body {
+  font: 16px/1.45 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, p, ul, ol, hr { margin: 0; }
+h1, h2, b, strong { font-weight: 650; }
+h1 { font-size: 30px; line-height: 38px; letter-spacing: -.65px; }
+h2 { font-size: 20px; line-height: 27px; letter-spacing: -.25px; }
+:lang(zh) :is(h1,h2) { letter-spacing: .45px; }
+p { color: var(--body); text-wrap: pretty; }
+i { display: grid; place-items: center; width: 28px; height: 28px; color: var(--signal); flex: none; }
+i svg { width: 100%; height: 100%; stroke: currentColor; stroke-width: 1.75; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.figure {
+  width: 960px;
+  padding: 30px 36px 32px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+}
+header { display: flex; align-items: center; gap: 16px; padding-bottom: 23px; border-bottom: 1px solid var(--line); }
+header img { display: block; }
+.product { font-size: 15px; line-height: 22px; font-weight: 650; color: var(--strong); letter-spacing: .12px; }
+.header-note { text-align: right; font-size: 15px; line-height: 23px; margin-left: auto; }
+.header-note b { display: block; }
+.header-note span { color: var(--body); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+
+/* A single connection branches to browser targets and physical input. */
+.routes {
+  display: grid;
+  grid-template-columns: 198px 44px 237px 56px 1fr;
+  align-items: center;
+  margin: 28px 0;
+}
+.wires { width: 100%; height: 356px; stroke: var(--route); stroke-linejoin: round; stroke-linecap: round; stroke-width: 2.2; fill: none; }
+.wires circle { fill: var(--route); stroke: var(--paper); stroke-width: 2; }
+.clients, .service { display: flex; flex-direction: column; justify-content: center; padding: 21px; height: 356px; }
+.clients h2, .service h2 { margin: 8px 0 6px; }
+.clients p { min-height: 48px; margin-bottom: 13px; }
+.clients:lang(zh) p { text-wrap: balance; }
+.task {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 42px;
+  background: var(--wash);
+  color: var(--strong);
+  border-radius: 7px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.task i { width: 20px; height: 20px; }
+.task + .task { margin-top: 8px; }
+.task:last-child { background: var(--paper); color: var(--body); }
+.task:last-child i { color: inherit; }
+.service, .write-order { color: var(--white); background: var(--night); border-color: var(--night-line); }
+.service i, .write-order i { color: var(--sky); }
+.service p { color: var(--mist); }
+.service hr { height: 1px; border: 0; background: var(--night-line); margin: 18px 0; flex: none; }
+.targets { display: grid; grid-template-rows: 208px 132px; gap: 16px; }
+.targets article { padding: 14px 20px; display: flex; flex-direction: column; justify-content: center; }
+.targets h2 { display: flex; align-items: center; gap: 11px; margin-bottom: 8px; }
+.targets h2 i { width: 24px; height: 24px; }
+.targets p { line-height: 22px; }
+.targets .key { font-weight: 600; color: var(--strong); }
+.desktop p + p { margin-top: 3px; }
+.browser ul { padding: 0; list-style: none; margin-top: 9px; }
+.browser li { display: flex; align-items: center; line-height: 25px; gap: 9px; color: var(--body); }
+.browser li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--signal); }
+small { font-size: 13px; line-height: 21px; color: var(--pending); background: var(--pending-bg); border-radius: 5px; padding: 0 7px; font-weight: 600; }
+.catalogue { display: grid; grid-template-columns: 1.52fr repeat(4, 1fr); align-items: center; padding-top: 23px; border-top: 1px solid var(--line); }
+.catalogue-title { display: flex; align-items: center; gap: 11px; font-size: 18px; }
+.mode { display: grid; justify-items: center; gap: 4px; color: var(--body); font-size: 15px; line-height: 20px; border-left: 1px solid var(--line); }
+.mode strong { font-size: 27px; line-height: 36px; color: var(--signal); }
+.mode i { width: 29px; height: 36px; }
+
+/* One linked sequence with two concurrent browser windows in the middle. */
+.steps { padding: 0; list-style: none; counter-reset: stage; margin: 27px 0 0 18px; }
+.steps li { position: relative; padding: 0 0 27px 40px; counter-increment: stage; }
+.steps li:last-child { padding-bottom: 0; }
+.steps li:not(:last-child)::before {
+  position: absolute; content: ""; left: -1px; top: 32px; height: calc(100% - 32px);
+  border-left: 2px solid var(--line);
+}
+.steps li::after {
+  content: counter(stage);
+  position: absolute; left: -17px; top: -2px; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--signal); color: var(--paper);
+  text-align: center; font-size: 18px; line-height: 33px; font-weight: 700;
+}
+.steps li p { margin-top: 5px; }
+.steps h2 { font-size: 21px; line-height: 30px; }
+.windows { margin-top: 17px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.window { border-radius: 12px; }
+.titlebar, .order, .sequence, .status, .write-order, .entry { display: flex; align-items: center; }
+.titlebar {
+  height: 44px;
+  gap: 9px;
+  background: var(--wash);
+  padding: 0 18px;
+  font-size: 15px;
+  color: var(--strong);
+  border-radius: 11px 11px 0 0;
+}
+.titlebar i { width: 20px; height: 20px; }
+.controls {
+  margin-left: auto; margin-right: 24px; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; box-shadow: 12px 0, 24px 0; opacity: .55;
+}
+.order { gap: 9px; padding: 17px 19px; font-size: 19px; }
+.order > i { color: var(--body); width: 25px; height: 25px; }
+.status { gap: 6px; color: var(--strong); margin-left: auto; font-size: 15px; font-weight: 650; }
+.status i { width: 20px; height: 20px; color: inherit; }
+.status.pending { color: var(--pending); }
+.status.pending i { color: var(--amber); }
+.sequence {
+  margin: 0 19px;
+  padding: 13px 0 15px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  font-size: 15px;
+  color: var(--body);
+}
+.sequence i, .write-order i[data-icon=arrow] { width: 22px; height: 22px; }
+.write-order {
+  margin-top: 17px; padding: 17px 24px; border-radius: 12px;
+  border: 1px solid var(--night-line); justify-content: space-between;
+}
+.write-order b { white-space: nowrap; }
+.write-order > i:first-child { width: 32px; height: 32px; }
+.write-order > b { margin-right: 12px; }
+.entry { padding: 9px 17px 9px 12px; min-width: 200px; gap: 10px; border: 1px solid var(--night-line); border-radius: 8px; }
+.entry :first-child { border-radius: 50%; width: 22px; text-align: center; font-size: 14px; line-height: 22px; font-weight: 700; background: var(--sky); color: var(--night); }
+.entry :last-child { color: var(--mist); margin-left: auto; font-size: 15px; }
+
+/* Installation guides use the same footprint for both browsers and languages. */
+.guide {
+  display: flex; align-items: center; padding: 0 16px; gap: 12px; width: 258px; height: 70px;
+  background: var(--panel); border-radius: 13px;
+}
+.guide .browser-mark { width: 38px; height: 38px; }
+.guide b { display: block; white-space: nowrap; line-height: 24px; font-size: 16px; }
+.guide span { display: block; color: var(--body); font-size: 14px; line-height: 20px; }
+.guide i { margin-left: auto; background: var(--signal); border-radius: 50%; width: 30px; height: 30px; padding: 5px; color: var(--panel); }
+.guide i svg { stroke-width: 2.1; }

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Computer Use MCP · Browser Connector</title>
+  <link rel="stylesheet" href="diagram.css">
+  <script defer src="diagram.js"></script>
+</head>
+<body>
+  <main class="figure guide">
+    <svg class="browser-mark" data-store="chrome" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="19" fill="#fff"/>
+      <path fill="#e44639" d="M4.5 10.8A18 18 0 0 1 35.6 11H20a9 9 0 0 0-8.9 8Z"/>
+      <path fill="#f9bc33" d="M36.1 12A18 18 0 0 1 20.4 38l7.4-13.5A9 9 0 0 0 24.1 12Z"/>
+      <path fill="#24a45b" d="M19.1 38A18 18 0 0 1 4 12l8.2 12.5A9 9 0 0 0 26.5 26Z"/>
+      <circle cx="20" cy="20" r="7.1" fill="#3478ec"/>
+    </svg>
+    <svg class="browser-mark" data-store="edge" viewBox="0 0 40 40" aria-hidden="true">
+      <defs>
+        <linearGradient id="wave" x2="1" y2=".4">
+          <stop stop-color="#0884dc"/>
+          <stop offset=".55" stop-color="#09bbd0"/>
+          <stop offset="1" stop-color="#43d993"/>
+        </linearGradient>
+        <linearGradient id="base" x2=".8" y2="1">
+          <stop stop-color="#068cd5"/>
+          <stop offset="1" stop-color="#11469a"/>
+        </linearGradient>
+      </defs>
+      <path fill="url(#base)" d="M2 20a18 18 0 0 0 33.9 8.5C25 34.8 11.6 27.7 14 18c.7-3.5 4.2-5.9 7-6C12.5 5.5 3.8 8.7 2 20Z"/>
+      <path fill="#1476c0" d="M2 20c1.2-7.7 11-11 18-8C10 15.7 5.5 28.4 14.1 37A18 18 0 0 1 2 20Z"/>
+      <path fill="url(#wave)" d="M2 19.7C2 10.1 9.9 2 20.5 2 30.2 2 38 9.6 38 19c0 6.1-5 9.1-9.9 9.1-4.6 0-9-2.5-9.9-5.3 5.4 1.6 10.3-.5 10.3-5.5 0-3.9-4.8-7.3-10.8-7.3C10.3 10 4.7 13.2 2 19.7Z"/>
+    </svg>
+    <div>
+      <b data-store="chrome" data-en="Chrome extension">Chrome 扩展</b>
+      <b data-store="edge" data-en="Edge extension">Edge 扩展</b>
+      <span data-en="Installation guide">安装指南</span>
+    </div>
+    <i data-icon="arrow"></i>
+  </main>
+</body>
+</html>

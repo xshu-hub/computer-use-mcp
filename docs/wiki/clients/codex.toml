@@ -1,0 +1,7 @@
+# Codex CLI MCP configuration (~/.codex/config.toml)
+# Or register via CLI:
+#   codex mcp add computer-use -- "C:\Program Files\nodejs\node.exe" "C:\Tools\computer-use-mcp\mcp\server.mjs"
+
+[mcp_servers.computer-use]
+command = 'C:\Program Files\nodejs\node.exe'
+args = ['C:\Tools\computer-use-mcp\mcp\server.mjs']

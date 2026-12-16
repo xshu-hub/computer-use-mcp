@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "computer-use": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Tools\\computer-use-mcp\\mcp\\server.mjs",
+        "--schema-compat=relaxed"
+      ],
+      "env": {
+        "WCU_IMAGE_MODE": "file",
+        "WCU_BROWSER_SESSION": "agent-default",
+        "WCU_MAX_BROWSER_SESSIONS": "8",
+        "WCU_DESKTOP_CONTENTION": "smart_queue"
+      }
+    }
+  }
+}

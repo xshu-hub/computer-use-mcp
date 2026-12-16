@@ -1,8 +1,11 @@
 {
-  "name": "computer-use-mcp",
+  "name": "@xshu/computer-use-mcp",
   "version": "0.1.0",
   "description": "Standalone MCP server for Windows desktop and browser automation.",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "computer-use-mcp": "mcp/cli.mjs",
     "wcu-mcp": "mcp/cli.mjs"
@@ -41,6 +44,7 @@
     "mcp/cli.mjs",
     "mcp/entrypoint.mjs",
     "mcp/cli-commands/http.mjs",
+    "mcp/cli-commands/install.mjs",
     "mcp/cli-commands/ui.mjs",
     "mcp/cli-commands/update.mjs",
     "mcp/cli-commands/doctor.mjs",
@@ -246,7 +250,7 @@
         "owner": "D2",
         "pathRules": [
           "mcp/{mcp-http,mcp-http-legacy,mcp-http-modern,management-ui,management-library,diagnostics,npm-update,update-guard}.mjs",
-          "mcp/cli-commands/{http,ui,doctor,update}.mjs",
+          "mcp/cli-commands/{http,ui,doctor,update,install}.mjs",
           "client/strings/{en,zh}.json"
         ],
         "reserved": [

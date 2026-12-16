@@ -11,7 +11,7 @@
 运行 `computer-use-mcp ui` 可启动仅监听本机回环地址的管理页。页面采用**4 个常用分组 + 可搜索高级设置**结构，高频开关直达，业务参数按需展开：
 
 - **常用**：集中展示 4 项最核心开关与模式——`computerUseEnabled`（启用桌面操控）、`desktopTarget`（桌面工作方式）、`browser.enabled`（启用浏览器操控）、`overlay.progressEnabled`（思考与操作浮窗）。
-- **浏览器**：配置浏览器引擎、窗口可见性、保留登录范围及 Browser Connector 扩展安装与状态检查，细项参数按需展开。
+- **浏览器**：配置浏览器引擎、窗口可见性、保留登录范围及 Computer Use MCP 扩展安装与状态检查，细项参数按需展开。
 - **工具与学习**：选择工具加载预设（默认全量 26 项 / `lite` 12 项 / `lazy` 1 项 / `custom`）与自定义清单，配置[学习模式](learning.md)（默认 `explicit`）。自定义清单只在选择 `custom` 后展示，复盘频率只在选择 `auto` 后展示。
 - **权限与急停**：选择审批模式，设置接管提示、角落急停和停止快捷键。应用、启动与按键限制在高级设置的策略分区内调整。
 - **可搜索高级设置**：保留全部 **14 个完整分区** 与全部 **92 个配置路径**（`general`、`browser`、`extension`、`vision`、`llm`、`overlay`、`update`、`tools`、`policy`、`privacy`、`concurrency`、`learning`、`failsafe`、`guard`），支持按名称或路径快速搜索、实时校验、批量保存和单项恢复默认值。
@@ -52,14 +52,14 @@ computer-use-mcp doctor
 }
 ```
 
-仅调高会话上限不会自动拆分任务：并行调用时请为每个任务传入独立的 `browserSession`，使用 `agent:new-tab` 打开专用标签页，并在后续请求复用同一会话与返回的 `browserTab`。示例见 [README 并行浏览器任务](../README.md#并行浏览器任务)。
+并行调用时请为每个任务传入独立的 `browserSession`，使用 `agent:new-tab` 打开专用标签页，并在后续请求复用同一会话与返回的 `browserTab`。参见[工具调用示例](wiki/clients/README.md#只支持-mcp-tools-的客户端)。
 
 ## 数据目录、优先级与升级
 
 - **配置文件与目录**：Windows 默认数据根目录为 `%LOCALAPPDATA%\computer-use-mcp`，配置文件为 `%LOCALAPPDATA%\computer-use-mcp\config.json`。设置绝对路径 `WCU_DATA_DIR` 可指定完整数据根目录；设置 `WCU_CONFIG_FILE` 可仅指定配置文件；命令行 `--config <文件>` 优先级高于环境变量与默认文件。
 - **加载优先级**：默认值 -> 配置文件 -> `WCU_SETTINGS_JSON` -> 专用环境变量 -> 命令行参数；受管策略锁定的路径（`policy.lockedSettings`）始终拥有最终优先级。环境变量覆盖仅作用于对应进程。
 - **子目录用途**：数据根目录下，`agent-browser` 保存专用浏览器配置，`downloads` 保存下载文件，`test-cases` 与 `experience` 保存工作流和本地经验，`control` 保存实例控制信息。`WCU_BROWSER_PROFILE`（或 `browser.profileDir`）与 `WCU_BROWSER_DOWNLOADS`（或 `browser.downloadsDir`）可分别改写浏览器配置与下载目录。Windows 原生编译缓存保留在本机文件系统。
-- **升级步骤**：升级前先完成运行中的任务，退出正在运行的客户端、本机代理与相关专用浏览器，再同步更新 MCP 服务与原生组件，避免不同进程混用输入互斥量或浏览器锁。个人标签页连接需使用 **Browser Connector 0.1.3**，请在扩展工具栏应用更新或在浏览器扩展管理页重新加载。
+- **升级步骤**：升级前先完成运行中的任务，退出正在运行的客户端、本机代理与相关专用浏览器，再同步更新 MCP 服务与原生组件，避免不同进程混用输入互斥量或浏览器锁。个人标签页连接需使用 **Computer Use MCP 扩展 0.1.5**，请在扩展工具栏应用更新或在浏览器扩展管理页重新加载。
 - **数据导入（可选）**：服务启动时只读取当前独立数据根目录，不会自动扫描其他目录。如需从备份或既有数据目录导入配置与本地数据，先备份并用 `--dry-run` 预览（源目录须包含 `config.json` 或 `settings.json`，可用 `--to` 指定目标目录；迁移命令亦接受绝对路径 `WCU_LEGACY_DATA_DIR` 作为来源，常规启动不读取该变量）：
 
 ```powershell
@@ -100,7 +100,7 @@ computer-use-mcp config show
 | 桌面工作方式 | `desktopTarget`（`WCU_WORK_MODE`）支持 `quiet`、`fast`、`direct`。无配置文件且未显式指定时默认 `direct`；存在配置文件且未指定时默认 `quiet`。 |
 | 专用浏览器 | `browser.app` 支持 `default`、`edge`、`chrome`、`firefox`、`custom`（配 `browser.path`）。`browser.visible` 默认 `true`；具名临时工作区可见性由 `concurrency.namedBrowserVisibility` 单独控制。[Firefox](browser-bidi.md) 自动启动仅支持无头模式。 |
 | 保留登录 | `browser.signIn` 默认 `false`。开启后 `browser.signInMode` 默认 `all`；推荐 `allowlist` + `browser.signInSites`，`browser.signInMatch` 默认 `subdomains`。`browser.signInIsolation` 默认 `isolated`，仅在互信站点跨域单点登录时显式设为 `shared`。 |
-| 个人浏览器与外部端点 | `browser.extension` 默认 `true`（仍须安装扩展并逐页授权）；`browser.attachUser` 远程调试默认 `false`；`browser.cdpUrl` 与 `browser.bidiUrl` 可指向外部专用端点。详见[浏览器选择与排障](browser-setup.md)和[扩展隐私说明](browser-extension-privacy.md)。 |
+| 个人浏览器与外部端点 | `browser.extension` 默认 `true`（需安装扩展，默认逐页授权，可在扩展中更改范围）；`browser.attachUser` 远程调试默认 `false`；`browser.cdpUrl` 与 `browser.bidiUrl` 可指向外部专用端点。详见[浏览器选择与排障](browser-setup.md)和[扩展隐私说明](browser-extension-privacy.md)。 |
 | 本地文件白名单 | `browser.allowedFileRoots`（`WCU_ALLOWED_FILE_ROOTS`）限制本地文件读取根目录；`browser.allowedUploadRoots`（`WCU_ALLOWED_UPLOAD_ROOTS`）限制上传根目录。按任务保持最小路径范围。 |
 | 工具与输出 | `tools.preset` 支持 `auto`、`full`、`lite`、`lazy`、`custom`（配合 `tools.enabledTools`）；`tools.mode` 支持 `full`、`lite`、`lazy`（默认 `full`，26 项）。`taskListMode` 默认 `auto`，设为 `plan` 暴露 `plan`/`task`。`imageMode` 默认 `inline`，可改 `file`。 |
 | 视觉与浮窗 | `vision.enabled` 默认 `false`，`vision.fallbackMode` 支持 `auto`（默认）和 `explicit`，`vision.python` 指定 Python。`indicator.*` 管理接管提示条与光标，`overlay.*` 管理进度浮窗内容（`source` / `summary`）、位置、尺寸、透明度与锁定。 |

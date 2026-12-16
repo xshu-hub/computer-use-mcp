@@ -1,46 +1,46 @@
 {
   "name": {
-    "message": "Computer Use MCP Browser Connector"
+    "message": "Computer Use MCP"
   },
   "description": {
-    "message": "Browser Connector for Computer Use MCP on Windows. Connects your Chromium browser tabs to local MCP automation."
+    "message": "Let Computer Use MCP browse, fill forms, extract content and record steps in Chrome or Edge on Windows with your permission."
   },
   "state_off": {
-    "message": "Not connected to Computer Use"
+    "message": "Disconnected"
   },
   "state_waiting": {
-    "message": "Waiting for Computer Use"
+    "message": "Waiting for local service"
   },
   "state_connected": {
-    "message": "Connected to Computer Use"
+    "message": "Connected"
   },
   "state_working": {
-    "message": "Computer Use is working"
+    "message": "AI is using this browser"
   },
   "state_paused": {
     "message": "Paused"
   },
   "popup_working": {
-    "message": "Tabs in use: $COUNT$",
+    "message": "Tabs in use by AI: $COUNT$",
     "placeholders": { "count": { "content": "$1" } }
   },
   "popup_stop": {
     "message": "Stop"
   },
   "popup_allow": {
-    "message": "Let Computer Use control this browser"
+    "message": "Allow AI to control this browser"
   },
   "popup_waiting_hint": {
-    "message": "Start Computer Use MCP and check that “Browser extension” is enabled in settings."
+    "message": "Start Computer Use MCP in your MCP client. The extension will connect automatically."
   },
   "popup_off_missing": {
-    "message": "Run browser extension setup in Computer Use MCP and enable “Browser extension”."
+    "message": "Local service not found. Run Install.cmd, select this browser and reopen the extension."
   },
   "popup_off_hint": {
-    "message": "Start Computer Use MCP and turn on “Browser extension” in settings."
+    "message": "Start Computer Use MCP in your MCP client and check that “Browser extension” is on in settings."
   },
   "popup_paused_hint": {
-    "message": "Turn on the switch below to let Computer Use operate this browser."
+    "message": "Turn on the switch below to reconnect."
   },
   "library_open": { "message": "Find pages and downloads" },
   "library_pending": { "message": "Review search request" },
@@ -50,45 +50,59 @@
   "library_context": { "message": "Find pages and downloads" },
   "library_unavailable": { "message": "Open this menu in a regular browser window." },
   "popup_companion": {
-    "message": "Requires Computer Use MCP on Windows"
+    "message": "Local connection service"
   },
   "popup_companion_link": {
-    "message": "computer-use-mcp companion host"
+    "message": "Computer Use MCP for Windows"
   },
   "popup_companion_link_edge_store": {
-    "message": "computer-use-mcp companion host"
+    "message": "Computer Use MCP for Windows"
   },
+  "popup_allow_site": { "message": "Allow tabs on this site" },
+  "scope_label": { "message": "Access to existing tabs" },
+  "scope_tab": { "message": "Ask for each tab (default)" },
+  "scope_site": { "message": "Ask for each site" },
+  "scope_session": { "message": "Allow all for this connection" },
+  "scope_always": { "message": "Always allow all" },
+  "scope_note_tab": { "message": "Approve each existing tab when prompted. Changing scope clears prior grants." },
+  "scope_note_site": { "message": "Approve a site once for all tabs with the same origin. Access expires on stop or disconnect." },
+  "scope_note_session": { "message": "AI can read and control all regular web pages in this profile, including signed-in pages. Stop, pause or disconnect to return to per-tab approval." },
+  "scope_note_always": { "message": "AI can read and control all regular web pages in this profile, including signed-in pages, even after restart. Switch back to per-tab approval to revoke." },
+  "scope_apply": { "message": "Apply changes" },
+  "scope_confirm": { "message": "Confirm access to all pages" },
+  "scope_cancel": { "message": "Cancel" },
+  "scope_error": { "message": "Could not change access. Check the connection and try again." },
   "popup_allow_tab": {
-    "message": "Allow this tab"
+    "message": "Allow control of this tab"
   },
   "tab_approval_hint": {
     "message": "Open $NAME$ in this tab and choose “$ACTION$”.",
     "placeholders": { "name": { "content": "$1" }, "action": { "content": "$2" } }
   },
   "popup_tab_error": {
-    "message": "Open the extension menu again on the tab you want to allow."
+    "message": "Permission was not granted. Reopen the extension on the tab you want to allow."
   },
   "state_recording": {
-    "message": "Learning demo"
+    "message": "Recording steps"
   },
   "popup_recording": {
-    "message": "Learning demo (REC)"
+    "message": "Recording steps"
   },
   "popup_stop_record": {
     "message": "Stop recording"
   },
   "popup_recording_hint": {
-    "message": "Recording steps on $ORIGIN$ only; typed values are never saved.",
+    "message": "Recording steps on $ORIGIN$ only. Typed values are never saved.",
     "placeholders": { "origin": { "content": "$1" } }
   },
   "popup_recording_blocked": {
-    "message": "Automated actions were blocked while recording; keep demonstrating or stop recording."
+    "message": "An automated action was blocked. Continue manually or choose “Stop recording”."
   },
   "popup_allow_record": {
-    "message": "Allow demo recording on this tab"
+    "message": "Allow recording on this tab"
   },
   "popup_record_note": {
-    "message": "Records steps only; does not allow auto control and stops off-origin."
+    "message": "Records steps without saving typed values or granting AI control. Recording stops if the page origin changes."
   },
   "record_approval_hint": {
     "message": "Open $NAME$ in this tab and choose “$ACTION$”.",

@@ -1461,11 +1461,34 @@ function parseOnOff(raw, flagName) {
   throw cliError('INVALID_ARGUMENTS', `--${flagName} must be on or off.`);
 }
 
+async function setupClient(positionals, flags) {
+  const [, client = 'json'] = positionals;
+  if (positionals.length > 2 || !['json', 'opencode', 'codex'].includes(client)
+      || Object.keys(flags).some(key => key !== 'out')
+      || (flags.out !== undefined && (typeof flags.out !== 'string' || !flags.out.trim()))) {
+    throw cliError('INVALID_ARGUMENTS', 'Usage: computer-use-mcp setup [json|opencode|codex] [--out <new-file>]');
+  }
+  const { clientConfig } = await import('./cli-commands/install.mjs');
+  const config = clientConfig(client, PKG_ROOT);
+  const text = typeof config === 'string' ? config : JSON.stringify(config, null, 2);
+  if (!flags.out) return { ok: true, action: 'setup', text };
+  const file = path.resolve(flags.out);
+  try {
+    writeFileSync(file, text + '\n', { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw cliError('CONFIG_EXISTS', `${file} already exists. Run setup ${client} without --out to copy the entry.`);
+  }
+  return { ok: true, action: 'setup', text: file };
+}
+
 export function cliHelpText() {
   return [
     'computer-use-mcp — Computer Use MCP server and CLI for Windows',
     '',
     'Usage:',
+    '  computer-use-mcp install [opencode|codex|cursor|claude-desktop|gemini|antigravity|chrome|edge] [--dry-run]',
+    '  computer-use-mcp setup [json|opencode|codex] [--out <new-file>]',
     '  computer-use-mcp [--config <path>] [--protocol legacy|modern] [--schema-compat native|relaxed]',
     '  computer-use-mcp --self-test | --backend <action> [json]',
     '  computer-use-mcp serve --http [--host 127.0.0.1|::1] [--port 0..65535] [--protocol=legacy|modern]',
@@ -1507,6 +1530,11 @@ export async function runCli(argv = [], deps = {}) {
   }
   if (route === 'version') {
     return { ok: true, action: 'version', version: deps.version ?? readPackageVersion() };
+  }
+  if (cmd === 'setup') return setupClient(positionals, flags);
+  if (cmd === 'install') {
+    const { install } = await import('./cli-commands/install.mjs');
+    return install({ positionals, flags, env, root: PKG_ROOT });
   }
   if (route === 'http') {
     if (flags.http && (flags.stdio || (cmd && cmd !== 'serve'))) {
@@ -1786,7 +1814,7 @@ if (cliStartsServer) {
   delete process.env.WCU_LLM_API_KEY;
   runCli(process.argv.slice(2), { env: cliEnv })
     .then(result => {
-      if (result?.action === 'help') {
+      if (['help', 'setup', 'install'].includes(result?.action)) {
         console.log(result.text);
         return;
       }

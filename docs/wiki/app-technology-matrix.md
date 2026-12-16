@@ -26,7 +26,7 @@ By default, tree tools use `viewMode="control"`, `includeOffscreen=false`, and `
 
 ## Recommended fallback order
 
-1. **Web pages in supported browsers**: use the browser lane (`agent:new-tab` or an authorized Browser Connector 0.1.3 tab for Chromium; experimental WebDriver BiDi for explicitly selected Firefox-family browsers) instead of desktop UIA.
+1. **Web pages in supported browsers**: use the browser lane (`agent:new-tab` or a tab approved in the Computer Use MCP extension for Chromium; experimental WebDriver BiDi for explicitly selected Firefox-family browsers) instead of desktop UIA.
 2. **Native desktop controls**: start with a window-scoped `accessibility_tree`, `snapshot`, or `find` in `control` view. Use `detailLevel: "summary"`, `maxBytes`, or `treeDeltaBase` to keep large trees compact.
 3. **Sparse or truncated UIA**: let `find` attach its default OCR fallback (when `controlType` is unset), or call `ocr` with `region` on an explicit window handle. Enable `vision.enabled` if icon detection is needed.
 4. **Visual-only surfaces**: capture `screenshot`, map image coordinates back to physical screen pixels via `screen = bounds origin + image / imageScale`, and verify outcomes with `wait_for` or a follow-up capture.

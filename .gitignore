@@ -1,6 +1,9 @@
 # dependencies
 node_modules/
 
+# Generated project-local client configuration contains machine-specific paths.
+/opencode.json
+
 # local runtime artifacts
 *.log
 *.tmp

@@ -2,7 +2,7 @@
 
 [设置指南](computer-use-settings.md) · [Firefox 使用说明](browser-bidi.md) · [扩展隐私说明](browser-extension-privacy.md) · [工作流指南](workflow-recording-design.md) · [订单与表单示例](../assets/README.md) · [并发实测](impl/browser-performance.md)
 
-Computer Use MCP 既可以启动专用浏览器，也可以通过 Browser Connector `0.1.3` 连接用户明确授权的个人浏览器标签页。需要在多个任务中并行操作时，优先使用专用浏览器并配合独立的 `browserSession`；仅当任务依赖个人浏览器的已有登录时，再选择扩展连接。
+Computer Use MCP 既可以启动专用浏览器，也可以通过 Computer Use MCP 扩展 连接用户明确授权的个人浏览器标签页。需要在多个任务中并行操作时，优先使用专用浏览器并配合独立的 `browserSession`；仅当任务依赖个人浏览器的已有登录时，再选择扩展连接。
 
 下文命令默认使用安装后的 `computer-use-mcp`；在源码目录中可将 `computer-use-mcp` 替换为 `node .\mcp\cli.mjs`。
 
@@ -49,7 +49,7 @@ computer-use-mcp doctor
 
 - **正在操作**的标签页临时显示 Computer Use MCP 图标。浅蓝色指针标出目标，点击时会出现圆环。系统启用“减少动态效果”后，指针直接定位并省略圆环动画。
 - **操作结束**后，指针消失，标签页恢复网站图标。网页弹窗可能让恢复时间延后。指针不会拦截鼠标操作，也不会出现在 MCP 返回的网页截图里。
-- **个人浏览器**保留自己的主题。Browser Connector 会将它新建的任务标签页放入青色 `MCP` 组，已有标签页保留原来的分组。
+- **个人浏览器**保留自己的主题。扩展会将它新建的任务标签页放入青色 `MCP` 组，已有标签页保留原来的分组。
 - **无头模式**没有窗口。通过 `list_windows` 核对工作区和标签页，用 `snapshot` 检查页面结果。
 
 ## 选择是否保留登录
@@ -72,16 +72,20 @@ computer-use-mcp browser signins prepare-clear
 computer-use-mcp browser signins clear
 ```
 
-## 使用 Browser Connector
+## 连接个人浏览器
 
-1. 确认 `browser.extension` 已开启，运行 `computer-use-mcp browser extension install`（也可在 `computer-use-mcp ui` 管理页的浏览器分组中操作）。使用自定义浏览器前，请先保存 `browser.app="custom"` 与 `browser.path`。
-2. 在浏览器的扩展管理页开启「开发者模式」，加载安装结果中 `extension` 字段所指的已解压目录。请使用当前配套的 **Browser Connector 0.1.3**。存在未完成任务时，先等待任务结束，再在扩展工具栏应用更新或在扩展管理页重新加载。
-3. 启动 MCP 服务，点击浏览器工具栏中的扩展图标核对连接状态，或运行 `computer-use-mcp browser extension status` 检查本机主机注册与连接诊断。
-4. 首次操作已有标签页时，切换到该标签页，在扩展菜单核对站点并点击授权。跨来源导航、关闭标签页、停止或断连后需重新授权；工作流示范录制需单独授权。详见[扩展隐私说明](browser-extension-privacy.md)。
+1. 双击 `Install.cmd`，选择 Chrome 或 Edge。命令行用户可运行 `node .\mcp\cli.mjs install chrome` 或 `node .\mcp\cli.mjs install edge`。安装程序会注册本机通信组件，首次安装还会打开扩展目录。
+2. 在个人浏览器地址栏输入 `chrome://extensions` 或 `edge://extensions`。首次安装时，Chrome 开启「开发者模式」并点击「加载未打包的扩展程序」，Edge 开启「开发人员模式」并点击「加载解压缩的扩展」。选择上一步打开的目录。
+3. 在 MCP 客户端中启动 Computer Use MCP。在浏览器工具栏打开 **Computer Use MCP**，确认「允许 AI 操作此浏览器」已开启，状态为「已连接」。
+4. 在「已有标签页授权范围」中选择模式。默认逐页授权，收到请求时核对网站并点击「允许操作当前标签页」。按网站授权一次可用于本次连接的所有同来源标签页。
+
+**不想反复确认时**，选择「本次连接全部允许」或「始终全部允许」，再点击「确认允许全部网页」。两者都允许 AI 读取和操作此浏览器配置下所有普通网页，包括已登录页面。前者在停止、暂停或断开后失效，后者重启后仍有效。要撤销，切回「逐页授权（默认）」并点击「应用更改」。操作录制仍需单独确认。详见[扩展隐私说明](browser-extension-privacy.md)。
+
+**更新已有扩展**　任务结束后，重新运行安装程序并选择原浏览器。在工具栏点击「应用扩展更新」，或在扩展管理页重新加载本地扩展。当前版本为 `0.1.5`。运行 `computer-use-mcp browser extension status` 可检查本地连接服务。
 
 - 若状态显示 `waiting_for_server`，请确认 MCP 服务正在运行、`browser.extension` 已开启，且 Windows 账户与当前浏览器配置一致。
 - 使用已解压的开发版时，若 Edge 重启后找不到扩展，请在同一个配置的 `edge://extensions/` 页面检查开发人员模式和扩展开关。仅通过启动参数加载的开发版在下次启动时可能被 Edge 停用。扩展标签页沿用该浏览器配置的 Cookie，已有标签页断连后仍需重新授权。
-- 安装主机时若提示目录权限过宽，请改用当前 Windows 账户专用的本地 NTFS 目录，并检查父目录继承权限。
+- **WCU-ACL** 安装主机时若提示目录权限过宽，请改用当前 Windows 账户专用的本地 NTFS 目录，并检查父目录继承权限。
 - 停用扩展时，先运行 `computer-use-mcp browser extension uninstall` 移除本机主机注册，再在浏览器中移除扩展。
 
 ## 启动与连接故障
@@ -100,7 +104,7 @@ computer-use-mcp browser signins clear
 
 ### 其他连接方式与环境注意
 
-- **远程调试连接（`browser.attachUser`）**：默认关闭。开启后连接运行中的 Chrome / Edge 需在浏览器内明确确认，且开放范围大于扩展按页授权；日常应优先使用 Browser Connector。
+- **远程调试连接（`browser.attachUser`）**：默认关闭。开启后连接运行中的 Chrome / Edge 需在浏览器内明确确认，且开放范围大于扩展按页授权；日常应优先使用 Computer Use MCP 扩展。
 - **外部端点（`browser.cdpUrl` / `browser.bidiUrl`）**：仅建议指向本机专用自动化实例，不要暴露给不可信程序或指向日常个人配置。
 - **WSL2 环境**：在 WSL 中启动可见 Linux 浏览器需要可用的显示环境；若将文件交给 Windows 浏览器上传，须提供该浏览器可访问且位于 `browser.allowedUploadRoots` 允许范围内的路径。
 

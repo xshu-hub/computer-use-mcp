@@ -561,12 +561,12 @@ try {
     const dataDir = path.join(work, 'data');
     const managedDir = path.join(work, 'managed-install');
     mkdirSync(path.join(managedDir, 'mcp'), { recursive: true });
-    writeFileSync(path.join(managedDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }, null, 2));
+    writeFileSync(path.join(managedDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }, null, 2));
     writeFileSync(path.join(managedDir, 'mcp', 'marker.txt'), 'release-0.1.0');
 
     // Build real .tgz for v0.2.0 with valid SRI sha512 and SHA-1 shasum
     const v2Tgz = buildTgz({
-      'package/package.json': JSON.stringify({ name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }, null, 2),
+      'package/package.json': JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }, null, 2),
       'package/mcp/marker.txt': 'release-0.2.0',
     });
     const v2Sri = 'sha512-' + createHash('sha512').update(v2Tgz).digest('base64');
@@ -575,7 +575,7 @@ try {
     // Verify path-traversal tarball is strictly rejected before anything touches disk
     const traversalTgz = buildTgz({
       'package/../escape.txt': 'pwned',
-      'package/package.json': JSON.stringify({ name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }),
+      'package/package.json': JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }),
     });
     assert.throws(
       () => extractTarballTgz(traversalTgz, path.join(work, 'traversal-check')),
@@ -596,21 +596,21 @@ try {
       res.end(JSON.stringify({ error: 'mirror2-down' }));
     });
     const mirror3 = await startMockRegistryServer((req, res, port) => {
-      if (req.url === '/computer-use-mcp/latest') {
+      if (req.url === '/%40xshu%2Fcomputer-use-mcp/latest') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({
-          name: 'computer-use-mcp',
+          name: '@xshu/computer-use-mcp',
           version: '0.2.0',
           repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git',
           dist: {
-            tarball: `http://127.0.0.1:${port}/computer-use-mcp/-/computer-use-mcp-0.2.0.tgz`,
+            tarball: `http://127.0.0.1:${port}/@xshu/computer-use-mcp/-/computer-use-mcp-0.2.0.tgz`,
             integrity: v2Sri,
             shasum: v2Shasum,
           },
         }));
         return;
       }
-      if (req.url === '/computer-use-mcp/-/computer-use-mcp-0.2.0.tgz') {
+      if (req.url === '/@xshu/computer-use-mcp/-/computer-use-mcp-0.2.0.tgz') {
         res.writeHead(200, { 'content-type': 'application/octet-stream' });
         res.end(serveTamperedTarball ? Buffer.from('corrupted-tarball-bytes') : v2Tgz);
         return;
@@ -836,7 +836,7 @@ try {
       // Dev .git checkout disables auto-update and refuses --apply with ZERO network calls
       const devDir = path.join(work, 'dev-repo');
       mkdirSync(path.join(devDir, '.git'), { recursive: true });
-      writeFileSync(path.join(devDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }));
+      writeFileSync(path.join(devDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
       const autoDev = await runUpdateCommand({
         startup: autoEnabledStartup,
         flags: { auto: true, 'install-dir': devDir },

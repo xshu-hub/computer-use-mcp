@@ -1,4 +1,4 @@
-// Browser Connector end to end, headless. Edge loads a temporary copy
+// Computer Use MCP end to end, headless. Edge loads a temporary copy
 // of extension/; the extension starts the prototype host through native
 // messaging (a test-only host name, registered under HKCU and removed at the
 // end); the host answers the lane's pipe challenge; the lane then drives the
@@ -261,7 +261,7 @@ async function verifyCursorIsolation(observer, browserLane, browserTab) {
   }
 }
 
-async function clickToolbarControl(tools, id = 'stop') {
+async function clickToolbarControl(tools, id = 'stop', scope) {
   const popupContext = () => tools.worker(
     "chrome.runtime.getContexts({contextTypes:['POPUP']}).then(items=>items.find(item=>item.documentUrl===chrome.runtime.getURL('popup.html')))");
   assert.ok(await tools.worker('chrome.action.openPopup().then(() => true)'));
@@ -271,18 +271,39 @@ async function clickToolbarControl(tools, id = 'stop') {
     (await tools.send('Target.getTargets')).targetInfos.find(item => item.url === context.documentUrl));
   const { sessionId } = await tools.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
   try {
+    if (scope) {
+      await waitFor(async () => (await tools.send('Runtime.evaluate', {
+        expression: `(() => {
+          const select = document.getElementById('scope');
+          if (!select?.offsetWidth || select.disabled) return false;
+          select.value = ${JSON.stringify(scope)};
+          select.dispatchEvent(new Event('change'));
+          return !document.getElementById('scope-actions').hidden;
+        })()`, returnByValue: true,
+      }, sessionId)).result.value);
+    }
     const position = await waitFor(async () => (await tools.send('Runtime.evaluate', {
       expression: `(() => {
         const b=document.getElementById(${JSON.stringify(id)});
         if (!b || b.hidden || b.disabled) return null;
         const r=b.getBoundingClientRect();
-        return r.width && {x:r.x+r.width/2,y:r.y+r.height/2,label:b.textContent};
+        return r.width && {x:r.x+r.width/2,y:r.y+r.height/2,label:b.textContent,
+          brand:document.getElementById('extension-name').textContent,
+          allow:document.querySelector('label[for="allow"]').textContent,
+          fits:document.body.scrollWidth <= document.body.clientWidth};
       })()`, returnByValue:true,
     }, sessionId)).result.value);
+    assert.equal(position.brand, 'Computer Use MCP');
+    assert.match(position.allow, /^(Allow AI to control this browser|允许 AI 操作此浏览器)$/);
+    assert.equal(position.fits, true, 'Popup fits the toolbar width');
     if (id === 'stop') assert.match(position.label, /^(Stop|停止)$/);
     const point = { x:position.x, y:position.y, button:'left', clickCount:1 };
     await tools.send('Input.dispatchMouseEvent', { ...point, type:'mousePressed', buttons:1 }, sessionId);
     await tools.send('Input.dispatchMouseEvent', { ...point, type:'mouseReleased', buttons:0 }, sessionId);
+    if (scope) await waitFor(async () => (await tools.send('Runtime.evaluate', {
+      expression: `document.getElementById('scope-actions').hidden &&
+        document.getElementById('scope').value === ${JSON.stringify(scope)}`, returnByValue: true,
+    }, sessionId)).result.value);
     return { genuineToolbar:true,label:position.label };
   } finally {
     await tools.send('Target.closeTarget', { targetId:target.targetId }).catch(() => {});
@@ -345,16 +366,40 @@ try {
   const untouchedPage = await fixturePage(tools, url);
   try { assert.equal(await untouchedPage.cursor(), null, 'Nothing is injected into an unapproved page'); }
   finally { await untouchedPage.close(); }
+  await clickToolbarControl(tools, 'scope-apply', 'site');
+  await clickToolbarControl(tools, 'allow-tab');
+  const siblingUrl = new URL('/second', url).href;
+  const siblingTarget = await tools.send('Target.createTarget', { url: siblingUrl });
+  try {
+    const sibling = await waitFor(async () => (await listed())?.tabs.find(tab => tab.title === 'Second page'));
+    const snapshot = async tab => pageText(await lane.run('snapshot', { browserTab: tab.id }, {}));
+    const [firstText, secondText] = await Promise.all([snapshot(existing), snapshot(sibling)]);
+    assert.match(firstText, /Press me/);
+    assert.match(secondText, /Second fixture/);
+    const observer = await fixturePage(tools, siblingUrl);
+    try {
+      await observer.send('Page.navigate', { url: otherSite + '/frame' });
+      await waitFor(async () => (await listed())?.tabs.find(tab => tab.id === sibling.id && tab.title === 'Frame'));
+      await assert.rejects(snapshot(sibling), /TAB_APPROVAL_REQUIRED/);
+      await clickToolbarControl(tools, 'scope-apply', 'session');
+      assert.match(await snapshot(sibling), /Inside frame/);
+      await observer.send('Page.navigate', { url: siblingUrl });
+      await waitFor(async () => (await listed())?.tabs.find(tab => tab.id === sibling.id && tab.title === 'Second page'));
+      assert.match(await snapshot(sibling), /Second fixture/);
+    } finally { await observer.close(); }
+  } finally { await tools.send('Target.closeTarget', siblingTarget); }
+  await clickToolbarControl(tools, 'scope-apply', 'tab');
+  await assert.rejects(lane.run('snapshot', { browserTab: existing.id }, {}), /TAB_APPROVAL_REQUIRED/);
   // A plain new-tab opens in the user's connected browser.
   const newPage = await lane.run('set_value', { elementId: 'new-tab', value:url }, {});
   const tab = newPage.meta.opened;
   assert.equal(tab.browser, entry.id, 'A plain new-tab uses the browser the extension connected');
   const lanes = (await lane.annotateWindows({ windows: [] })).browserLane;
   assert.deepEqual(lanes.browsers.filter(item => item.source === 'user'), [], 'The same Edge is not offered again for remote debugging');
-  assert.match(lanes.attachUser.instruction, /Browser Connector extension|browser extension/i);
+  assert.match(lanes.attachUser.instruction, /Computer Use MCP extension|browser extension/i);
   const candidate = await lane.userCandidate();
   assert.equal(candidate?.app, 'edge');
-  await assert.rejects(lane.run('set_value', { elementId: `${candidate.key}:connect`, value: 'connect' }, {}), /already connected through the Browser Connector extension/, 'No Allow prompt for a browser the extension serves');
+  await assert.rejects(lane.run('set_value', { elementId: `${candidate.key}:connect`, value: 'connect' }, {}), /already connected through the Computer Use MCP extension/, 'No Allow prompt for a browser the extension serves');
 
   // The settings page's files: connected now, and seen.
   assert.deepEqual(readJson(stateFile)?.browsers.map(item => item.app), ['edge']);
@@ -453,6 +498,7 @@ try {
   } finally { lane.seriesActive = () => false; await leasePage.close(); }
 
   // The server restarts (a settings change, an update): the host reconnects by itself.
+  await clickToolbarControl(tools, 'scope-apply', 'session');
   lane.close();
   lane = newLane();
   start = Date.now();
@@ -464,6 +510,7 @@ try {
 
   // A server reconnect alone cannot detect Edge disabling an unpacked
   // extension at the next browser startup. Reopen the very same profile.
+  await clickToolbarControl(tools, 'scope-apply', 'always');
   await enableTestExtensionDevelopment(tools.send);
   const exited = once(browserProcess, 'exit', { signal: AbortSignal.timeout(15000) });
   await tools.send('Browser.close');
@@ -478,6 +525,8 @@ try {
   assert.equal(reopened.id, entry.id, 'The extension reconnects with the same profile after browser restart');
   tools = await devtools();
   const reopenedTab = reopened.tabs.find(item => item.title === 'Extension fixture');
+  assert.match(pageText(await lane.run('snapshot', { browserTab: reopenedTab.id }, {})), /Press me/);
+  await clickToolbarControl(tools, 'scope-apply', 'tab');
   await assert.rejects(lane.run('snapshot', { browserTab: reopenedTab.id }, {}), /TAB_APPROVAL_REQUIRED/);
 
   // A plugin update brings a newer copy of the extension: the unpacked
@@ -556,6 +605,7 @@ try {
   report.passed = true;
   console.log(JSON.stringify({ passed: true, host: program, listedWithoutPrompt: true, approvalStillAsked: true, crossSiteFrame: true, trustedClick: true, typing: true, dialog: true,
     screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, selfUpdate: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
+    siteScope: true, parallelExistingTabs: true, crossOriginScope: true, sessionScope: true, persistedScope: true, scopeRevoked: true,
     reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs, selfUpdateMs: report.selfUpdateMs }));
 } finally {
   tools?.close();

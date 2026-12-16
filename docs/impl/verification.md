@@ -31,8 +31,8 @@
 | `npm run test:parity` | 校验 26 项公开工具的名称、顺序、JSON Schema 与 4 项注解、20 项白名单工具的可选 `browserSession`、配置注册表（92 条路径、45 个可持久化客户端设置与 2 个临时命令令牌）、15 项并发环境变量及内部功能清单覆盖，退出码 `0`。 |
 | `npm run test:parity:negatives` | 运行 18 项契约与行为负例突变自检（覆盖工具参数、嵌套字段、设置范围、并发与会话行为等），验证每项均被精准拦截，退出码 `0`。 |
 | `npm run check:pack` | 校验 4 个原生 DLL 与两个辅助程序的源码和产物哈希、精确 `package.json:files`（无通配符）、零必装运行时依赖、静态导入图零第三方包、6 份 Wiki 资源与 `ATTRIBUTION.md` 白名单、外置 MPL-2.0 PSL、MIT 许可与项目署名（详见 [LICENSE](../../LICENSE)）及扩展独立身份，退出码 `0`。 |
-| `npm pack` + `npm run test:smoke -- ./computer-use-mcp-0.1.0.tgz` | 在隔离临时目录通过离线 `npm exec` 启动打包产物，完成 `initialize`、`notifications/initialized`、`tools/list`（26 项）、6 项 Wiki 资源读取与离线 `health` 校验，stdin 关闭后正常退出。 |
-| `node test/install-host-fixture.mjs --self-test --tarball ./computer-use-mcp-0.1.0.tgz` | 解包 tarball 并在零 `node_modules` 条件下验证独立启动与协议响应，退出码 `0`。 |
+| `npm pack` + `npm run test:smoke -- ./xshu-computer-use-mcp-0.1.0.tgz` | 在隔离临时目录通过离线 `npm exec` 启动打包产物，完成 `initialize`、`notifications/initialized`、`tools/list`（26 项）、6 项 Wiki 资源读取与离线 `health` 校验，stdin 关闭后正常退出。 |
+| `node test/install-host-fixture.mjs --self-test --tarball ./xshu-computer-use-mcp-0.1.0.tgz` | 解包 tarball 并在零 `node_modules` 条件下验证独立启动与协议响应，退出码 `0`。 |
 | `npm run test:m1:strict` | 一键执行 M1 全部严格门禁（支持 `--json`、`--tap`、`--gate=<id>`、`--out=<file>`），要求 `failed=0` 且 `pendingWiring=0`。 |
 | `npm run bench:golden` | 测量 `full`/`lite`/`lazy` 工具目录 UTF-8 字节量、10 次冷启至 `tools/list` 中位数及 5 组各 50 次预热调用合并后的 P95；完整启动与并发测量可结合 `npm run bench:startup` 及 [浏览器并发与性能实测](browser-performance.md)。 |
 | `npm run test:safe` | 运行零桌面接触的隔离安全回归全集（`test/run-tests.mjs --tier=zero-desktop`，强制 `WCU_RUN_LIVE_DESKTOP=0`），退出码 `0`。 |

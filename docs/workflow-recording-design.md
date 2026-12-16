@@ -8,8 +8,8 @@ Computer Use MCP 支持在单个可见浏览器标签页中录制人工示范、
 
 ## 录制人工示范
 
-1. **准备可见标签页**：通过 `agent:new-tab` 打开可见的专用 Chromium 标签页，或通过 **Browser Connector 0.1.3** 授权已打开的 Chrome / Edge 标签页。若使用具名临时工作区，须在开页前将 `concurrency.namedBrowserVisibility` 设为 `inherit` 且 `browser.visible` 设为 `true`。无头浏览器无法录制示范。
-2. **启动录制**：传入浏览器返回的 `browserTab` 与同一 `browserSession`，调用 `windows_computer_use_batch` 并设置 `testCase.operation` 为 `start_record`，按提示确认。个人标签页还须在扩展菜单中点击「允许示范录制此标签页」（普通标签页控制权限不足以启动录制）。
+1. **准备可见标签页**：通过 `agent:new-tab` 打开可见的专用 Chromium 标签页，或通过 **Computer Use MCP 扩展 0.1.5** 授权已打开的 Chrome / Edge 标签页。若使用具名临时工作区，须在开页前将 `concurrency.namedBrowserVisibility` 设为 `inherit` 且 `browser.visible` 设为 `true`。无头浏览器无法录制示范。
+2. **启动录制**：传入浏览器返回的 `browserTab` 与同一 `browserSession`，调用 `windows_computer_use_batch` 并设置 `testCase.operation` 为 `start_record`，按提示确认。个人标签页还须在扩展菜单中点击「允许录制当前标签页」（普通标签页控制权限不足以启动录制）。
 3. **手动完成示范**：在目标标签页手动操作。示范期间录制器会拦截针对该标签页的自动输入（返回 `RECORDING_INPUT_BLOCKED`）；其他工作区可继续正常执行任务。
 4. **结束录制并审查草稿**：在同一 `browserSession` 下调用 `stop_record` 获取 `draftId`，通过本地 CLI 查看草稿步骤；若包含误操作，可调用 `discard_draft` 丢弃。
 5. **保存与重放**：调用 `save_draft`（传入已审查的 `draftId` 与工作流 `name`）并确认，保存为 v2 工作流。重放时显式指定目标 `browserTab` 并调用 `run`，通过本地准备的 `valuesRef` 传入运行参数。
@@ -32,7 +32,7 @@ Computer Use MCP 支持在单个可见浏览器标签页中录制人工示范、
 }
 ```
 
-注意：普通远程调试连接（`browser.attachUser`）不能启动录制，也不能重放 v2 工作流。若使用旧版扩展，请先更新到 `0.1.3` 并重新加载，详见[浏览器选择与排障](browser-setup.md)与[扩展隐私说明](browser-extension-privacy.md)。
+注意：普通远程调试连接（`browser.attachUser`）不能启动录制，也不能重放 v2 工作流。若使用旧版扩展，请先更新到 `0.1.5` 并重新加载，详见[浏览器选择与排障](browser-setup.md)与[扩展隐私说明](browser-extension-privacy.md)。
 
 ## 本地审查、导入与参数准备（CLI）
 
@@ -93,7 +93,7 @@ v2 工作流保存为 `kind: "browser_workflow"`，包含目标来源（origin�
 | 错误码 | 处理建议 |
 | --- | --- |
 | `WORKFLOW_RECORDING_REQUIRES_VISIBLE_BROWSER` | 改用可见的专用 Chromium 标签页（`browser.visible=true`，具名工作区 `namedBrowserVisibility="inherit"`）或已授权的个人标签页。 |
-| `WORKFLOW_EXTENSION_UPDATE_REQUIRED` | 将 Browser Connector 更新至 `0.1.3` 并在扩展管理页重载，再重新授权标签页。 |
+| `WORKFLOW_EXTENSION_UPDATE_REQUIRED` | 将 Computer Use MCP 扩展 更新至 `0.1.5` 并在扩展管理页重载，再重新授权标签页。 |
 | `RECORDING_INPUT_BLOCKED` | 等待手动示范完成并调用 `stop_record` 后，再对该标签页发送自动操作。 |
 | `WORKFLOW_REF_INVALID` | 核对数据根目录、操作类型、目标与会话作用域，重新生成一次性引用。 |
 | `WORKFLOW_PAGE_DRIFT` | 核对当前页面 URL 与页面状态后再决定是否重试。 |

@@ -60,6 +60,83 @@ await checkGrant([toolbar, tabView], {}, false);
 await checkGrant([toolbar, tabView], { documentId: tabView.documentId }, false);
 await checkGrant([toolbar], { tab: { id: 9 } }, false);
 
+// Only the real popup can change scope. All URLs here are synthetic.
+{
+  let receive, updated, stored, failSave = false;
+  const tabs = [webTab, { id: 7, url: 'https://example.test/other' },
+    { id: 8, url: 'https://example.test:8443/' }, { id: 9, url: 'https://other.test/' }];
+  const sender = { id, url: popup, documentId: toolbar.documentId };
+  const chrome = {
+    i18n: { getMessage: key => key },
+    runtime: { id, getURL: name => 'chrome-extension://' + id + '/' + name,
+      getContexts: async filter => filter.documentIds?.includes(toolbar.documentId) ? [toolbar] : [],
+      onMessage: { addListener: fn => { receive = fn; } }, sendMessage: async () => {} },
+    tabs: { get: async id => tabs.find(tab => tab.id === id), query: async () => [webTab],
+      onUpdated: { addListener: fn => { updated = fn; } }, onRemoved: { addListener() {} } },
+    storage: { local: { set: async ({ tabScope }) => {
+      if (failSave) throw Error('storage unavailable');
+      stored = tabScope;
+    } } },
+  };
+  const env = vm.createContext({ chrome, crypto: { randomUUID }, URL });
+  vm.runInContext(source, env);
+  const access = env.wcuTabAccess, revoked = [];
+  access.onRevoke(id => revoked.push(id));
+  const change = (mode, from = sender, online = true) =>
+    access.changeScope({ mode, revision: access.scope().revision }, from, () => online);
+  const send = request => new Promise(resolve => receive(request, sender, resolve));
+  const status = () => send({ type: 'tab-access-status' });
+  const approve = entry => send({ type: 'tab-access-allow', requestId: entry.requestId });
+  assert.equal(access.scope().mode, 'tab');
+  assert.equal(await change('always', { ...sender, tab: webTab }), false);
+  assert.equal(await change('always', { ...sender, documentId: 'fake' }), false);
+  assert.equal(await change('unknown'), false);
+  assert.equal(await change('session', sender, false), false);
+  await assert.rejects(access.requireTab(6), /TAB_APPROVAL_REQUIRED/);
+  const stale = await status();
+  assert.equal(await change('site'), true);
+  assert.equal((await approve(stale)).allowed, false);
+  const site = await status();
+  assert.equal(site.mode, 'site');
+  assert.equal((await approve(site)).allowed, true);
+  await Promise.all([access.requireTab(6), access.requireTab(7)]);
+  for (const id of [8, 9]) await assert.rejects(access.requireTab(id), /TAB_APPROVAL_REQUIRED/);
+  updated(7, { url: tabs[3].url }, tabs[1]);
+  assert.deepEqual(revoked, [7]);
+  access.reset();
+  assert.equal(access.scope().mode, 'site');
+  await assert.rejects(access.requireTab(6), /TAB_APPROVAL_REQUIRED/);
+  assert.equal(await change('session'), true);
+  assert.equal(stored, 'tab');
+  await Promise.all(tabs.map(tab => access.requireTab(tab.id)));
+  assert.equal((await status()).pending, false);
+  await assert.rejects(access.requireRecordTab(6, 'demo'), /RECORD_APPROVAL_REQUIRED/);
+  access.reset();
+  assert.equal(access.scope().mode, 'tab');
+  await assert.rejects(access.requireTab(6), /TAB_APPROVAL_REQUIRED/);
+  failSave = true;
+  await assert.rejects(change('always'), /storage unavailable/);
+  assert.equal(access.scope().mode, 'tab');
+  failSave = false;
+  assert.equal(await change('always'), true);
+  access.reset();
+  assert.equal(stored, 'always');
+  await access.requireTab(6);
+  for (const tab of [{ ...webTab, incognito: true }, { url: 'edge://settings/' },
+    { url: 'chrome://extensions/' }, { url: 'https://chromewebstore.google.com/' },
+    { url: 'https://microsoftedge.microsoft.com/addons/' }, { ...webTab, pendingUrl: 'edge://settings/' }]) {
+    tabs.push({ ...tab, id: 10 });
+    await assert.rejects(access.requireTab(10), /cannot operate/);
+    tabs.pop();
+  }
+  await assert.rejects(access.requireRecordTab(6, 'other'), /RECORD_APPROVAL_REQUIRED/);
+  assert.equal(await change('tab'), true);
+  assert.equal(stored, 'tab');
+  await assert.rejects(access.requireTab(7), /TAB_APPROVAL_REQUIRED/);
+  access.restore('session');
+  assert.equal(access.scope().mode, 'tab');
+}
+
 // Toolbar and right-click entries open the library only on a user action.
 const entrySource = await readFile(new URL('../extension/browser-tools.js', import.meta.url), 'utf8');
 let alarmListener, addedListener, storageChange, menuListener, wakeups = 0;
@@ -115,6 +192,8 @@ assert.equal(wakeups, 1);
 // reloads. Verify both permission disclosures and code-only updates.
 const updateSource = await readFile(new URL('../extension/popup-update.js', import.meta.url), 'utf8');
 const staged = JSON.parse(await readFile(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
+const staged014 = { ...staged, version: '0.1.4' };
+const staged013 = { ...staged, version: '0.1.3' };
 const staged012 = { ...staged, version: '0.1.2' };
 const staged011 = { ...staged, version: '0.1.1' };
 const old = { ...staged011, permissions: ['debugger', 'storage', 'nativeMessaging', 'tabs'] };
@@ -123,6 +202,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 async function updateFixture(options = {}) {
   const loaded = options.loaded ?? old, worker = { state: 'connected', allowed: true, version: options.workerVersion ?? '0.1.1', tabs: [] };
   if (options.policy !== undefined) worker.tabPolicy = options.policy;
+  if (options.scope) worker.scope = options.scope;
   if (options.recordAccess) worker.recording = null;
   const fixture = { worker, capability: options.capability, access: { pending: false }, reloads: 0 };
   const view = {};
@@ -165,11 +245,18 @@ for (const loaded of [old, staged011, staged]) {
   await f.button.click({ isTrusted: true }); assert.equal(f.reloads, 1);
   await f.button.click({ isTrusted: true }); assert.equal(f.reloads, 1);
 }
-for (const [loaded, onDisk] of [[staged011, staged012], [staged011, staged], [staged012, staged], [staged, staged]]) {
+for (const [loaded, onDisk] of [[staged011, staged012], [staged011, staged], [staged012, staged], [staged013, staged013], [staged, staged]]) {
   const f = await updateFixture({ loaded, workerVersion: loaded.version, capability: { pending: false }, staged: onDisk });
   assert.equal(f.section.hidden, false, 'An outdated worker must offer an update');
   assert.match(f.explanation.textContent, /No new browser permissions/);
   await f.button.click({ isTrusted: true }); assert.equal(f.reloads, 1);
+}
+{
+  const f = await updateFixture({ loaded: staged014, workerVersion: staged014.version, policy: 2, capability: { pending: false } });
+  assert.equal(f.section.hidden, false, 'A compatible 0.1.4 worker can still receive scope controls');
+  assert.match(f.explanation.textContent, /No new browser permissions/);
+  await f.button.click({ isTrusted: true });
+  assert.equal(f.reloads, 1);
 }
 for (const busy of [{ capability: { pending: true } }, { recordAccess: { pending: true } }]) {
   const f = await updateFixture({ loaded: staged012, workerVersion: '0.1.2', capability: { pending: false }, ...busy });
@@ -177,7 +264,7 @@ for (const busy of [{ capability: { pending: true } }, { recordAccess: { pending
   assert.equal(f.button.disabled, true);
   await f.button.click({ isTrusted: true }); assert.equal(f.reloads, 0);
 }
-for (const unsupported of [{ loaded: staged, workerVersion: staged.version, policy: 2, capability: { pending: false } },
+for (const unsupported of [{ loaded: staged, workerVersion: staged.version, policy: 2, scope: { mode: 'tab' }, capability: { pending: false } },
   { loaded: staged, workerVersion: staged.version, policy: 3, capability: { pending: false } },
   { loaded: staged, workerVersion: staged.version, staged: staged012, capability: { pending: false } },
   { loaded: staged011, staged: staged011, capability: { pending: true } },
@@ -219,4 +306,4 @@ for (const interrupt of ['later', 'close', 'pending tab', 'invalid status']) {
   await settle(); await f.defer.click({ isTrusted: true }); finish(staged);
   await pending; assert.equal(f.reloads, 0, 'Deferring while the click is being checked cancels it');
 }
-console.log(JSON.stringify({ passed: true, toolbarSenderCases: 6, explicitUnpackedUpdate: true }));
+console.log(JSON.stringify({ passed: true, toolbarSenderCases: 6, accessScopes: 4, explicitUnpackedUpdate: true }));

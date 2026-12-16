@@ -63,6 +63,8 @@ export function parseCliArgs(argv = []) {
 }
 
 const TOP_LEVEL_COMMANDS = new Set([
+  'install',
+  'setup',
   'config',
   'session',
   'resume',

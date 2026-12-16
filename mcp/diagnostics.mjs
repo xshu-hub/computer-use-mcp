@@ -899,7 +899,7 @@ export function readInstallSpec(pluginRoot, profileDir) {
   for (const candidate of candidates) {
     try {
       const deps = JSON.parse(readFileSync(path.join(candidate, 'package.json'), 'utf8')).dependencies;
-      const spec = deps?.['computer-use-mcp'];
+      const spec = deps?.['@xshu/computer-use-mcp'];
       if (typeof spec === 'string') return spec;
     } catch { }
   }

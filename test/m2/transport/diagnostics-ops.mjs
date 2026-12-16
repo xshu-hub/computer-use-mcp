@@ -555,7 +555,7 @@ try {
       env,
       version: '0.1.0',
       registries: ['https://offline.invalid'],
-      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ name: 'computer-use-mcp', version: '0.1.9', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) }),
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ name: '@xshu/computer-use-mcp', version: '0.1.9', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) }),
     });
     assert.equal(upd.ok, true);
     assert.equal(upd.updateAvailable, true);

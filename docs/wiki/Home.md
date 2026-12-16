@@ -7,7 +7,7 @@
 | Where to work | How to start |
 | --- | --- |
 | Dedicated browser | Open a URL with `agent:new-tab`. Chromium supports visible and headless windows. Automatic Firefox launch uses the experimental headless BiDi backend. |
-| Personal browser | Use Browser Connector to approve the specific tab you want the assistant to operate. |
+| Personal browser | Choose access by tab, site, connection or browser profile in the Computer Use MCP extension. |
 | Windows desktop | Inspect the active window or select a specific window handle before sending input. |
 
 ## Guides

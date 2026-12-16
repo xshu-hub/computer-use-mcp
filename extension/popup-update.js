@@ -9,7 +9,7 @@ globalThis.wcuPopupUpdate = (() => {
     return manifest?.version === '0.1.1' && manifest.manifest_version === 3 && sameSet(manifest.permissions, original) &&
       !manifest.side_panel && !manifest.optional_permissions?.length && !manifest.host_permissions?.length && !manifest.optional_host_permissions?.length;
   }
-  const versions = ['0.1.1', '0.1.2', '0.1.3'];
+  const versions = ['0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5'];
   function compatibleStagedVersion(beforeVersion, afterVersion) {
     const before = versions.indexOf(beforeVersion);
     return before >= 0 && versions.indexOf(afterVersion) >= before;
@@ -23,8 +23,8 @@ globalThis.wcuPopupUpdate = (() => {
   // Include the disclosure in the popup script. The running extension still
   // has the old i18n catalogue, where these strings do not exist.
   const labels = {
-    en: ['Extension update ready', 'Applying the update enables tab groups, the browser side panel and background reconnection. Bookmarks, history, recently closed tabs, top sites and downloads still need separate permission when used.', 'Apply extension update', 'Later', 'Computer Use is using this browser. Apply the update when the task finishes.', 'Open the extension menu again to check the update.', 'Reload Browser Connector to connect to the current Computer Use MCP server. No new browser permissions are required.'],
-    zh: ['扩展更新已就绪', '应用后将启用标签分组、浏览器侧栏和后台重连。书签、历史记录、最近关闭的标签页、常用网站和下载记录，仍在使用时单独请求权限。', '应用扩展更新', '稍后', '电脑操控正在使用浏览器。请等当前任务结束后再应用更新。', '请重新打开扩展菜单，再检查更新。', '重新加载扩展后即可连接当前版本的 Computer Use MCP 服务，无需新增浏览器权限。'],
+    en: ['Extension update ready', 'Applying the update enables tab groups, the browser side panel and background reconnection. Bookmarks, history, recently closed tabs, top sites and downloads still need separate permission when used.', 'Apply extension update', 'Later', 'AI is using this browser. Apply the update when the task finishes.', 'Open the extension menu again to check the update.', 'Reload the Computer Use MCP extension to apply this update. No new browser permissions are required.'],
+    zh: ['扩展更新已就绪', '应用后将启用标签分组、浏览器侧栏和后台重连。书签、历史记录、最近关闭的标签页、常用网站和下载记录，仍在使用时单独请求权限。', '应用扩展更新', '稍后', 'AI 正在操作浏览器。请等当前任务结束后再应用更新。', '请重新打开扩展菜单，再检查更新。', '重新加载 Computer Use MCP 扩展即可应用更新，无需新增浏览器权限。'],
   };
   async function check(api, view, readManifest) {
     const loaded = api.runtime.getManifest();
@@ -53,7 +53,8 @@ globalThis.wcuPopupUpdate = (() => {
     // reloads. Only the updated worker advertises the operation policy.
     if (state.tabPolicy !== undefined && state.tabPolicy !== 2) return null;
     if (state.version === onDisk.version && capabilityValid &&
-        (onDisk.version !== '0.1.3' || state.tabPolicy === 2)) return 'current';
+        (onDisk.version !== '0.1.5' || typeof state.scope?.mode === 'string') &&
+        (['0.1.1', '0.1.2'].includes(onDisk.version) || state.tabPolicy === 2)) return 'current';
     const access = await api.runtime.sendMessage({ type: 'tab-access-status' });
     if (typeof access?.pending !== 'boolean') return null;
     if (Object.hasOwn(state, 'recording')) {

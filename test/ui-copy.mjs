@@ -75,17 +75,27 @@ const version = pkg.version;
 assert.equal(manifest.description, '__MSG_description__');
 assert.equal(manifest.name, '__MSG_name__');
 assert.equal(manifest.action.default_title, '__MSG_name__');
-checkProjectLinks(popup, 'Browser Connector popup');
+checkProjectLinks(popup, 'Computer Use MCP popup');
 
 for (const locale of ['en', 'zh_CN']) {
   const strings = readJson('extension/_locales/' + locale + '/messages.json');
-  const displayName = locale === 'en' ? 'Computer Use MCP Browser Connector' : 'Computer Use MCP 浏览器连接扩展';
+  const displayName = 'Computer Use MCP';
   assert.equal(strings.name.message, displayName);
   const ui = locale === 'en' ? dict.en : dict.zh;
   for (const prompt of [ui.askAgentExtensionStore, ui.askAgentExtensionLocal]) {
     assert.ok(prompt.includes(pkg.name), 'Extension installation should name this project');
     assert.ok(prompt.includes(strings.popup_allow.message), 'The setup prompt should quote the current browser permission label');
     assert.ok(prompt.includes(strings.popup_allow_tab.message), 'The setup prompt should quote the current tab permission label');
+  }
+  assert.ok(ui.extensionCheckPopup.includes(strings.popup_allow.message));
+  assert.ok(ui.extensionRisk1.includes(strings.popup_allow_tab.message));
+  assert.ok(ui.extensionEnableStep2.includes(displayName));
+  const privacy = readText('docs/browser-extension-privacy.md');
+  for (const key of ['popup_allow', 'popup_allow_tab', 'popup_allow_site', 'popup_allow_record', 'scope_tab', 'scope_site', 'scope_session', 'scope_always']) {
+    assert.ok(privacy.includes(strings[key].message), locale + ' privacy notice should quote ' + key);
+  }
+  for (const mode of ['tab', 'site', 'session', 'always']) {
+    assert.ok(strings['scope_note_' + mode]?.message, locale + ' is missing the access description for ' + mode);
   }
   assert.ok(ui.askAgentVision.includes(pkg.name));
   assert.ok(strings.description.message.includes('Computer Use MCP'));

@@ -147,10 +147,10 @@ try {
   } else assert.deepEqual([shown, runs], [{ folderOpened: false, issueOpened: false }, []]);
 
   // The profile that lists the plugin is found from pnpm's nested folder.
-  const profile = path.join(root, 'profile'), nested = path.join(profile, 'node_modules', '.pnpm', 'computer-use-mcp@file+x', 'node_modules', 'computer-use-mcp');
+  const profile = path.join(root, 'profile'), nested = path.join(profile, 'node_modules', '.pnpm', '@xshu+computer-use-mcp@file+x', 'node_modules', '@xshu', 'computer-use-mcp');
   await mkdir(nested, { recursive: true });
-  await writeFile(path.join(profile, 'package.json'), JSON.stringify({ dependencies: { 'computer-use-mcp': '0.1.0' } }));
-  await writeFile(path.join(nested, 'package.json'), JSON.stringify({ name: 'computer-use-mcp' }));
+  await writeFile(path.join(profile, 'package.json'), JSON.stringify({ dependencies: { '@xshu/computer-use-mcp': '0.1.0' } }));
+  await writeFile(path.join(nested, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp' }));
   assert.equal(readInstallSpec(nested), '0.1.0');
 
   // Keep server log lines in chronological order. A line the client wrote to

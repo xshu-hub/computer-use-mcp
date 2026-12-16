@@ -48,20 +48,20 @@ These examples use local demo pages and separate browser workspaces. No purchase
 | Chrome 安装入口 / Chrome guide | [中文](diagrams/store-chrome-zh-light.png) | [中文](diagrams/store-chrome-zh-dark.png) | [EN](diagrams/store-chrome-en-light.png) | [EN](diagrams/store-chrome-en-dark.png) |
 | Edge 安装入口 / Edge guide | [中文](diagrams/store-edge-zh-light.png) | [中文](diagrams/store-edge-zh-dark.png) | [EN](diagrams/store-edge-en-light.png) | [EN](diagrams/store-edge-en-dark.png) |
 
-<a href="../docs/browser-setup.md#使用-browser-connector">
+<a href="../docs/browser-setup.md#连接个人浏览器">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="diagrams/store-chrome-zh-dark.png">
     <img width="206" src="diagrams/store-chrome-zh-light.png" alt="Chrome 扩展安装指南">
   </picture>
 </a>
-<a href="../docs/browser-setup.md#使用-browser-connector">
+<a href="../docs/browser-setup.md#连接个人浏览器">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="diagrams/store-edge-zh-dark.png">
     <img width="206" src="diagrams/store-edge-zh-light.png" alt="Edge 扩展安装指南">
   </picture>
 </a>
 
-两个安装入口均指向 [Browser Connector 安装指南](../docs/browser-setup.md#使用-browser-connector)。操作个人浏览器标签页前需在扩展中授权。
+两个安装入口均指向 [Computer Use MCP 扩展安装指南](../docs/browser-setup.md#连接个人浏览器)。操作个人浏览器标签页前需在扩展中授权。
 
 ## 介绍图 · Project overview
 

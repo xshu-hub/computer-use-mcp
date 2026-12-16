@@ -7,19 +7,24 @@
   :root { --fg: #15283e; --muted: #53667a; --line: #dce6eb; --bg: #fff; --soft: #e4f3ff; --ok: #1265a5; --wait: #8598ab; --warn: #995000; --work: #1265a5; --rec: #b83232; --track: #889aa9; }
   @media (prefers-color-scheme: dark) { :root { --fg: #eef5fc; --muted: #b3c6d6; --line: #354960; --bg: #0e2036; --soft: #183959; --ok: #85caff; --warn: #ffd28e; --work: #85caff; --rec: #ffaca4; --track: #597088; } }
   html, body { margin: 0; background: var(--bg); color: var(--fg); }
-  body { width: 328px; padding: 16px; box-sizing: border-box; font: 13px/1.45 system-ui, "Microsoft YaHei UI", sans-serif; }
-  header { display: grid; background: #dcefff; color: #0b2c56; margin: -16px -16px 0; padding: 14px 16px; --muted: #395e83; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  body { width: 344px; padding: 16px; box-sizing: border-box; font: 13px/1.45 system-ui, "Microsoft YaHei UI", sans-serif; }
+  header { display: grid; background: var(--soft); color: var(--fg); margin: -16px -16px 0; padding: 14px 16px; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-weight: 650; font-size: 16px; }
   header img { width: 34px; height: 34px; }
   #extension-name { overflow-wrap: anywhere; }
-  #extension-name span { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
-  header small { white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 11.5px; }
-  .status { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; min-height: 28px; padding: 7px 10px; background: var(--soft); border-radius: 9px; }
+  header small { padding: 2px 7px; border-radius: 6px; background: var(--bg); white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 11.5px; }
+  .status { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; min-height: 28px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; }
   #state { flex: 1; display: flex; align-items: center; gap: 7px; font-weight: 500; }
   #state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--wait)); flex: none; }
   #hint { margin: 0 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   #hint:empty { display: none; }
   .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
   .row label { flex: 1; cursor: pointer; }
+  #scope-controls { margin-top: 12px; }
+  #scope { width: 100%; padding: 7px 8px; margin-top: 5px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--track); border-radius: 7px; }
+  #scope-note, #scope-error { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+  #scope-note[data-broad], #scope-error { color: var(--warn); }
+  #scope-actions { margin-top: 8px; }
+  #scope-apply { background: #1265a5; color: white; border-color: transparent; }
   input[type=checkbox] { appearance: none; width: 32px; height: 18px; border-radius: 9px; background: var(--track); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
   input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
   input[type=checkbox]:checked { background: #1265a5; }
@@ -29,7 +34,7 @@
   button { flex: none; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--fg); font: inherit; cursor: pointer; }
   button:hover { border-color: var(--muted); }
   #stop { background: #b83232; color: white; border-color: transparent; }
-  #library { margin-top: 12px; width: 100%; padding: 7px; color: var(--work); font-weight: 600; }
+  #library { background: var(--soft); margin-top: 12px; width: 100%; padding: 7px; color: var(--work); font-weight: 600; }
   #library-error { margin: 4px 0; color: var(--muted); }
   #extension-update { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
   #extension-update p { margin: 5px 0 8px; }
@@ -40,14 +45,14 @@
   summary { cursor: pointer; }
   details label { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
   #tab-access, #record-access { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; }
-  #tab-access button { color: var(--work); white-space: nowrap; }
+  #tab-access button { background: #1265a5; border-color: transparent; color: white; }
   #record-access button { color: var(--rec); border-color: var(--rec); white-space: nowrap; }
   #stop-record { color: var(--rec); border-color: var(--rec); white-space: nowrap; }
   #tab-access p, #record-access p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
   #tab-origin, #record-origin { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
   button[hidden] { display: none; }
-  footer { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; color: var(--muted); font-size: 12px; }
-  footer .companion-note { display: block; width: fit-content; color: var(--muted); }
+  footer { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  footer .companion-note { color: var(--fg); }
 </style>
 </head>
 <body>
@@ -66,6 +71,21 @@
   <p id="record-error" role="status" hidden></p>
 </div>
 <div class="row"><label for="allow" data-text="popup_allow"></label><input id="allow" type="checkbox" role="switch"></div>
+<section id="scope-controls" hidden>
+  <label for="scope" data-text="scope_label"></label>
+  <select id="scope" aria-describedby="scope-note">
+    <option value="tab" data-text="scope_tab"></option>
+    <option value="site" data-text="scope_site"></option>
+    <option value="session" id="scope-session" data-text="scope_session"></option>
+    <option value="always" data-text="scope_always"></option>
+  </select>
+  <p id="scope-note" aria-live="polite"></p>
+  <div id="scope-actions" hidden>
+    <button id="scope-apply" type="button" aria-describedby="scope-note" data-text="scope_apply"></button>
+    <button id="scope-cancel" type="button" data-text="scope_cancel"></button>
+  </div>
+  <p id="scope-error" role="status" hidden data-text="scope_error"></p>
+</section>
 <section id="extension-update" aria-labelledby="update-title" hidden>
   <strong id="update-title"></strong>
   <p id="update-permissions"></p>

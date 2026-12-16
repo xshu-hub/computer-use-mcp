@@ -46,8 +46,8 @@ try {
 
   const requests = [];
   const [official, tencent, taobao] = DEFAULT_REGISTRIES;
-  const metadata = base => base + '/' + pkg.name + '/latest';
-  const url = taobao + '/' + pkg.name + '/-/' + pkg.name + '-' + pkg.version + '.tgz';
+  const metadata = base => base + '/' + encodeURIComponent(pkg.name) + '/latest';
+  const url = taobao + '/' + pkg.name + '/-/' + pkg.name.split('/').at(-1) + '-' + pkg.version + '.tgz';
   const integrity = 'sha512-' + createHash('sha512').update(tarball).digest('base64');
   async function fetchImpl(input) {
     const address = String(input);

@@ -604,7 +604,7 @@ try {
       registries: ['https://m1.invalid', 'https://m2.invalid'],
       fetchImpl: async (url) => {
         if (url.startsWith('https://m1.invalid')) return { ok: false, status: 503, json: async () => ({}) };
-        return { ok: true, status: 200, json: async () => ({ name: 'computer-use-mcp', version: '0.1.5', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) };
+        return { ok: true, status: 200, json: async () => ({ name: '@xshu/computer-use-mcp', version: '0.1.5', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) };
       },
     });
     assert.equal(upd.ok, true);

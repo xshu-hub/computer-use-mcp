@@ -353,7 +353,7 @@ export function connectMockMv3Extension({
             return reply({ stopped: Boolean(prev), recordingId: prev?.recordingId ?? params.recordingId, reason: 'requested' });
           }
           default:
-            return replyErr(`${method} is not available through the browser connector extension`);
+            return replyErr(`${method} is not available through the Computer Use MCP extension`);
         }
       }
 
@@ -433,7 +433,7 @@ export function connectMockMv3Extension({
           tab.documentVersion++;
           return reply({ ok: true, loaderId: `loader-${tab.documentVersion}`, documentVersion: tab.documentVersion });
         default:
-          return replyErr(`${method} is not available through the browser connector extension`);
+          return replyErr(`${method} is not available through the Computer Use MCP extension`);
       }
     } catch (error) {
       return replyErr(error?.message ?? String(error));

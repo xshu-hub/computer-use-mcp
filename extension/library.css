@@ -1,19 +1,21 @@
-:root { color-scheme: light dark; --bg: #f4f9ff; --panel: #fff; --text: #15283e; --muted: #52677b; --border: #c2d1dc; --accent: #1265a5; }
+:root { color-scheme: light dark; --bg: #f6faff; --soft: #e4f3ff; --panel: #fff; --text: #15283e; --muted: #52677b; --border: #c2d1dc; --accent: #1265a5; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0a1628; --panel: #13253c; --text: #e6e9ef; --muted: #b1b8c3; --border: #41556d; --accent: #85caff; }
+  :root { --bg: #0e2036; --soft: #183959; --panel: #13253c; --text: #e6e9ef; --muted: #b1b8c3; --border: #41556d; --accent: #85caff; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, "Microsoft YaHei UI", sans-serif; }
-main { width: min(100%, 720px); margin: 0 auto; padding: clamp(16px,4vw,32px); }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Microsoft YaHei UI", sans-serif; }
+main { width: min(100%, 720px); margin: 0 auto; --pad: clamp(16px,4vw,32px); padding: var(--pad); }
 header, .inputs { display: flex; align-items: center; gap: 9px; }
-h1 { margin: 0; font-size: clamp(22px,6vw,28px); }
+header { background: var(--soft); margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0; padding: 14px var(--pad); }
+header strong { color: var(--accent); font-size: 13px; }
+h1 { margin: 0; font-size: clamp(18px,5vw,22px); line-height: 1.3; }
 #privacy, #status { color: var(--muted); }
 nav { display: flex; flex-wrap: wrap; gap: 6px; }
 button, input { color: inherit; font: inherit; }
 button { cursor: pointer; }
 nav button, #submit, input { border: 1px solid var(--border); border-radius: 7px; background: var(--panel); padding: 6px 10px; }
-nav button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; font-weight: 600; }
+nav button[aria-pressed="true"] { background: var(--soft); color: var(--accent); border-color: currentColor; font-weight: 600; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 form { margin-top: 16px; }
 form label { display: block; margin-bottom: 6px; }
@@ -37,7 +39,9 @@ ul { list-style: none; padding: 0; margin: 0; }
 #review-result:empty { display: none; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #review button { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); padding: 6px 10px; }
-#review #share { margin-top: 8px; color: var(--accent); }
+#review #share { margin-top: 8px; }
+#review #share, #review #preview { background: #1265a5; color: white; border-color: transparent; }
+button:disabled { opacity: .6; cursor: default; }
 #choices label { display: flex; align-items: start; gap: 7px; padding: 6px 0; border-top: 1px solid var(--border); }
 #choices input { flex: none; }
 #choices span { min-width: 0; overflow-wrap: anywhere; }

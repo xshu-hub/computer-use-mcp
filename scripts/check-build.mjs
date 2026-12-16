@@ -30,7 +30,7 @@ export async function auditSkill(root, packed, pkg) {
   const entry = await readFile(path.join(root, SKILL_FILES[0]), 'utf8');
   const front = entry.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1] ?? '';
   if (!/^name: computer-use\r?$/m.test(front) || !/^description: .{20,}/m.test(front)
-    || !front.includes('package: ' + pkg.name) || !front.includes('version: "' + pkg.version + '"')) {
+    || !front.includes('package: ' + JSON.stringify(pkg.name)) || !front.includes('version: "' + pkg.version + '"')) {
     throw new Error('Skill name, description or package provenance is missing or stale');
   }
   const references = new Set();
@@ -394,14 +394,14 @@ export async function auditExtensionIdentity(root = ROOT) {
     violations.push('extension/popup.html still links to a retired host');
   }
   for (const [localeName, table] of [['en', localeEn], ['zh_CN', localeZh]]) {
-    const expectedName = localeName === 'en' ? 'Computer Use MCP Browser Connector' : 'Computer Use MCP 浏览器连接扩展';
+    const expectedName = 'Computer Use MCP';
     if (table.name?.message !== expectedName || !table.description?.message?.includes('Computer Use MCP')) {
-      violations.push(`extension/_locales/${localeName}/messages.json must identify the standalone Browser Connector`);
+      violations.push(`extension/_locales/${localeName}/messages.json must identify the Computer Use MCP extension`);
     }
     for (const [key, entry] of Object.entries(table)) {
       const message = String(entry?.message ?? '').replace(/\$[A-Z_]+\$/g, '');
       const acronyms = message.match(/\b[A-Z]{2,}\b/g) ?? [];
-      if (acronyms.some(word => !['MCP', 'REC'].includes(word)) || /\bDeepSeek\b|[\w-]+-computer-use-win\b/i.test(message)) {
+      if (acronyms.some(word => !['MCP', 'REC', 'AI'].includes(word)) || /\bDeepSeek\b|[\w-]+-computer-use-win\b/i.test(message)) {
         violations.push(`extension/_locales/${localeName}/messages.json#${key} contains an unexpected brand or acronym`);
       }
     }

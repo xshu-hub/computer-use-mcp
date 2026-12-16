@@ -4,7 +4,7 @@ const messages = {
     sessions: 'Recently closed', topSites: 'Most visited', search: 'Search', show: 'Show',
     bookmarkLabel: 'Search bookmarks, or leave this blank for recent bookmarks.',
     historyLabel: 'Search history by page title or web address.',
-    privacy: 'Results stay here. A page you open is a new tab. Computer Use needs your approval to operate it.',
+    privacy: 'Results stay here. Pages open in a new tab. AI access follows your toolbar settings.',
     privateWindow: 'Open this in a regular browser window to use your browsing data.',
     typeSearch: 'Enter a title or web address to search your history.',
     working: 'Finding pages…', empty: 'No matching web pages.', denied: 'Access was not granted. You can try again.',
@@ -15,19 +15,19 @@ const messages = {
     reveal: 'Show in folder', notAvailable: 'The file is no longer available at that location. Search again to refresh the list.',
     complete: 'Completed', in_progress: 'In progress', interrupted: 'Interrupted', removed: 'File missing', unknown: 'Status unavailable',
     changed: 'The download records changed. Search again for the current filenames and status.',
-    request: 'Search request from Computer Use', preview: 'Search and preview', decline: 'Decline', share: 'Share selected',
-    disclosure: 'Review the matches and select up to 10. Only the items you share go to Computer Use and may be sent to its model.',
+    request: 'Search request from Computer Use MCP', preview: 'Search and preview', decline: 'Decline', share: 'Share selected',
+    disclosure: 'Review the matches and select up to 10. Only shared results go to Computer Use MCP and may be sent to the AI model.',
     localNotice: 'Find pages for yourself below. These searches stay here.',
-    choose: 'Select the items you want Computer Use to receive.', shared: 'Selected items shared with Computer Use.', declined: 'Request declined.',
+    choose: 'Choose which results to share.', shared: 'Selected results shared with Computer Use MCP.', declined: 'Request declined.',
     expired: 'This request is no longer available.', noMatches: 'No matching items to share.',
     revoke: label => 'Revoke access to ' + label, revoked: label => 'Access to ' + label + ' was revoked.',
   },
   zh: {
-    title: '查找网页和下载', sources: '数据来源', bookmarks: '书签', history: '历史记录', downloads: '下载的文件',
+    title: '查找网页和下载记录', sources: '数据来源', bookmarks: '书签', history: '历史记录', downloads: '下载记录',
     sessions: '最近关闭', topSites: '常用网站', search: '搜索', show: '查看',
     bookmarkLabel: '输入标题或网址搜索书签，留空可查看最近添加的书签。',
     historyLabel: '输入网页标题或网址搜索历史记录。',
-    privacy: '查找结果只在这里显示。选中的网页会在新标签页打开，电脑操控需要你同意才能操控它。',
+    privacy: '搜索结果只在这里显示。网页会在新标签页打开，AI 操作范围由扩展授权设置决定。',
     privateWindow: '请在普通浏览器窗口打开此页，以使用你的浏览数据。',
     typeSearch: '请输入标题或网址，再搜索历史记录。',
     working: '正在查找…', empty: '没有找到符合条件的网页。', denied: '尚未获得访问许可。需要时可以重试。',
@@ -38,10 +38,10 @@ const messages = {
     reveal: '在文件夹中显示', notAvailable: '原位置已无法显示这个文件。请重新搜索，查看最新记录。',
     complete: '已完成', in_progress: '下载中', interrupted: '已中断', removed: '文件已不存在', unknown: '状态未知',
     changed: '下载记录已变化，请重新搜索以查看当前文件名和状态。',
-    request: '电脑操控的搜索请求', preview: '搜索并预览', decline: '拒绝', share: '分享所选结果',
-    disclosure: '先查看结果，再勾选最多 10 项。只有你分享的项目才会交给电脑操控，并可能发送给它使用的模型。',
-    localNotice: '下方可自行查找网页和下载，这些搜索的结果只在这里显示。',
-    choose: '勾选你愿意交给电脑操控的项目。', shared: '所选项目已分享给电脑操控。', declined: '已拒绝这次请求。',
+    request: '来自 Computer Use MCP 的搜索请求', preview: '搜索并预览', decline: '拒绝', share: '分享所选结果',
+    disclosure: '最多可选 10 项。只有你主动分享的结果会交给 Computer Use MCP，并可能发送给 AI 模型。',
+    localNotice: '下方的个人搜索结果仅在本地显示。',
+    choose: '请选择要分享的结果。', shared: '已将所选结果分享给 Computer Use MCP。', declined: '已拒绝这次请求。',
     expired: '这个请求已失效。', noMatches: '没有可分享的匹配结果。',
     revoke: label => '撤销「' + label + '」权限', revoked: label => '已撤销「' + label + '」权限。',
   },
@@ -232,7 +232,8 @@ async function start() {
   const nav = byId('sources'), form = byId('search'), input = byId('query'), submit = byId('submit');
   const buttons = [...nav.querySelectorAll('button')], status = byId('status'), list = byId('results');
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  document.title = byId('heading').textContent = copy.title;
+  byId('heading').textContent = copy.title;
+  document.title = copy.title + ' · Computer Use MCP';
   byId('privacy').textContent = copy.privacy;
   nav.setAttribute('aria-label', copy.sources);
   for (const button of buttons) button.textContent = copy[button.dataset.source];

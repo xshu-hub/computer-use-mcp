@@ -24,7 +24,7 @@ Actions choose the least intrusive Windows mechanism that fits the target:
 For web applications, the Node.js server operates inside the browser instead of driving desktop mouse and keyboard input:
 
 - **Dedicated Chromium (CDP)**: started on demand via `set_value` on `agent:new-tab`, using an isolated temporary profile by default (`browser.signIn` defaults to `false`). Multiple tasks can share one MCP connection using distinct `browserSession` workspaces.
-- **Personal Chromium tabs (Browser Connector 0.1.3)**: connects over native messaging (`com.wcu.computer_use`) with mutual HMAC authentication. Existing tabs require explicit per-tab, per-origin user authorization in the extension popup, and recording requires separate consent.
+- **Personal Chromium tabs (Computer Use MCP extension 0.1.5)**: connects over native messaging (`com.wcu.computer_use`) with mutual HMAC authentication. The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access, and recording requires separate consent.
 - **Experimental Firefox-family support (WebDriver BiDi)**: explicitly selected via `browser.app: "firefox"`, a custom Gecko executable, or a loopback `WCU_BROWSER_BIDI_URL`. Automatic launches are headless and cover a narrower feature subset than Chromium CDP.
 
 ## Policy, authorization, and user control
@@ -33,7 +33,7 @@ Windows does not provide an OS-wide per-app prompt for standard same-integrity U
 
 - **Privilege boundary**: desktop input checks process identity and Windows integrity level and refuses elevated targets (`ELEVATED_TARGET_DENIED`).
 - **Approval gates**: `policy.approvalMode` defaults to `prompt` via `policy.approvalChannel` (`auto`, `elicitation`, or `native`). Argument-bearing launches, shortcuts, unapproved `file://` navigation, uploads outside allowed roots, remote-debugging browser attachment, workflow recording/saving, and risky v2 workflow steps require explicit approval or narrow operator allowlists.
-- **Emergency stop and failsafe**: desktop foreground input is guarded by `Esc` (or `control.stopShortcut`) and the physical top-left corner failsafe (`failsafe.cornerEnabled` defaults to `true`). Connected browsers can be stopped from the Browser Connector toolbar or debugging banner, and `computer-use-mcp stop` / `resume` manage local stop generations.
+- **Emergency stop and failsafe**: desktop foreground input is guarded by `Esc` (or `control.stopShortcut`) and the physical top-left corner failsafe (`failsafe.cornerEnabled` defaults to `true`). Connected browsers can be stopped from the Computer Use MCP extension toolbar or debugging banner, and `computer-use-mcp stop` / `resume` manage local stop generations.
 - **Self-learning default**: `learning.mode` defaults to `explicit`, so notes are recorded only when the user asks.
 
 See [Architecture](architecture.md), [Safety](safety.md), and [MCP tools](mcp-tools.md) for implementation details and tool contracts.

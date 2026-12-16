@@ -10,15 +10,15 @@
     "assets/diagrams/diagram.js": "6d53ba61622d593546abc914aad139c69e1e98769fe1174000a4cca5e3d2e37d",
     "assets/diagrams/how-it-works.html": "42bbac64e70b7e5ab6a264cfef8c8515c97d89a0c2ffd702337016d1e7c1741f",
     "assets/diagrams/render.mjs": "13901d40970776acfe9d838bcdf41e7faa15b981f5189f343d30ed08ca999880",
-    "assets/diagrams/store-button.html": "0a2616f7df5c63c2542156ee6deb22456150b7f3f3b5272ff149bafd39d2e840",
+    "assets/diagrams/store-button.html": "104a4ac17b5c63571452f21e693a16249b56292079b497b0bbc51b85d7c15621",
     "assets/icon.svg": "fc303a81cf1c880a9839262d7bb882e7b6fb10ad3634b3a59541f83d16fc995d",
     "assets/market/icon.html": "c25611e3971a7fedb46b7ee1d902f04109ca0570fa5fed31fd4d6c4aff3d847d",
-    "assets/market/market.html": "80988c99109c79aa6c4c3a38dcb523d066707d85b618b936465035f3564f3ba0",
+    "assets/market/market.html": "23e8001886a3fba3f32b1577f8a644a5257c73ad0e88400aa9620fb5a1908ccf",
     "assets/market/render.mjs": "de6d52c15533c1c9c320f71254e2ee18e8f754d4e59be26d8d100ce8b4836714",
     "assets/render.mjs": "75d67f7bb740861496d9848b15472724e39e5ce0a42f784d91d1e86206c82bf7",
     "assets/ui/render.mjs": "8c332bc71a632779844a16bfeecbcaf9031bb748ae54fd7f4700c5b82793995d",
-    "client/strings/en.json": "3bc488011d1f48d711b393cd0a3b771f198ec85df9d7e57aaa6a5f6da129c459",
-    "client/strings/zh.json": "19e1655f87bb89cec10f781ef472c4c2d571263737994b304daf0dbeb0b080e3",
+    "client/strings/en.json": "8172492b731d40b9e92afa3f79e2f16c8933913771cf339f6c894b58733917af",
+    "client/strings/zh.json": "028e8d30ee25d918acc5e2da32e3079391ef04c0e3dd197c2fac69e9630cb49d",
     "mcp/management-library.mjs": "d75ec74756ea741e2eb187db66eda6969ef288786c2b62e6b3a6e6fa0e80c7a4",
     "mcp/management-ui.mjs": "510025064b9915c4be947d905d8e92e316d60bfcc14ecafd69454d840457086c",
     "mcp/overlay-strings.mjs": "d1f1cc434a94717425425947a0b9a965923472f2a5947cdbe458b79735b94932",
@@ -175,7 +175,7 @@
     "assets/market/market-5.png": {
       "width": 1500,
       "height": 1000,
-      "sha256": "32c9ab224409cc8d455a06f0e5d41e614e067cfdb3c0c82b7a8c8689fb64f2ce"
+      "sha256": "b68881cbd6cf692203f3a777051ab698076c0e4eca4eff32a8aa80608054fde3"
     },
     "assets/market/market-6.png": {
       "width": 1500,
@@ -184,13 +184,13 @@
     },
     "assets/ui/browser-en.png": {
       "width": 2360,
-      "height": 1296,
-      "sha256": "e235c0d9dbbba0aef521d84d65c22db67b9497b6de52902aaee84bfecfa557ce"
+      "height": 1338,
+      "sha256": "2c14dd3617f66971bc5d77aa3664bb9e271e8f6335651277c4b9e75cf3aacdfa"
     },
     "assets/ui/browser-zh.png": {
       "width": 2360,
       "height": 1252,
-      "sha256": "9b2454ceea33c7eae89ad9cbbffe16eb77987096e6acb671fc0191058830d784"
+      "sha256": "711dcd9bcdef004c52f1f02f015bd6b654a9eb33c822ee1ec1f06d31f45ced9a"
     },
     "assets/ui/concurrency-en.png": {
       "width": 2360,

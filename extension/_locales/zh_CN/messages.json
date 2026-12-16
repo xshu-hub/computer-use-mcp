@@ -1,94 +1,108 @@
 {
   "name": {
-    "message": "Computer Use MCP 浏览器连接扩展"
+    "message": "Computer Use MCP"
   },
   "description": {
-    "message": "Computer Use MCP 浏览器连接扩展，将当前 Chromium 浏览器标签页连接到本地电脑操控 MCP 服务。"
+    "message": "授权 Computer Use MCP 在 Windows 上操作 Chrome 和 Edge 标签页，支持网页浏览、表单填写、内容提取和操作录制。"
   },
   "state_off": {
-    "message": "未连接到电脑操控"
+    "message": "未连接"
   },
   "state_waiting": {
-    "message": "等待电脑操控连接"
+    "message": "等待本地服务连接"
   },
   "state_connected": {
-    "message": "已连接到电脑操控"
+    "message": "已连接"
   },
   "state_working": {
-    "message": "电脑操控正在操作"
+    "message": "AI 正在操作浏览器"
   },
   "state_paused": {
     "message": "已暂停"
   },
   "popup_working": {
-    "message": "正在操作 $COUNT$ 个标签页",
+    "message": "AI 正在操作 $COUNT$ 个标签页",
     "placeholders": { "count": { "content": "$1" } }
   },
   "popup_stop": {
     "message": "停止"
   },
   "popup_allow": {
-    "message": "允许电脑操控控制这个浏览器"
+    "message": "允许 AI 操作此浏览器"
   },
   "popup_waiting_hint": {
-    "message": "请启动 Computer Use MCP，并确认设置中已开启“浏览器扩展”。"
+    "message": "在 MCP 客户端中启动 Computer Use MCP，扩展会自动连接。"
   },
   "popup_off_missing": {
-    "message": "请在 Computer Use MCP 中完成浏览器扩展配置，并开启“浏览器扩展”。"
+    "message": "未找到本地服务。运行 Install.cmd，选择当前浏览器，然后重新打开扩展。"
   },
   "popup_off_hint": {
-    "message": "请启动 Computer Use MCP，并在设置中开启“浏览器扩展”。"
+    "message": "请在 MCP 客户端中启动 Computer Use MCP，并检查设置中的“浏览器扩展”是否已开启。"
   },
   "popup_paused_hint": {
-    "message": "打开下面的开关，才能让电脑操控使用这个浏览器。"
+    "message": "打开下方开关即可恢复连接。"
   },
-  "library_open": { "message": "查找网页和下载文件" },
+  "library_open": { "message": "查找网页和下载记录" },
   "library_pending": { "message": "查看搜索请求" },
   "library_options": { "message": "浏览器快捷入口" },
-  "library_panel": { "message": "在侧栏打开查找" },
-  "library_menu": { "message": "在右键菜单显示查找入口" },
-  "library_context": { "message": "查找网页和下载文件" },
-  "library_unavailable": { "message": "请在普通浏览窗口里打开此菜单。" },
+  "library_panel": { "message": "在侧栏中打开搜索" },
+  "library_menu": { "message": "在右键菜单中显示搜索入口" },
+  "library_context": { "message": "查找网页和下载记录" },
+  "library_unavailable": { "message": "请在普通浏览器窗口中打开此菜单。" },
   "popup_companion": {
-    "message": "需要 Windows 版 Computer Use MCP"
+    "message": "本地连接服务"
   },
   "popup_companion_link": {
-    "message": "computer-use-mcp 本地配套宿主"
+    "message": "Windows 版 Computer Use MCP"
   },
   "popup_companion_link_edge_store": {
-    "message": "computer-use-mcp 本地配套宿主"
+    "message": "Windows 版 Computer Use MCP"
   },
+  "popup_allow_site": { "message": "允许操作此网站的标签页" },
+  "scope_label": { "message": "已有标签页授权范围" },
+  "scope_tab": { "message": "逐页授权（默认）" },
+  "scope_site": { "message": "按网站授权" },
+  "scope_session": { "message": "本次连接全部允许" },
+  "scope_always": { "message": "始终全部允许" },
+  "scope_note_tab": { "message": "首次操作已有标签页时，核对网站后授权。切换范围会清除原授权。" },
+  "scope_note_site": { "message": "收到请求后确认一次，本次连接内同一来源的标签页均可操作。停止或断开后需重新授权。" },
+  "scope_note_session": { "message": "AI 可读取和操作此浏览器配置中的所有普通网页，包括已登录的页面。停止、暂停或断开后恢复逐页授权。" },
+  "scope_note_always": { "message": "AI 可读取和操作此浏览器配置中的所有普通网页，包括已登录的页面。重启后仍有效。切回逐页授权可撤销。" },
+  "scope_apply": { "message": "应用更改" },
+  "scope_confirm": { "message": "确认允许全部网页" },
+  "scope_cancel": { "message": "取消" },
+  "scope_error": { "message": "未能更改授权范围。请检查连接后重试。" },
   "popup_allow_tab": {
-    "message": "允许操作此标签页"
+    "message": "允许操作当前标签页"
   },
   "tab_approval_hint": {
     "message": "在此标签页打开“$NAME$”，然后点“$ACTION$”。",
     "placeholders": { "name": { "content": "$1" }, "action": { "content": "$2" } }
   },
   "popup_tab_error": {
-    "message": "请回到要授权的网页，重新打开扩展菜单。"
+    "message": "授权未完成。请回到目标网页，重新打开扩展。"
   },
   "state_recording": {
-    "message": "正在示范学习"
+    "message": "正在录制操作"
   },
   "popup_recording": {
-    "message": "正在示范学习（REC）"
+    "message": "正在录制操作"
   },
   "popup_stop_record": {
     "message": "停止录制"
   },
   "popup_recording_hint": {
-    "message": "仅记录 $ORIGIN$ 的步骤，不记输入内容。",
+    "message": "只录制 $ORIGIN$ 上的操作步骤，不保存输入内容。",
     "placeholders": { "origin": { "content": "$1" } }
   },
   "popup_recording_blocked": {
-    "message": "示范期间已拦截自动操作，请继续手动演示或点击停止录制。"
+    "message": "录制期间已拦截自动操作。请继续手动操作，或点击“停止录制”。"
   },
   "popup_allow_record": {
-    "message": "允许示范录制此标签页"
+    "message": "允许录制当前标签页"
   },
   "popup_record_note": {
-    "message": "只记步骤，不授权自动操作，跨站自动停。"
+    "message": "只记录步骤，不保存输入内容，也不授权 AI 操作。离开当前来源即停止录制。"
   },
   "record_approval_hint": {
     "message": "在此标签页打开“$NAME$”，然后点“$ACTION$”。",

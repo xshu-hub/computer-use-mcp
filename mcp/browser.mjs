@@ -869,7 +869,7 @@ function tabApprovalOrigin(tab) {
 
 const ATTACH_HINT = 'Listing makes no connection. Ask the user to allow remote debugging before set_value elementId "<browser id>:connect" value "connect". Only explicit requests retry; do not bypass a refusal.';
 // A browser the user signs in to and works in: their own one, reached
-// through remote debugging or through the Browser Connector extension.
+// through remote debugging or through the Computer Use MCP extension.
 const personal = browser => browser.source === 'user' || browser.source === 'extension';
 
 function reportDownloads(tab, workspace = null) {
@@ -897,7 +897,7 @@ function endDownloadTracking(tab) {
 const ATTACHED_HINT = 'The user\'s browser is already connected, also when an earlier conversation connected it. Use its tabs or newTab directly: do not set_value connect and do not ask the user to allow it again. Only operate tabs the user mentioned or Computer Use opened.';
 // Shown only while the extension has a browser connected, so the system
 // prompt does not grow for users without it.
-const EXTENSION_HINT = 'Browsers with source "extension" are the user\'s own, connected through the Browser Connector extension; a plain "new-tab" opens there. An existing tab needs the user to allow that site in the extension popup. Only operate tabs the user mentioned or Computer Use opened. Before sending, posting, buying, deleting or changing account settings, ask the user unless they asked for exactly that step. USER_STOPPED means the user stopped Computer Use: do not retry until they ask again.';
+const EXTENSION_HINT = 'Browsers with source "extension" are the user\'s own, connected through the Computer Use MCP extension; a plain "new-tab" opens there. Access to existing tabs follows the scope chosen in the toolbar. If prompted, wait for the user to approve access. Only operate tabs the user mentioned or Computer Use opened. Before sending, posting, buying, deleting or changing account settings, ask the user unless they asked for exactly that step. USER_STOPPED means the user stopped Computer Use: do not retry until they ask again.';
 
 export const NEW_TAB_ID = 'new-tab';
 export { AGENT_NEW_TAB };
@@ -2049,7 +2049,7 @@ export class BrowserLane {
     // Whether the host still holds the operation series (the turn); the server
     // sets this, and a tab keeps its working badge while it is true.
     this.seriesActive = () => false;
-    // Browsers the Browser Connector extension connects through its native host.
+    // Browsers the Computer Use MCP extension connects through its native host.
     this.nextConnectionGeneration = 0;
     this.extensionConnections = 0;
     this.extensionListeners = 0;
@@ -2848,7 +2848,7 @@ export class BrowserLane {
     }
     if (!candidate || candidate.key !== key) fail('BROWSER_ATTACH_UNAVAILABLE', 'The selected user browser is unavailable. Enable its remote debugging, then list_windows again.');
     if (new URL(candidate.url).hostname !== '127.0.0.1') fail('BROWSER_ATTACH_UNAVAILABLE', 'Remote debugging attach only permits 127.0.0.1 loopback endpoints.');
-    if (this.extensionServes(candidate.app)) fail('BROWSER_ATTACH_UNAVAILABLE', 'This browser is already connected through the Browser Connector extension: use its tabs from list_windows instead of connecting.');
+    if (this.extensionServes(candidate.app)) fail('BROWSER_ATTACH_UNAVAILABLE', 'This browser is already connected through the Computer Use MCP extension: use its tabs from list_windows instead of connecting.');
     if (request.cancelled) fail('COMPUTER_USE_CANCELLED', 'cancelled before connecting');
     if (this.workspaces.current) {
       let shared = this.personalAttaches.get(candidate.url);
@@ -4605,7 +4605,7 @@ export class BrowserLane {
           const { id, title, url } = this.describeTab(tab);
           return { id, title, url };
         }), newTab: `${browser.key}:${NEW_TAB_ID}`,
-        ...(browser.extensionUpdatePending ? { updateHint: 'Extension update pending. Ask the user to open Browser Connector in this browser’s toolbar and choose Apply extension update.' } : {}),
+        ...(browser.extensionUpdatePending ? { updateHint: 'Extension update pending. Ask the user to open Computer Use MCP in this browser’s toolbar and choose Apply extension update.' } : {}),
         ...(browser.librarySearch ? { library: { sources: ['bookmarks','history','sessions','topSites','downloads'],
           use: 'For a user-requested lookup, set_value with elementId "' + browser.key + ':library-<source>" and value = search words. Ask the user to review the request in the extension, then set_value "' + browser.key + ':library-result" with the requestId to collect their selection.' } } : {}) });
       for (const window of result.windows ?? []) if (browser.pid && (!browser.pidNs || browser.pidNs === 'win32') && window.processId === browser.pid) window.browser = browser.key;
@@ -4640,7 +4640,7 @@ export class BrowserLane {
         : networkingUnknown
           ? { enabled: true, available: false, status: 'networkingUnknown', error: NETWORKING_UNKNOWN_MESSAGE, instruction: NETWORKING_UNKNOWN_MESSAGE }
           : { enabled: true, available: attached || !!candidate, ...(attached ? { connected: true } : {}),
-              instruction: attached ? ATTACHED_HINT : candidate && this.extensionServes(candidate.app) ? 'This browser is connected through the Browser Connector extension (source "extension"): use it there and do not connect it again.' : ATTACH_HINT } } : {}),
+              instruction: attached ? ATTACHED_HINT : candidate && this.extensionServes(candidate.app) ? 'This browser is connected through the Computer Use MCP extension (source "extension"): use it there and do not connect it again.' : ATTACH_HINT } } : {}),
       ...(listed.some(browser => browser.source === 'extension') ? { extension: { connected: true, instruction: EXTENSION_HINT } } : {}),
       use: (local
         ? `set_value with only elementId "new-tab" and value "<url>" opens a background tab in the user's own browser ${local.name} (listed first), with their sign-ins. "agent:new-tab" opens the separate dedicated browser instead; use it only when the user asks for a separate browser.`
@@ -6270,7 +6270,7 @@ export class BrowserLane {
       if (this.disabled || action !== 'set_value' || args.browserTab || ['windowTitle','processId','nativeWindowHandle','x','y'].some(key => args[key] !== undefined))
         fail('INVALID_ARGUMENTS', 'Use the library elementId from list_windows with set_value and only a value.');
       const browser = [...this.browsers.values()].find(item => item.key === library[1] && item.source === 'extension' && item.librarySearch && !item.cdp?.closed && item.status === 'connected');
-      if (!browser) fail('BROWSER_ATTACH_UNAVAILABLE', 'This browser connector does not offer library search. Check list_windows.');
+      if (!browser) fail('BROWSER_ATTACH_UNAVAILABLE', 'This extension does not support library search. Check list_windows.');
       const value = typeof args.value === 'string' ? args.value.trim() : '';
       const collect = library[2] === 'result';
       if (collect ? !/^[a-f0-9-]{36}$/i.test(value) : value.length < 2 || value.length > 160)

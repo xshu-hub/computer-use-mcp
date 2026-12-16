@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
@@ -111,6 +112,109 @@ async function runCase(meta, fn) {
   }
 }
 
+async function checkClientSetup() {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'wcu setup 中文 '));
+  try {
+    const command = process.execPath;
+    const args = [path.join(REPO_ROOT, 'mcp/server.mjs')];
+    const setup = (...argv) => spawnSync(command, [path.join(REPO_ROOT, 'mcp/cli.mjs'), 'setup', ...argv], {
+      cwd, windowsHide: true, encoding: 'utf8',
+    });
+    const generic = setup();
+    assert.equal(generic.status, 0, generic.stderr);
+    assert.deepEqual(JSON.parse(generic.stdout), { mcpServers: { 'computer-use': { command, args } } });
+    const codex = setup('codex');
+    assert.equal(codex.status, 0, codex.stderr);
+    assert.deepEqual(codex.stdout.trim().split(/\r?\n/), [
+      '[mcp_servers.computer-use]', 'command = ' + JSON.stringify(command), 'args = ' + JSON.stringify(args),
+    ]);
+    const file = 'opencode.json';
+    const generated = setup('opencode', '--out', file);
+    assert.equal(generated.status, 0, generated.stderr);
+    const saved = await readFile(path.join(cwd, file), 'utf8');
+    assert.deepEqual(JSON.parse(saved), { mcp: { servers: { 'computer-use': { type: 'local', command: [command, ...args] } } } });
+    assert.equal(saved.trim(), setup('opencode').stdout.trim());
+    const conflict = setup('json', '--out', file);
+    assert.equal(conflict.status, 1);
+    assert.equal(JSON.parse(conflict.stderr).error, 'CONFIG_EXISTS');
+    assert.equal(await readFile(path.join(cwd, file), 'utf8'), saved);
+    for (const invalid of [['unknown'], ['opencode', '--out'], ['codex', '--global']]) {
+      assert.equal(setup(...invalid).status, 1);
+    }
+    const { install } = await import('../mcp/cli-commands/install.mjs');
+    const env = { USERPROFILE: cwd, APPDATA: cwd, CODEX_HOME: cwd, XDG_CONFIG_HOME: cwd };
+    const run = (client, flags = {}, extension) => install({
+      positionals: ['install', client], flags, env, root: REPO_ROOT, extension,
+    });
+    for (const [client, relative] of Object.entries({
+      opencode: 'opencode/opencode.json', codex: 'config.toml', cursor: '.cursor/mcp.json',
+      'claude-desktop': 'Claude/claude_desktop_config.json', gemini: '.gemini/settings.json',
+      antigravity: '.gemini/antigravity/mcp_config.json',
+    })) {
+      const target = path.join(cwd, relative);
+      await run(client, { 'dry-run': true });
+      assert.equal(existsSync(target), false);
+      await mkdir(path.dirname(target), { recursive: true });
+      const old = client === 'codex' ? 'model = "test"\n' : '{"keep":42}';
+      await writeFile(target, old);
+      const result = await run(client);
+      assert.ok(result.text.includes(target));
+      const installed = await readFile(target, 'utf8');
+      if (client === 'codex') assert.ok(installed.startsWith(old) && installed.includes(codex.stdout.trim()));
+      else {
+        const data = JSON.parse(installed);
+        assert.equal(data.keep, 42);
+        const expected = JSON.parse(client === 'opencode' ? saved : generic.stdout);
+        assert.deepEqual(data, { keep: 42, ...expected });
+      }
+      assert.match((await run(client)).text, /Already configured/);
+      const backups = (await readdir(path.dirname(target))).filter(n => n.startsWith(path.basename(target) + '.before-'));
+      assert.equal(backups.length, 1);
+      assert.equal(await readFile(path.join(path.dirname(target), backups[0]), 'utf8'), old);
+    }
+    const jsonc = path.join(cwd, 'opencode/opencode.jsonc');
+    await rm(jsonc.slice(0, -1));
+    for (const source of [
+      '{// keep\n"mcp":{"other":{"type":"local","command":["other"]},},}',
+      '{"mcp":{"servers":{ /* keep */ "other":{"command":["other"]}}}}',
+    ]) {
+      await writeFile(jsonc, source);
+      await run('opencode');
+      const next = await readFile(jsonc, 'utf8');
+      for (const text of ['keep', '"other"', '"computer-use"']) assert.ok(next.includes(text));
+      assert.match((await run('opencode')).text, /Already configured/);
+    }
+    for (const source of ['{', '{"mcp":false}', '{"mcp":{"servers":{"computer-use":{"command":["mine"]}}}}']) {
+      await writeFile(jsonc, source);
+      await assert.rejects(run('opencode'), { code: 'CONFIG_CONFLICT' });
+      assert.equal(await readFile(jsonc, 'utf8'), source);
+    }
+    const calls = [];
+    const extension = {
+      installedBrowsers: () => ['edge', 'chrome'],
+      extensionInProfiles: async () => ({ installed: false, enabled: false }),
+      EXTENSION_PAGES: { edge: 'edge://extensions', chrome: 'chrome://extensions' },
+      installExtensionHost: async ({ browsers }) => {
+        calls.push(browsers);
+        return { registrations: { edge: 'added', chrome: 'failed' }, extension: cwd };
+      },
+    };
+    await run('edge', { 'dry-run': true }, extension);
+    assert.equal(calls.length, 0);
+    assert.match((await run('edge', {}, extension)).text, /edge:\/\/extensions/);
+    await assert.rejects(run('chrome', {}, extension), /Native host installation failed/);
+    assert.deepEqual(calls, [['edge'], ['chrome']]);
+    for (const enabled of [true, false]) {
+      extension.extensionInProfiles = async () => ({ installed: true, enabled });
+      const result = await run('edge', {}, extension);
+      assert.match(result.text, enabled ? /Enabled extension detected/ : /Enable the installed extension/);
+      assert.doesNotMatch(result.text, /Load unpacked/);
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+}
+
 export async function runM1ClientMatrix() {
   const startedAt = performance.now();
   const version = await readPackageVersion();
@@ -125,6 +229,7 @@ export async function runM1ClientMatrix() {
         matrixIds: ['C-172', 'C-177'],
       },
       async () => {
+        await checkClientSetup();
         const checked = [];
         for (const file of EXPECTED_JSON_CONFIGS) {
           const full = path.join(CLIENT_CONFIG_DIR, file);

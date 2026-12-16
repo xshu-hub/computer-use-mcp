@@ -62,10 +62,10 @@ Fixed contention between tasks waiting for the same tab, late browser errors aft
 - 先完成当前任务，关闭所有旧版客户端、代理和浏览器服务，再一起更新服务与原生组件，避免不同版本使用不同的桌面输入互斥量或浏览器锁。
 - Windows 默认数据目录为 `%LOCALAPPDATA%\computer-use-mcp`。可用 `WCU_DATA_DIR` 指定独立目录。旧服务停止后，运行 `computer-use-mcp config migrate --from "<旧数据根目录>" --dry-run` 预览，确认后去掉 `--dry-run` 再执行。
 - 通过 `agent:new-tab` 打开专用浏览器。请为每个并行任务使用独立的 `browserSession`，后续请求复用该工作区返回的标签页 ID。
-- Browser Connector 需要更新到 `0.1.3` 才能控制个人标签页。可从扩展工具栏应用更新，或在扩展管理页重新加载已更新的解压版扩展。
+- Computer Use MCP 浏览器扩展已更新到 `0.1.5`。新增按网站、本次连接全部允许与始终全部允许。默认逐页授权，录制仍需单独确认。扩展清单未新增权限。可从扩展工具栏应用更新，或在扩展管理页重新加载已更新的解压版扩展。
 
 The package now includes lightweight Windows helpers for broker communication, desktop coordination, stop monitoring and progress. The server checks their files before each launch and uses the script entry points if the checks fail.
 
 Close all older clients, agents and browser services. Upgrade the server and native components together so they use the same desktop input mutex and browser locks. Windows now defaults to `%LOCALAPPDATA%\computer-use-mcp`. To import data after stopping the old service, run `computer-use-mcp config migrate --from "<previous data root>" --dry-run`. Review the preview, then repeat without `--dry-run`.
 
-Open dedicated tabs with `agent:new-tab`. Give each parallel task a separate `browserSession` and reuse its returned tab ID. To control personal tabs, apply the Browser Connector 0.1.3 update in its toolbar or reload the updated unpacked extension.
+Open dedicated tabs with `agent:new-tab`. Give each parallel task a separate `browserSession` and reuse its returned tab ID. The Computer Use MCP extension 0.1.5 adds per-site, connection-wide and persistent all-pages access. Per-tab approval remains the default and recording requires separate consent. Apply the update from the toolbar or reload the updated unpacked extension.

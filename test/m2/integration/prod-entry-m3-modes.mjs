@@ -150,7 +150,7 @@ async function listen(handle) {
 
 async function makeManagedInstall(dir, version) {
   await mkdir(path.join(dir, 'mcp'), { recursive: true });
-  await writeJson(path.join(dir, 'package.json'), { name: 'computer-use-mcp', version, repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' });
+  await writeJson(path.join(dir, 'package.json'), { name: '@xshu/computer-use-mcp', version, repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' });
   await writeFile(path.join(dir, 'mcp', 'marker.txt'), version);
 }
 
@@ -172,9 +172,9 @@ async function verifyUpdate(cli, dir) {
   }
   const mirror = await listen((req, res) => {
     requests.push([200, req.url]);
-    if (req.url === '/computer-use-mcp/latest') {
+    if (req.url === '/%40xshu%2Fcomputer-use-mcp/latest') {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-        name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git', dist: { integrity, tarball: mirror.url + '/release.tgz' },
+        name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git', dist: { integrity, tarball: mirror.url + '/release.tgz' },
       }));
     } else if (req.url === '/release.tgz') res.writeHead(200).end(bytes);
     else res.writeHead(404).end();

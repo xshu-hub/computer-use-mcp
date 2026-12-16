@@ -1,19 +1,60 @@
 // The toolbar popup: what the extension is doing, the switch that lets
-// Computer Use control this browser, and Stop while it works in it.
+// Computer Use MCP control this browser, and Stop while it works in it.
 const text = (key, ...args) => chrome.i18n.getMessage(key, args) || key;
 const $ = id => document.getElementById(id);
 for (const node of document.querySelectorAll('[data-text]')) node.textContent = text(node.dataset.text);
 document.documentElement.lang = chrome.i18n.getUILanguage();
-const projectName = 'Computer Use MCP';
-const feature = document.createElement('span');
-feature.textContent = text('name').slice(projectName.length).trim();
-$('extension-name').replaceChildren(projectName + ' ', feature);
 
 const DOTS = { recording: '--rec', working: '--work', connected: '--ok', waiting: '--wait', off: '--warn', paused: '--wait' };
 let tabAccessRequest = 0;
 let pendingRequestId = null;
 let recordAccessRequest = 0;
 let pendingRecordRequestId = null;
+let currentScope = null;
+
+function renderScope() {
+  const mode = $('scope').value;
+  const broad = mode === 'session' || mode === 'always';
+  $('scope-note').textContent = text('scope_note_' + mode);
+  $('scope-note').toggleAttribute('data-broad', broad);
+  $('scope-actions').hidden = currentScope.mode === mode;
+  $('scope-apply').textContent = text(broad ? 'scope_confirm' : 'scope_apply');
+  $('scope-error').hidden = true;
+}
+
+function showScope(status) {
+  if (!status.scope) return; // A staged update can still have an older worker.
+  $('scope-controls').hidden = false;
+  $('scope-session').disabled = !['connected', 'working'].includes(status.state);
+  if (currentScope?.revision !== status.scope.revision || currentScope.mode !== status.scope.mode ||
+      ($('scope').value === 'session' && $('scope-session').disabled)) {
+    currentScope = status.scope;
+    $('scope').value = currentScope.mode;
+    renderScope();
+  }
+}
+
+$('scope').addEventListener('change', renderScope);
+$('scope-cancel').addEventListener('click', () => {
+  $('scope').value = currentScope.mode;
+  renderScope();
+});
+$('scope-apply').addEventListener('click', async event => {
+  if (!event.isTrusted || !currentScope || $('scope-actions').hidden || $('scope-apply').disabled) return;
+  const controls = [$('scope'), $('scope-apply'), $('scope-cancel')];
+  for (const control of controls) control.disabled = true;
+  try {
+    const status = await chrome.runtime.sendMessage({
+      type: 'set-tab-scope', mode: $('scope').value, revision: currentScope.revision,
+    });
+    if (status?.scope) show(status);
+    $('scope-error').hidden = status?.saved === true;
+  } catch {
+    $('scope-error').hidden = false;
+  } finally {
+    for (const control of controls) control.disabled = false;
+  }
+});
 
 async function refreshTabAccess() {
   const request = ++tabAccessRequest;
@@ -27,6 +68,7 @@ async function refreshTabAccess() {
   const pending = access?.pending === true && access.allowed !== true && access.requestId && access.origin;
   if (!pending || pendingRequestId !== access.requestId) $('tab-error').hidden = true;
   pendingRequestId = pending ? access.requestId : null;
+  $('allow-tab').textContent = text(access?.mode === 'site' ? 'popup_allow_site' : 'popup_allow_tab');
   $('tab-origin').textContent = pending ? access.origin : '';
   $('tab-access').hidden = !pending;
 }
@@ -65,6 +107,7 @@ function show(status) {
   $('stop-record').hidden = !rec;
   $('stop').hidden = !working || Boolean(rec);
   $('allow').checked = status.allowed;
+  showScope(status);
   void refreshTabAccess();
   void refreshRecordAccess();
 }

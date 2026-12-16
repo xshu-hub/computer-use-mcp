@@ -21,7 +21,7 @@ foreach ($target in $targets) {
   foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
     if ($rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $rights) -and $rule.IdentityReference.Value -notin $trusted) {
       $source = if ($rule.IsInherited) { 'inherited' } else { 'explicit' }
-      throw "Use a private NTFS folder for Computer Use MCP data. Check $source Allow rule on $($target.label) ($($rule.FileSystemRights)). See README [WCU-ACL]."
+      throw "Use a private NTFS folder for Computer Use MCP data. Check $source Allow rule on $($target.label) ($($rule.FileSystemRights)). See docs/browser-setup.md [WCU-ACL]."
     }
   }
 }

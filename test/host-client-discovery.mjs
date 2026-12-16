@@ -28,7 +28,7 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
   const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 
   // 1. Standalone entry points and declared package dependencies
-  assert.equal(pkg.name, 'computer-use-mcp');
+  assert.equal(pkg.name, '@xshu/computer-use-mcp');
   assert.equal(pkg.type, 'module');
   for (const binName of ['computer-use-mcp', 'wcu-mcp']) {
     const rel = pkg.bin?.[binName];
@@ -85,7 +85,7 @@ export async function runHostClientDiscovery(packageRoot = DEFAULT_ROOT) {
       });
       try {
         const init = await client.init(15000);
-        assert.equal(init.serverInfo.name, pkg.name);
+        assert.equal(init.serverInfo.name, 'computer-use-mcp');
         assert.equal(init.serverInfo.title, 'Computer Use MCP');
         const { tools } = await client.request('tools/list', {}, 15000);
         const { resources } = await client.request('resources/list', {}, 15000);

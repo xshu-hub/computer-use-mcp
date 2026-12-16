@@ -19,7 +19,7 @@
 Computer Use MCP 是独立运行的 Windows 桌面与浏览器自动化 MCP 服务，采用 **Node.js ≥ 22 原生 ESM（`.mjs`）** 编写。默认 `stdio` 与旧版回环 HTTP 入口的静态依赖图仅包含 Node 内置模块与随包 ESM，零必装第三方运行时依赖，兼容 `ELECTRON_RUN_AS_NODE=1`。
 
 - **原生桌面层**：Windows PowerShell 5.1（兼容 PowerShell 7 桥接 OCR）+ 4 个预编译 .NET Framework 4 原生程序集（`wcu-native-netfx.dll`、`wcu-ocr-netfx.dll`、`wcu-clipboard-netfx.dll`、`wcu-takeover-netfx.dll`），覆盖 UI Automation、截屏、WinRT OCR、安全剪贴板、低级输入钩子与覆盖层显示。
-- **浏览器执行层**：内置零依赖原生 Chromium CDP 客户端、随包 MV3 扩展（`Browser Connector`）与 C#/Node Native Messaging 宿主、实验性 Firefox WebDriver BiDi 适配器，以及 WSL2 / WSLg 互操作路径。
+- **浏览器执行层**：内置零依赖原生 Chromium CDP 客户端、随包 MV3 扩展（`Computer Use MCP`）与 C#/Node Native Messaging 宿主、实验性 Firefox WebDriver BiDi 适配器，以及 WSL2 / WSLg 互操作路径。
 - **本地视觉层**：可选按需拉起的串行 Python 视觉解析器（`LocalVisualParser`），纯推理运行在桌面锁外。
 - **可选现代协议适配**：`@modelcontextprotocol/server@2.5.0` 声明在 `optionalDependencies`，仅在显式启用 `--protocol=modern` 时动态 `import()`。
 
@@ -207,7 +207,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 | --- | --- | --- |
 | 专用 Chromium CDP | [mcp/browser.mjs](../../mcp/browser.mjs)、[mcp/browser-pipe.mjs](../../mcp/browser-pipe.mjs)、[mcp/browser-frames.mjs](../../mcp/browser-frames.mjs) | 零依赖 WebSocket（`ws`/`wss`/`ws+pipe`）与 FD 3/4 私有管道；默认无登录隔离临时态，具名工作区独立 CDP `BrowserContext`；AX 扁平大纲、敏感字段并发检查（上限 32 并发，失败即遮蔽）、跨站 OOPIF/Shadow DOM 路由、CSS 视口坐标与 `cssScale`、受控下载暂存原子落盘、本地文件与上传路径复验。 |
 | 专用持久登录 | [mcp/browser-signin-store.mjs](../../mcp/browser-signin-store.mjs)、[mcp/browser-signin-policy.mjs](../../mcp/browser-signin-policy.mjs)、[mcp/public-suffix-list.mjs](../../mcp/public-suffix-list.mjs) | `browser.signIn` 默认关闭；`allowlist` 借外置 MPL-2.0 PSL 归一最多 64 个 HTTPS 域，支持 `subdomains`/`exact` 匹配与 `isolated`（默认每站独立 profile）/ `shared`（显式跨域 SSO）；具名工作区按 `concurrency.signInPolicy` 选 `share_tabs`（共享 profile、隔离标签与下载）或 `ephemeral_context`（独立临时上下文）。 |
-| MV3 扩展 `Browser Connector` | [mcp/browser-extension.mjs](../../mcp/browser-extension.mjs)、[mcp/browser-extension-install.mjs](../../mcp/browser-extension-install.mjs)、[extension/](../../extension/manifest.json)、[extension-host/](../../extension-host/host.mjs) | 默认开启自动准备本机宿主 `com.wcu.computer_use`（解压开发 ID 固定为 `egojadnfbihmhoigbhnplgicggnjpkde`，要求版本 ≥ `0.1.3` 且 `tabPolicy: 2`）；双向 HMAC-SHA256 认证（域 `wcu-browser-v1`）；静态 `chrome.debugger` 与 `globalThis.wcuPageOperations` 白名单，按 `tabId+origin` 授权、青色 `MCP` 任务标签组、60s 闲时 detach、10s 用户停止锁、浏览器库预览单次取回（`b…:library-*`）。 |
+| MV3 扩展 `Computer Use MCP` | [mcp/browser-extension.mjs](../../mcp/browser-extension.mjs)、[mcp/browser-extension-install.mjs](../../mcp/browser-extension-install.mjs)、[extension/](../../extension/manifest.json)、[extension-host/](../../extension-host/host.mjs) | 默认开启自动准备本机宿主 `com.wcu.computer_use`（解压开发 ID 固定为 `egojadnfbihmhoigbhnplgicggnjpkde`，要求版本 ≥ `0.1.3` 且 `tabPolicy: 2`）；双向 HMAC-SHA256 认证（域 `wcu-browser-v1`）；静态 `chrome.debugger` 与 `globalThis.wcuPageOperations` 白名单，按 `tabId+origin` 授权、青色 `MCP` 任务标签组、60s 闲时 detach、10s 用户停止锁、浏览器库预览单次取回（`b…:library-*`）。 |
 | 个人浏览器远程调试 CDP | [mcp/browser.mjs](../../mcp/browser.mjs) | `browser.attachUser` 默认关闭；开启后只读发现调试端口，`b…:connect` 合并同端点握手并走显式确认；既有个人标签按 `(workspace, tab, origin)` 隔离授权，不跨工作区隐式共享。 |
 | Firefox WebDriver BiDi（实验） | [mcp/browser-bidi.mjs](../../mcp/browser-bidi.mjs)、[mcp/browser-bidi-dom.mjs](../../mcp/browser-bidi-dom.mjs) | 需显式选 `browser.app=firefox` 或 `browser.bidiUrl`；自动启动仅无头模式；Gecko ≥ 128 验证后开启多标签并发与 `browser.createUserContext` 临时隔离，不支持或外部端点受限时自动降级串行并报告 `perTabConcurrency`。 |
 

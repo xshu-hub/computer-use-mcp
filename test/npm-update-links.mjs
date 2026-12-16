@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSyn
 import os from 'node:os';
 import path from 'node:path';
 import { checkReleaseProject } from '../scripts/check-release-project.mjs';
+import { probeReplaceable } from '../mcp/update-guard.mjs';
 import {
   applyStandaloneUpdate,
   checkStandaloneUpdate,
@@ -16,17 +17,21 @@ import {
 
 // Standalone update check (mirror fallback) + apply (dev checkout refusal, lock check, swap & rollback).
 async function testStandaloneUpdate(work) {
+  const scoped = path.join(work, 'node_modules', '@xshu', 'computer-use-mcp');
+  mkdirSync(scoped, { recursive: true });
+  assert.deepEqual(await probeReplaceable(scoped), { ready: true, checked: true });
+  assert.equal((await probeReplaceable(path.join(work, '@xshu', 'computer-use-mcp'))).checked, false);
   // 1. Mirror fallback on 429 & network failure; stops on 404.
   const seenUrls = [];
   const checkRes = await checkStandaloneUpdate({
     currentVersion: '0.1.0',
-    packageName: 'computer-use-mcp',
+    packageName: '@xshu/computer-use-mcp',
     registries: ['https://r1.invalid', 'https://r2.invalid', 'https://r3.invalid'],
     fetchImpl: async (url) => {
       seenUrls.push(url);
       if (url.startsWith('https://r1.invalid')) throw new Error('ECONNRESET');
       if (url.startsWith('https://r2.invalid')) return { ok: false, status: 429, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => ({ name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) };
+      return { ok: true, status: 200, json: async () => ({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) };
     },
   });
   assert.equal(checkRes.ok, true);
@@ -39,7 +44,7 @@ async function testStandaloneUpdate(work) {
   await assert.rejects(
     () => checkStandaloneUpdate({
       currentVersion: '0.1.0',
-      packageName: 'computer-use-mcp',
+      packageName: '@xshu/computer-use-mcp',
       registries: ['https://r1.invalid', 'https://r2.invalid'],
       fetchImpl: async (url) => {
         notFoundSeen.push(url);
@@ -52,10 +57,10 @@ async function testStandaloneUpdate(work) {
 
   // An unrelated project can have the same npm name and a newer version.
   // Refuse unknown metadata before fetching any tarball or trying a mirror.
-  const local = { name: 'computer-use-mcp', version: '2.0.0', repository: { url: 'git+https://github.com/xshu-hub/computer-use-mcp.git' } };
+  const local = { name: '@xshu/computer-use-mcp', version: '2.0.0', repository: { url: 'git+https://github.com/xshu-hub/computer-use-mcp.git' } };
   const unrelated = { ...local, repository: { url: 'git+https://github.com/fixture/another-project.git' } };
   const mismatch = { code: 'UPDATE_PROJECT_MISMATCH' };
-  for (const manifest of [unrelated, { ...local, repository: undefined }, { ...local, name: 'another-package' },
+  for (const manifest of [unrelated, { ...local, repository: undefined }, { ...local, name: 'computer-use-mcp' },
     { ...local, repository: local.repository.url + '/other' }]) {
     let reads = 0;
     const fetchImpl = async () => { reads++; return Response.json(manifest); };
@@ -90,7 +95,7 @@ async function testStandaloneUpdate(work) {
   // 2. Refuses git dev checkout
   const devDir = path.join(work, 'dev-checkout');
   mkdirSync(path.join(devDir, '.git'), { recursive: true });
-  writeFileSync(path.join(devDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }));
+  writeFileSync(path.join(devDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
   await assert.rejects(
     () => applyStandaloneUpdate({ installDir: devDir, targetVersion: '0.2.0', stageUpdate: async () => {} }),
     err => err.code === 'DEV_CHECKOUT_UNSUPPORTED'
@@ -99,7 +104,7 @@ async function testStandaloneUpdate(work) {
   // 3. Refuses locked directory via probeReplaceable
   const lockedDir = path.join(work, 'standalone-locked');
   mkdirSync(lockedDir, { recursive: true });
-  writeFileSync(path.join(lockedDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }));
+  writeFileSync(path.join(lockedDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
   await assert.rejects(
     () => applyStandaloneUpdate({
       installDir: lockedDir,
@@ -113,12 +118,12 @@ async function testStandaloneUpdate(work) {
   // 4. Atomic swap success
   const goodDir = path.join(work, 'standalone-good');
   mkdirSync(goodDir, { recursive: true });
-  writeFileSync(path.join(goodDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }));
+  writeFileSync(path.join(goodDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
   const applied = await applyStandaloneUpdate({
     installDir: goodDir,
     targetVersion: '0.2.0',
     stageUpdate: async (stagingDir) => {
-      writeFileSync(path.join(stagingDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }));
+      writeFileSync(path.join(stagingDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }));
       writeFileSync(path.join(stagingDir, 'marker.txt'), 'v2');
     },
   });
@@ -130,13 +135,13 @@ async function testStandaloneUpdate(work) {
   // 5. Rollback on verify failure leaves original version intact
   const rbDir = path.join(work, 'standalone-rollback');
   mkdirSync(rbDir, { recursive: true });
-  writeFileSync(path.join(rbDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }));
+  writeFileSync(path.join(rbDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
   await assert.rejects(
     () => applyStandaloneUpdate({
       installDir: rbDir,
       targetVersion: '0.2.0',
       stageUpdate: async (stagingDir) => {
-        writeFileSync(path.join(stagingDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }));
+        writeFileSync(path.join(stagingDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }));
       },
       verifyInstall: async () => { throw new Error('smoke test failed'); },
     }),
@@ -154,17 +159,17 @@ try {
   mkdirSync(external);
   mkdirSync(installDir);
   writeFileSync(path.join(external, 'sentinel.txt'), 'external data');
-  writeFileSync(path.join(installDir, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.1.0' }));
+  writeFileSync(path.join(installDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
   symlinkSync(external, link, process.platform === 'win32' ? 'junction' : 'dir');
   const oldTarget = readlinkSync(link);
   const options = {
     installDir, currentVersion: '0.1.0', targetVersion: '0.2.0',
     async stageUpdate(stage) {
-      writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }));
+      writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }));
     },
   };
   await assert.rejects(applyStandaloneUpdate({ ...options, async verifyInstall(stage) {
-    writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ name: 'computer-use-mcp', version: 'bad' }));
+    writeFileSync(path.join(stage, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: 'bad' }));
   } }), /Installed version verification failed/);
   assert.equal(readlinkSync(link), oldTarget, 'Rollback restores the same link after the swap');
   assert.equal(readFileSync(path.join(link, 'sentinel.txt'), 'utf8'), 'external data');

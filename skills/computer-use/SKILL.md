@@ -2,7 +2,7 @@
 name: computer-use
 description: Operate browser tabs or Windows applications with the windows_computer_use_ MCP tools. Use for web forms, parallel page research, UI Automation, visual checks, replaying saved workflows, or an explicit request to remember a verified interaction (网页操作、桌面录入、学一下). Skip for code-only work, general questions, or analysis of text already supplied.
 metadata:
-  package: computer-use-mcp
+  package: "@xshu/computer-use-mcp"
   version: "0.1.0"
 ---
 

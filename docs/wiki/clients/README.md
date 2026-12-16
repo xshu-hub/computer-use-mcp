@@ -1,6 +1,8 @@
 # MCP 客户端接入指南与配置样例
 
-本目录汇总常见通用 MCP 客户端接入 **Computer Use MCP** 的配置样例。示例路径统一使用 `C:\Program Files\nodejs\node.exe` 与 `C:\Tools\computer-use-mcp\mcp\server.mjs`，接入时请替换为本机的绝对路径，以避免 GUI 客户端 `PATH` 差异。
+双击 `Install.cmd` 或运行 `node .\mcp\cli.mjs install`。选择客户端后，安装程序会把 `computer-use` 加入当前用户的配置，保留其他服务。修改现有文件前会在原目录创建备份。遇到同名但不同的配置时会停止。用 `install opencode --dry-run` 可预览目标文件。
+
+需要自定义路径或手动配置时，用 `node .\mcp\cli.mjs setup` 获取 JSON。OpenCode 和 Codex 分别追加 `opencode`、`codex`。移动项目后需更新客户端中记录的路径。
 
 未指定配置文件时可省略 `--config`，服务将以独立默认模式启动（`workMode: "direct"`、`full` 26 项工具目录、`taskListMode: "auto"`、`WCU_IMAGE_MODE=inline`、`learning.mode: "explicit"`）。使用配置文件且未显式指定工作模式时，默认采用低打扰模式（`workMode: "quiet"`），可在 `args` 中追加 `--config` 与配置文件绝对路径。
 
@@ -42,6 +44,7 @@
 
 | 客户端 | 配置文件 / 注册命令 | 样例文件 | 验证方式 |
 | --- | --- | --- | --- |
+| OpenCode | `~/.config/opencode/opencode.json` 或已有的 `opencode.jsonc` | `node .\mcp\cli.mjs install opencode` | 重启后让助手打开专用标签页 |
 | Claude Desktop | Settings -> Developer -> Edit Config (`%APPDATA%\Claude\claude_desktop_config.json`) | [claude-desktop.json](claude-desktop.json) | 重启后核对 26 项工具与 6 项 `computer-use-mcp://wiki/` 资源 |
 | Claude Code | `claude mcp add --transport stdio --scope user computer-use -- "C:\Program Files\nodejs\node.exe" "C:\Tools\computer-use-mcp\mcp\server.mjs"` | [claude-code.json](claude-code.json) | 在会话中运行 `/mcp` 核对连接、工具与资源目录 |
 | Codex | `codex mcp add computer-use -- "C:\Program Files\nodejs\node.exe" "C:\Tools\computer-use-mcp\mcp\server.mjs"` 或 `~/.codex/config.toml` | [codex.toml](codex.toml) | 运行 `codex mcp list` 核对 |
@@ -78,7 +81,7 @@
 ### 5. 单会话多子代理与浏览器并发（`browserSession`）
 
 - 共享同一条 MCP stdio 连接的多子代理编排器，应为每个子代理实例稳定传递工具参数 `browserSession` 或请求元数据 `params._meta["computer-use-mcp/browserSession"]`（名称规则：`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`）。
-- 使用 `set_value` 与 `elementId: "agent:new-tab"` 打开专用浏览器标签页，并在后续调用中复用同一 `browserSession` 和返回的 `browserTab`。操作个人标签页需安装并启用 **Browser Connector 0.1.3**，且对已有标签页按标签与来源逐一授权。
+- 使用 `set_value` 与 `elementId: "agent:new-tab"` 打开专用浏览器标签页，并在后续调用中复用同一 `browserSession` 和返回的 `browserTab`。操作个人标签页需安装并启用 **Computer Use MCP 扩展 0.1.5**，在扩展中选择已有标签页的授权范围。
 - 独立启动多个 stdio 进程时，每个连接天然隔离；如需为某进程固定默认具名工作区，可配置环境变量 `WCU_BROWSER_SESSION`。
 - 未指定 `browserSession`、请求元数据或默认工作区时，当前连接使用默认工作区。
 - Firefox 系浏览器通过 WebDriver BiDi 提供实验性支持，自动启动为无头模式，也可通过环回 `WCU_BROWSER_BIDI_URL` 连接专用自动化配置。

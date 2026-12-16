@@ -24,7 +24,7 @@ import {
 } from './update-guard.mjs';
 
 export const STANDALONE_UPDATE_ROUTE = '/api/update';
-export const DEFAULT_PACKAGE_NAME = 'computer-use-mcp';
+export const DEFAULT_PACKAGE_NAME = '@xshu/computer-use-mcp';
 export const OFFICIAL_REGISTRY = 'https://registry.npmjs.org';
 export const NPM_MIRRORS = Object.freeze([
   'https://mirrors.cloud.tencent.com/npm',

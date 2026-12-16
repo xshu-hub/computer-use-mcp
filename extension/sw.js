@@ -54,7 +54,8 @@ const accessKey = tabId => accessEpoch + ':' + (revoked.get(tabId) ?? 0);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // profile: a random id of this browser profile, so the server tells two profiles of
 // one browser apart and keeps the same browser id across browser updates.
-const ready = chrome.storage.local.get({ allowed: true, profile: '' }).then(async stored => {
+const ready = chrome.storage.local.get({ allowed: true, profile: '', tabScope: 'tab' }).then(async stored => {
+  wcuTabAccess.restore(stored.tabScope);
   allowed = stored.allowed !== false;
   profile = stored.profile || crypto.randomUUID();
   if (!stored.profile) await chrome.storage.local.set({ profile });
@@ -702,7 +703,7 @@ async function browserCommand(method, params = {}) {
       // This is an opt-in from a compatible companion. Leave the browser's own download settings alone.
       wcuTaskDownloads.negotiate(params);
       return {};
-    default: throw new Error(`${method} is not available through the browser connector extension`);
+    default: throw new Error(`${method} is not available through the Computer Use MCP extension`);
   }
 }
 
@@ -1040,8 +1041,15 @@ async function setAllowed(value) {
 // The popup asks for the state and sends the switch and Stop.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return;
-  const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, tabs: [...tabs.keys()], recording: activeRecordingSummary() });
-  if (message?.type === 'status') { reply(status()); return; }
+  const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY,
+    scope: wcuTabAccess.scope(), tabs: [...tabs.keys()], recording: activeRecordingSummary() });
+  if (message?.type === 'status') { void ready.then(() => reply(status())); return true; }
+  if (message?.type === 'set-tab-scope') {
+    const connected = () => Boolean(allowed && port && ['connected', 'working'].includes(state));
+    ready.then(() => wcuTabAccess.changeScope(message, sender, connected))
+      .then(saved => reply({ saved, ...status() }), () => reply({ saved: false, ...status() }));
+    return true;
+  }
   if (message?.type === 'allow') { void setAllowed(Boolean(message.value)).then(() => reply(status())); return true; }
   if (message?.type === 'stop') { void userStop('popup').then(() => reply(status())); return true; }
   if (message?.type === 'stop-recording') {

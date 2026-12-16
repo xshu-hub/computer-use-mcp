@@ -3189,10 +3189,10 @@ async function replayBrowserWorkflow({ args, request, testCase, def, caseRespons
   const lane = await workflowLane(request);
   const tab = await lane.findTab(args.browserTab, request);
   if (tab.browser?.source !== 'agent' && tab.browser?.source !== 'extension') {
-    throw new Error('WCU_POLICY_DENIED: browser workflow replay requires the dedicated browser or a connected Browser Connector extension.');
+    throw new Error('WCU_POLICY_DENIED: browser workflow replay requires the dedicated browser or a connected Computer Use MCP extension.');
   }
   if (tab.browser?.source === 'extension' && tab.browser?.workflowReplay !== true) {
-    throw new Error('WORKFLOW_EXTENSION_UPDATE_REQUIRED: update or reload the Browser Connector extension to 0.1.3 or later to replay workflows in your personal browser.');
+    throw new Error('WORKFLOW_EXTENSION_UPDATE_REQUIRED: update or reload the Computer Use MCP extension to 0.1.3 or later to replay workflows in your personal browser.');
   }
   let lease = false;
   request.batchSuppressObservation = true;

@@ -95,7 +95,7 @@ powershell.exe -NoProfile -Command {
 | --- | --- |
 | 发布候选标签与版本 | `v<x.y.z>-rc.<n>` |
 | Candidate Git SHA | `<40-hex>` |
-| Tarball 文件名与 SHA-256 | `computer-use-mcp-<version>.tgz` / `<64-hex>` |
+| Tarball 文件名与 SHA-256 | `xshu-computer-use-mcp-<version>.tgz` / `<64-hex>` |
 | 验证环境与依赖版本 | OS Build、Node.js、npm、PowerShell 5.1 / 7、Python、可选 SDK `@modelcontextprotocol/server@2.5.0` |
 | 配置与界面基线核对 | 注册表 92 条路径（45 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 14 组高级选项 |
 | `OFFLINE-ALL-OS` 汇总 | `passed / failed / pendingWiring`（签收要求 `failed=0, pendingWiring=0`） |
@@ -162,7 +162,7 @@ powershell.exe -NoProfile -Command {
 ```yaml
 milestone: M2 | M3 | Release
 candidateGitSha: "<40-hex>"
-packageTarball: "computer-use-mcp-<version>.tgz"
+packageTarball: "xshu-computer-use-mcp-<version>.tgz"
 packageSha256: "<64-hex>"
 authorizedBy: "<user>"
 authorizationWindow: "<YYYY-MM-DD HH:MM - HH:MM TZ>"

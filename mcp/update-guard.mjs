@@ -266,7 +266,9 @@ export function inspectManagedInstall(installDir, { offline = false } = {}) {
 // `node_modules`. Otherwise, only a package inside `node_modules` is
 // probed so a dev checkout is left untouched.
 export async function probeReplaceable(root = PLUGIN_ROOT, { managed = false, rename = fs.renameSync, wait = sleep, logger } = {}) {
-  if (!managed && path.basename(path.dirname(root)).toLowerCase() !== 'node_modules') {
+  const parent = path.dirname(root);
+  const modules = path.basename(parent).startsWith('@') ? path.dirname(parent) : parent;
+  if (!managed && path.basename(modules).toLowerCase() !== 'node_modules') {
     return { ready: true, checked: false };
   }
   const aside = `${root}.wcu-update-check-${process.pid}`;

@@ -1,7 +1,7 @@
 // The native host can request only these operations on a tab the user has permitted.
 globalThis.wcuDebugPolicy = (() => {
   const scripts = globalThis.wcuPageOperations;
-  const deny = () => { throw new Error('This operation is unavailable through the browser connector extension.'); };
+  const deny = () => { throw new Error('This operation is unavailable through the Computer Use MCP extension.'); };
   const pick = (object, names) => Object.fromEntries(names.filter(name => Object.hasOwn(object, name)).map(name => [name, object[name]]));
   const exactKeys = (params, names) => {
     if (!params || typeof params !== 'object' || Array.isArray(params) || Object.keys(params).some(key => !names.includes(key))) deny();

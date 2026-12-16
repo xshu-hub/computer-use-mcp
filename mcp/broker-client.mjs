@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { standardWindowsShell, verifiedWindowsHelper } from './native-helpers.mjs';
 import { isWindowsPathString, isWsl, resolveDataPaths, windowsPath } from './data-paths.mjs';
 import {
-  brokerError, BROKER_FRAME_BYTES, canonicalJson, configLeaves, CONTROL_FRAME_BYTES, createBrokerFrameReader,
+  brokerError, brokerPackageVersion, brokerVersionStatus, BROKER_FRAME_BYTES, canonicalJson, configLeaves, CONTROL_FRAME_BYTES, createBrokerFrameReader,
   encodeBrokerFrame, isDomainDiscovery, isGeneration, isHex, isId, parseBrokerJson, projectBrokerConfig, putConfigLeaf, registrationMac, sha256,
 } from './broker-protocol.mjs';
 
@@ -599,12 +599,43 @@ function openRpc(channel, onPush, onFrame) {
   };
 }
 
+function versionInfo(value, zh) {
+  const brokerVersion = typeof value === 'string' && /^[0-9][0-9A-Za-z.+-]{0,63}$/.test(value) ? value : null;
+  const versionStatus = brokerVersionStatus(brokerVersion);
+  const info = { clientVersion: brokerPackageVersion, brokerVersion, versionStatus };
+  if (versionStatus !== 'current') {
+    info.versionNotice = zh
+      ? `后台服务版本${brokerVersion ?? '未知'}，客户端版本${brokerPackageVersion ?? '未知'}。任务结束后关闭所有使用此服务的客户端，等待约 2 分钟，再启动更新后的客户端。`
+      : `Broker version ${brokerVersion ?? 'unknown'}, client version ${brokerPackageVersion ?? 'unknown'}. After tasks finish, close all clients using this service, wait about two minutes, then start the updated client.`;
+  }
+  return info;
+}
+
+// Doctor must not attach a frontend, launch a broker, or trigger an upgrade.
+export async function inspectBrokerVersion(paths, env = process.env, identity) {
+  try {
+    if (!existsSync(path.join(paths.controlRoot, 'broker'))) return { state: 'inactive' };
+    identity ??= await resolveBrokerIdentity({ env });
+    const { descriptor } = brokerFiles(paths, identity);
+    const ready = parseBrokerJson(readPrivateFile(descriptor, identity).toString('utf8'));
+    if (ready.identityKey !== identity.identityKey || !Number.isSafeInteger(ready.pid) || ready.pid <= 0) return { state: 'unknown' };
+    const owner = identity.platform === 'posix' ? posixProcess(ready.pid) : await probeWindowsProcess({ ...ready, env });
+    if (owner.state !== 'alive') return { state: owner.state === 'dead' ? 'inactive' : 'unknown' };
+    if (owner.pidNs !== ready.pidNs || owner.processStarted !== ready.processStarted) return { state: 'unknown' };
+    const zh = /^zh/i.test(env.WCU_LOCALE || Intl.DateTimeFormat().resolvedOptions().locale);
+    return { state: 'running', ...versionInfo(ready.brokerVersion, zh) };
+  } catch (error) {
+    return { state: error.code === 'ENOENT' ? 'inactive' : 'unknown' };
+  }
+}
+
 export function createBrokerAdapter(options) {
   const { startup, identity, configProvider, transportInfo } = options;
   const env = options.env ?? process.env;
   const paths = startup.paths ?? resolveDataPaths(env);
   const files = brokerFiles(paths, identity);
   const role = transportInfo.transport === 'local-control' ? 'local-management' : 'frontend';
+  const zh = /^zh/i.test(env.WCU_LOCALE || Intl.DateTimeFormat().resolvedOptions().locale);
   const stopListeners = new Set();
   const configListeners = new Set();
   const events = new Set();
@@ -634,6 +665,43 @@ export function createBrokerAdapter(options) {
   let closed = false;
   let launch;
   const budget = end => Math.max(0, Math.floor(end - performance.now()));
+
+  // Only a fresh, local stdio client can trigger an automatic handover.
+  // The descriptor is a hint. Recheck the authenticated generation, version
+  // and capability on a management channel, never issue user-request shutdown.
+  let checkedUpgrade = false;
+  async function checkIdleUpgrade(end) {
+    if (checkedUpgrade || options.existingOnly || !transportInfo.transport.startsWith('stdio') ||
+        wslBridge(options) || startup.windowsBrokerLauncher || startup.windowsBrokerEntry) return;
+    checkedUpgrade = true;
+    let ready;
+    try { ready = parseBrokerJson(readPrivateFile(files.descriptor, identity).toString('utf8')); }
+    catch { return; }
+    if (ready?.identityKey !== identity.identityKey || brokerVersionStatus(ready.brokerVersion) !== 'older') return;
+    const manager = createBrokerAdapter({ ...options, existingOnly: true, transportInfo: {
+      transport: 'local-control', principal: transportInfo.principal, connectionId: randomUUID(),
+    } });
+    try {
+      await manager.upgradeIfIdle(ready, end);
+    } catch {
+      // A stale descriptor or an older management endpoint must not prevent
+      // ordinary attachment. The normal handshake reports any real failure.
+    } finally { await manager.close(); }
+  }
+
+  function configConflict(hello, details) {
+    const root = details.differingKeys?.includes('controlRoot');
+    const reason = root
+      ? (zh ? '已有后台服务使用不同的数据目录。请统一 WCU_DATA_DIR 或取消自定义目录。'
+        : 'The running Broker uses a different control root. Use the same WCU_DATA_DIR or unset the override.')
+      : (zh ? '已有后台服务的共享配置与当前客户端不一致。请统一配置。'
+        : 'The running Broker uses different shared settings. Use matching client settings.');
+    const hint = zh ? '如需切换，先完成任务并关闭所有相关客户端，等待约 2 分钟后重启。'
+      : 'To switch, finish active tasks, close all clients using the service, wait about two minutes, then restart.';
+    return brokerError('WCU_BROKER_CONFIG_CONFLICT', 'WCU_BROKER_CONFIG_CONFLICT: ' + reason + ' ' + hint, {
+      details: { brokerPid: hello.brokerPid, brokerGeneration: hello.bg, ...details },
+    });
+  }
 
   function setStop(connection, snapshot, push = false) {
     const previous = connection.stop;
@@ -731,9 +799,7 @@ export function createBrokerAdapter(options) {
       try { key = readPrivateFile(files.key, identity, 32); }
       catch (error) {
         if (error.code !== 'ENOENT') throw error;
-        throw brokerError('WCU_BROKER_CONFIG_CONFLICT', 'The running Broker uses a different control root.', {
-          details: { brokerPid: hello.brokerPid, brokerGeneration: hello.bg, differingKeys: ['controlRoot'] },
-        });
+        throw configConflict(hello, { differingKeys: ['controlRoot'] });
       }
       if (key.length !== 32) throw ipcUnavailable();
       const snapshot = configProvider.current();
@@ -756,10 +822,23 @@ export function createBrokerAdapter(options) {
       const registered = await rpc.request('register', {
         ...registration, transportProof: { expiresAt, mac },
         ...(role === 'local-management' ? { managementToken: readPrivateFile(files.token, identity, 43).toString('ascii') } : {}),
-      }, { timeout: budget(end) });
+      }, { timeout: budget(end) }).catch(error => {
+        if (error.code === 'WCU_BROKER_CONFIG_CONFLICT') throw configConflict(hello, error.details ?? {});
+        // A previously used directory can still contain its old frontend key.
+        // Distinguish that case from a scope rejection by the current owner.
+        if (error.code === 'WCU_BROKER_SCOPE') {
+          let owner;
+          try { owner = parseBrokerJson(readPrivateFile(files.descriptor, identity).toString('utf8')); }
+          catch (readError) { if (readError.code !== 'ENOENT') throw error; }
+          if (!owner || owner.pid !== hello.brokerPid || owner.processStarted !== hello.processStarted ||
+              owner.brokerGeneration !== hello.bg) throw configConflict(hello, { differingKeys: ['controlRoot'] });
+        }
+        throw error;
+      });
       if (registered.value?.frontendId !== registration.frontendId || !isGeneration(registered.value?.configRevision)) throw ipcUnavailable();
+      connection.supportsIdleUpgrade = registered.value.supportsIdleUpgrade === true;
       connection.info = { brokerPid: hello.brokerPid, brokerGeneration: hello.bg, configRevision: registered.value.configRevision,
-        pidNs: hello.pidNs, processStarted: hello.processStarted };
+        pidNs: hello.pidNs, processStarted: hello.processStarted, ...versionInfo(registered.value.brokerVersion, zh) };
       if (role === 'frontend') {
         await rpc.request('subscribe', { topic: 'stop' }, {
           response: 'subscribed', timeout: budget(end), accept({ seq, stopGeneration, latched, cooldownUntilMs }) {
@@ -797,6 +876,7 @@ export function createBrokerAdapter(options) {
     if (link) return link;
     if (attaching) return attaching;
     attaching = (async () => {
+      await checkIdleUpgrade(end);
       for (let backoff = 25; budget(end) > 0 && !closed; backoff = Math.min(250, backoff * 2)) {
         try {
           const next = await handshake(end);
@@ -934,7 +1014,18 @@ export function createBrokerAdapter(options) {
     },
     async diagnostics() {
       const active = await ensure(performance.now() + startupLimit);
-      return active ? (await active.rpc.request('status')).value : fallback.diagnostics();
+      return active ? { ...(await active.rpc.request('status')).value, ...versionInfo(active.info.brokerVersion, zh) } : fallback.diagnostics();
+    },
+    async upgradeIfIdle(expected, end = performance.now() + startupLimit) {
+      if (role !== 'local-management' || !options.existingOnly) return { closed: false };
+      const active = await ensure(end);
+      if (!active.supportsIdleUpgrade || active.info.versionStatus !== 'older' ||
+          active.info.brokerPid !== expected.pid || active.info.processStarted !== expected.processStarted ||
+          active.info.brokerGeneration !== expected.brokerGeneration || active.info.brokerVersion !== expected.brokerVersion) {
+        return { closed: false };
+      }
+      return (await active.rpc.request('shutdown', { reason: 'idle-upgrade', clientVersion: brokerPackageVersion },
+        { timeout: budget(end) })).value;
     },
     async shutdown() {
       const active = await ensure(performance.now() + startupLimit);

@@ -63,7 +63,7 @@ export async function run({
   const configSummary = startup?.config ? redactedConfigSummary(startup.config) : (await invoke('config.show', {})).config;
   const configNotices = (Array.isArray(startup?.configNotices) ? startup.configNotices : []).map(notice => redact(notice));
 
-  const [rawRecent, extState, visionState] = await Promise.all([
+  const [rawRecent, extState, visionState, broker] = await Promise.all([
     invoke('diagnostics.recent', instanceId ? { instanceId } : {}),
     invoke('browser.extension', { action: 'status' }).catch(error => ({
       ok: false,
@@ -74,6 +74,7 @@ export async function run({
         .then(m => m.checkVisionEnvironment({ settings: startup?.settings ?? {}, env }))
         .catch(error => ({ ok: false, error: redact(error?.message ?? String(error)) }))
       : Promise.resolve(null),
+    import('../broker-client.mjs').then(m => m.inspectBrokerVersion(resolvedPaths, env)),
   ]);
 
   // Second-pass redaction + deterministic sorting + strict bounds (<=30 calls, <=200 logs)
@@ -98,6 +99,7 @@ export async function run({
     configSummary,
     browsers,
     extension: extState,
+    broker,
     ...(visionState ? { vision: visionState } : {}),
     selfTest,
     ...(instanceId ? { instanceId } : {}),

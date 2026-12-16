@@ -594,6 +594,7 @@ try {
       extensionStore: { extensionHostState: async () => ({ installed: false }) },
     });
     assert.equal(doc.ok, true);
+    assert.equal(doc.broker.state, 'inactive');
     assert.equal(doc.exported.file, outPath);
     assert.ok(existsSync(outPath));
     assert.ok(readFileSync(outPath, 'utf8').includes('computer-use-mcp 诊断信息 / diagnostics'));

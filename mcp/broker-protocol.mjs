@@ -1,11 +1,29 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { windowsPath } from './data-paths.mjs';
 
 export const BROKER_FRAME_BYTES = 36 * 1024 * 1024;
 export const CONTROL_FRAME_BYTES = 256 * 1024;
 const invalidUnicode = /[\uD800-\uDFFF]/u;
+
+// Capture the package at module load. A global npm upgrade can replace the
+// files while the old process is still running. Wire protocol v1 is separate.
+export const brokerPackageVersion = (() => {
+  try { return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? null; }
+  catch { return null; }
+})();
+
+export function brokerVersionStatus(running, client = brokerPackageVersion) {
+  if (typeof running !== 'string' || !running || typeof client !== 'string' || !client) return 'unknown';
+  if (running === client) return 'current';
+  // Only stable numeric releases have an automatic upgrade order.
+  const release = /^\d{1,9}\.\d{1,9}\.\d{1,9}$/;
+  if (!release.test(running) || !release.test(client)) return 'different';
+  const a = running.split('.').map(Number), b = client.split('.').map(Number);
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? 'older' : 'newer';
+  return 'different';
+}
 
 // Only encoding failures are guaranteed to happen before any bytes are sent.
 class FrameEncodingError extends Error {}

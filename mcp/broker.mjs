@@ -14,7 +14,7 @@ import { defaultExtensionProjection, extensionSetupAllowed, prepareBrowserExtens
 import { listControlInstances } from './control-channel.mjs';
 import { createBackgroundDesktopOwner } from './background-desktop.mjs';
 import {
-  brokerError, BROKER_FRAME_BYTES, canonicalJson, configLeaves, createBrokerFrameReader, encodeBrokerFrame,
+  brokerError, brokerPackageVersion, brokerVersionStatus, BROKER_FRAME_BYTES, canonicalJson, configLeaves, createBrokerFrameReader, encodeBrokerFrame,
   isDomainDiscovery, isGeneration, isHex, isId, isRpcId, ownsScope, parseBrokerJson, projectBrokerConfig, putConfigLeaf, sameScope,
   registrationMac, sendBrokerResponse, validSecret,
 } from './broker-protocol.mjs';
@@ -1073,7 +1073,8 @@ export async function startBroker(options) {
   const hasHttpPairing = createHttpPairingCheck(paths, identity, () => windowsEndpointBridge.readPairings());
   const scopesInUse = new Map();
   const cleanups = new Set();
-  const info = { brokerPid: process.pid, get brokerGeneration() { return brokerGeneration; } };
+  const info = { brokerPid: process.pid, brokerVersion: brokerPackageVersion,
+    get brokerGeneration() { return brokerGeneration; } };
   const track = work => {
     cleanups.add(work);
     work.finally(() => cleanups.delete(work)).catch(noop);
@@ -1187,7 +1188,8 @@ export async function startBroker(options) {
       ownerInfo = { role, principal: frame.principal, connectionId: frame.connectionId, clientId };
       scopesInUse.set(frame.connectionId, channel);
       stage = 'ready';
-      result(frame.rid, { frontendId: frame.frontendId, configRevision: config.revision() });
+      result(frame.rid, { frontendId: frame.frontendId, configRevision: config.revision(),
+        brokerVersion: brokerPackageVersion, supportsIdleUpgrade: true });
     }
     function request(frame) {
       if (!accepting) throw closedError();
@@ -1259,7 +1261,19 @@ export async function startBroker(options) {
           result(rid, { ...info, configRevision: config.revision(), domains: management ? domains :
             Object.fromEntries(Object.entries(domains).filter(([name]) => seenDomains.has(name))) });
         } else if (ownerInfo.role === 'local-management') {
-          if (type === 'shutdown' && frame.reason === 'user-request') {
+          if (type === 'shutdown' && frame.reason === 'idle-upgrade') {
+            // Only this authenticated management connection may be present.
+            // Check again after the native idle probe, then stop accepting
+            // synchronously. Never evict a frontend for an upgrade.
+            const alone = () => live && accepting && channels.size === 1 && !cleanups.size && stop.snapshot()?.latched === false;
+            void (async () => {
+              if (brokerVersionStatus(brokerPackageVersion, frame.clientVersion) !== 'older' ||
+                  !alone() || !await runtime.idle() || !alone()) return result(rid, { closed: false });
+              accepting = false;
+              result(rid, { closed: true });
+              await close();
+            })().catch(error => fail(rid, error));
+          } else if (type === 'shutdown' && frame.reason === 'user-request') {
             if (!accepting) throw closedError();
             accepting = false;
             const other = [...channels].filter(item => item !== channel);
@@ -1375,7 +1389,7 @@ export async function startBroker(options) {
     await runtime.start();
     descriptor = {
       v: 1, instanceId: identity.identityKey, identityKey: identity.identityKey, pid: process.pid, pidNs: owner.pidNs,
-      processStarted: owner.processStarted, brokerGeneration, endpoint, heartbeatAt: Date.now(),
+      processStarted: owner.processStarted, brokerGeneration, brokerVersion: brokerPackageVersion, endpoint, heartbeatAt: Date.now(),
     };
     jsonFile(files.descriptor, descriptor);
     published = true;

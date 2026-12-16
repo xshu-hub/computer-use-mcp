@@ -7,12 +7,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
-  bootstrapData, brokerFiles, connectWindowsControl, createDirectAdapter, listenWindowsEndpoint, posixProcess, probeWindowsProcess, unixBrokerPaths, resolveBrokerIdentity,
+  bootstrapData, brokerFiles, connectWindowsControl, createDirectAdapter, inspectBrokerVersion, listenWindowsEndpoint, posixProcess, probeWindowsProcess, unixBrokerPaths, resolveBrokerIdentity,
 } from '../../../mcp/broker-client.mjs';
-import { canonicalJson, createBrokerFrameReader, encodeBrokerFrame, parseBrokerJson, projectBrokerConfig,
+import { brokerPackageVersion, brokerVersionStatus, canonicalJson, createBrokerFrameReader, encodeBrokerFrame, parseBrokerJson, projectBrokerConfig,
   registrationMac } from '../../../mcp/broker-protocol.mjs';
 import { verifiedWindowsHelper } from '../../../mcp/native-helpers.mjs';
 import { registerDomain } from '../../../mcp/broker.mjs';
@@ -469,9 +469,17 @@ try {
   identity = ready[0].identity;
   files = brokerFiles({ controlRoot }, identity);
   assert.equal(await readReady(), null, 'Frontend initialization must be lazy');
+  assert.equal((await inspectBrokerVersion({ controlRoot }, process.env, identity)).state, 'inactive');
   assert.equal(new Set(fronts.map(front => front.pid)).size, 4);
   const { attachments, coldAttachMs, startupLaunches } = await attachFrontends(fronts);
   broker = await remember(attachments[0]);
+  assert.equal(brokerVersionStatus(null), 'unknown');
+  assert.equal(brokerVersionStatus('0.1.9', '0.1.10'), 'older');
+  assert.equal(brokerVersionStatus('1.0.0', '0.1.10'), 'newer');
+  assert.equal(brokerVersionStatus('0.1.0-beta', '0.1.0'), 'different');
+  assert.equal(attachments[0].versionStatus, 'current');
+  assert.equal(attachments[0].brokerVersion, brokerPackageVersion);
+  assert.equal((await inspectBrokerVersion({ controlRoot }, process.env, identity)).versionStatus, 'current');
   assert.equal(broker.brokerGeneration, 1);
   assert.ok(attachments.every(info => info.brokerPid === broker.pid && info.brokerGeneration === 1));
   assert.ok(fronts.every(front => front.pid !== broker.pid));
@@ -503,6 +511,16 @@ try {
   await assert.rejects(conflict.call('attach'), error => error.code === 'WCU_BROKER_CONFIG_CONFLICT' &&
     error.details.differingKeys.includes('privacy.discovery'));
   await conflict.close();
+  const foreign = start([], { WCU_BROKER_FIXTURE_ROOT: path.join(root, 'other-directory') });
+  await foreign.ready;
+  await assert.rejects(foreign.call('attach'), error => error.code === 'WCU_BROKER_CONFIG_CONFLICT' &&
+    error.details.differingKeys.includes('controlRoot') && error.message.includes('WCU_DATA_DIR'));
+  const oldDirectory = brokerFiles({ controlRoot: path.join(root, 'other-directory', 'control') }, identity);
+  await mkdir(oldDirectory.root, { recursive: true });
+  await writeFile(oldDirectory.key, randomBytes(32), { mode: 0o600 });
+  await assert.rejects(foreign.call('attach'), error => error.code === 'WCU_BROKER_CONFIG_CONFLICT' &&
+    error.details.differingKeys.includes('controlRoot') && error.message.includes('WCU_DATA_DIR'));
+  await foreign.close();
   const direct = start(['--direct']);
   await direct.ready;
   assert.deepEqual(await direct.call('attach'), { brokerPid: null, brokerGeneration: 1, configRevision: 1 });
@@ -602,8 +620,39 @@ try {
     await until(async () => !(await status(fronts[1])).busy, 'Expired lease leaked');
     console.log('Leak churn >60s, cycles=' + cycles + ', Broker processes=' + pids.size);
   }
-  phase = 'shutdown';
+  phase = 'idle upgrade';
+  // Stage a second distribution, leaving the running package and user files alone.
+  const newer = path.join(root, 'updated');
+  for (const file of ['mcp', 'scripts', 'client', 'test/m2/broker']) {
+    await cp(fileURLToPath(new URL('../../../' + file, import.meta.url)), path.join(newer, file), { recursive: true });
+  }
+  const manifest = JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8'));
+  await writeFile(path.join(newer, 'package.json'), JSON.stringify({ ...manifest, version: '99.0.0' }));
+  const updated = await import(pathToFileURL(path.join(newer, 'test/m2/broker/frontend-fixture.mjs')));
+  const updatedFrontend = () => {
+    const front = updated.startFrontend(env);
+    children.add(front);
+    front.exited.then(() => children.delete(front));
+    return front;
+  };
+  const during = updatedFrontend();
+  await during.ready;
+  const old = await during.call('attach');
+  assert.equal(old.versionStatus, 'older');
+  assert.equal(old.brokerPid, broker.pid);
+  assert.ok((await during.call('diagnostics')).versionNotice);
+  assert.equal((await fronts[1].call('diagnostics')).brokerPid, broker.pid);
+  await during.close();
+  await Promise.all(fronts.slice(1).map(front => front.close()));
   await admin.close();
+  const after = updatedFrontend();
+  await after.ready;
+  const upgraded = await after.call('attach');
+  assert.equal(upgraded.brokerVersion, '99.0.0');
+  assert.equal(upgraded.versionStatus, 'current');
+  broker = await remember(upgraded, broker);
+  await after.close();
+  phase = 'shutdown';
   admin = start(['--management']);
   await admin.ready;
   assert.deepEqual(await admin.call('shutdown'), { closed: true });

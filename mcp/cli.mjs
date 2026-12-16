@@ -795,7 +795,7 @@ export function createManagementService({
     async doctor({ vision = false, exportPath = null, calls = [], givenFacts = null } = {}) {
       const startup = getStartup();
       const configSummary = redactedConfigSummary(startup.config);
-      const [extState, visionState, selfTest] = await Promise.all([
+      const [extState, visionState, selfTest, broker] = await Promise.all([
         service.browserExtension('status').catch(err => ({ ok: false, error: err?.message ?? String(err) })),
         vision
           ? (visionCheck
@@ -806,6 +806,7 @@ export function createManagementService({
         selfTestImpl
           ? selfTestImpl({ env, startup })
           : Promise.resolve({ ok: true, skipped: true, reason: 'pass server selfTestImpl or run --self-test' }),
+        import('./broker-client.mjs').then(m => m.inspectBrokerVersion(paths, env)),
       ]);
 
       const resolvedConfigPath = startup.source.path ?? startup.source.defaultPath;
@@ -821,6 +822,7 @@ export function createManagementService({
         configSummary,
         browsers: givenFacts?.browsers ?? browserVersions(env),
         extension: extState,
+        broker,
         ...(visionState ? { vision: visionState } : {}),
         selfTest,
       };

@@ -5,6 +5,7 @@
 // B<->F exclusive replay leases, site-scoped sign-in hot tightening, and
 // failsafe.armEscForBrowser wiring.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { isVerificationPage } from './catalog.mjs';
 import { existsSync } from 'node:fs';
 import { screenshotFileMetadata } from './observation-budget.mjs';
 import os from 'node:os';
@@ -250,6 +251,11 @@ function buildLaneEnv(snapshot, paths, identity, options = {}) {
 
 async function formatToolResult(result, { imageMode = 'inline', screenshotDir } = {}) {
   const meta = { ...(result?.meta ?? { ok: true, channel: 'browser' }) };
+  const page = meta.tab ?? meta.opened;
+  if (page && isVerificationPage(page.title, result.text)) {
+    meta.humanVerification = true;
+    meta.attention = 'Human verification required. Pause this page, report the blocker and continue other tasks. Do not retry or use desktop input.';
+  }
   const boundary = `wcu_untrusted_${randomBytes(16).toString('hex')}`;
   const sanitizeBoundary = value => String(value ?? '').replaceAll(boundary, '[redacted-boundary]');
   meta.pageContentBoundary = boundary;

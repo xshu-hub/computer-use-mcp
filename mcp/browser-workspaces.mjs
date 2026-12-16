@@ -61,7 +61,7 @@ const DEFAULTS = {
   maxInFlightBrowserCalls: 16,
   maxConcurrentScreenshots: 4,
   browserSessionIdleMs: 600000,
-  namedBrowserVisibility: 'headless',
+  namedBrowserVisibility: 'inherit',
   signInPolicy: 'share_tabs',
 };
 const workspaceName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;

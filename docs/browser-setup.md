@@ -6,6 +6,10 @@ Computer Use MCP 既可以启动专用浏览器，也可以通过 Computer Use M
 
 下文命令默认使用安装后的 `cu-mcp`；在源码目录中可将 `cu-mcp` 替换为 `node .\mcp\cli.mjs`。
 
+## 查看并行任务
+
+给每个任务使用独立的 `browserSession`。专用 Chromium 默认以 1600×900 的窗口启动。多个窗口可能重叠，可以手动调整位置和大小。
+
 ## 选择浏览器
 
 | `browser.app` 或 `WCU_BROWSER_APP` | 选择方式 |

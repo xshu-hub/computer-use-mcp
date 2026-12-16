@@ -1,4 +1,4 @@
-import { ELEMENT_ID, USER_CONNECT, LIBRARY_TARGET } from './catalog.mjs';
+import { ELEMENT_ID, USER_CONNECT, LIBRARY_TARGET, isVerificationPage } from './catalog.mjs';
 export { BACKGROUND_FIRST, isBrowserCall, isBrowserElementId, isQuietCall } from './catalog.mjs';
 import { AGENT_NEW_TAB, BROWSER_NEW_TAB as NEW_TAB, BIDI_TAB_HINT, BrowserWorkspaces, browserElementId,
   browserTabListing, clipBrowserText as clip, isAgentBrowserKey, workspaceDirectory } from './browser-workspaces.mjs';
@@ -2019,6 +2019,7 @@ export class BrowserLane {
       if (error || !state || state.latched) this.workspaces.cancelActive(undefined, error ?? (state?.latched ? browserStopError() : undefined));
     });
     this.namedWindows = new WeakMap();
+    this.visibleWindowCreates = new BrowserTargetQueue();
     this.unpublished = new Set();
     this.personalAttaches = new Map();
     this.bidiTargets = new BrowserTargetQueue();
@@ -3477,7 +3478,7 @@ export class BrowserLane {
       // context. Temporary headless workspaces don't use their background UI.
       ...(headlessWorkspace ? ['--disable-component-extensions-with-background-pages'] : []),
       '--mute-audio',
-      '--window-size=1280,900',
+      '--window-size=1600,900',
       ...(keepProfile ? ['--restore-last-session', '--hide-crash-restore-bubble'] : []),
       ...(this.env.NODE_ENV === 'test' && this.env.WCU_TEST_WINDOW_X ? [`--window-position=${Number(this.env.WCU_TEST_WINDOW_X)},80`] : []),
       // A named temporary workspace creates its own window and isolated
@@ -4439,7 +4440,8 @@ export class BrowserLane {
   describeTab(tab) {
     let url = tab.url;
     if (personal(tab.browser) && !tab.opened) try { const parsed = new URL(url); parsed.search = ''; parsed.hash = ''; url = parsed.href; } catch {}
-    return { id: tab.key, title: tab.title, url, browser: tab.browser.key };
+    return { id: tab.key, title: tab.title, url, browser: tab.browser.key,
+      ...(tab.browser.source === 'agent' ? { headless: Boolean(tab.browser.headless) } : {}) };
   }
 
   // The executor supplies a stable, authenticated connection and principal.
@@ -5213,7 +5215,7 @@ export class BrowserLane {
 
   // Scroll the element into view, take a point inside its visible portion and
   // make sure the element, or what it is part of, is what receives a click there.
-  async pointFor(tab, backendNodeId, resolvedObjectId) {
+  async pointFor(tab, backendNodeId, resolvedObjectId, recenter = false) {
     const targetObj = resolvedObjectId ?? await this.resolveElement(tab, backendNodeId);
     try { await this.send(tab, 'DOM.scrollIntoViewIfNeeded', { backendNodeId }); } catch { }
     let quads;
@@ -5246,6 +5248,20 @@ export class BrowserLane {
         }
       }
     } catch(error) { if(backendNodeId?.frameId)throw new Error('BROWSER_HIT_TEST_FAILED: '+error.message); }
+    // A sticky header can cover a fully in-viewport target. Reposition
+    // the same node once, then repeat the hit test before sending any input.
+    if (covering && recenter && !backendNodeId?.frameId) {
+      const moved = await this.call(tab, targetObj, `function () {
+        if (!this.isConnected) return false;
+        const y = this.getBoundingClientRect().top;
+        this.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+        return this.isConnected && Math.abs(this.getBoundingClientRect().top-y)>1;
+      }`).catch(() => false);
+      if (moved) {
+        const live = await this.resolveElement(tab, backendNodeId);
+        return this.pointFor(tab, backendNodeId, live);
+      }
+    }
     // The covering element's id is offered for the next call.
     if (covering) fail('BROWSER_ELEMENT_COVERED', `element ${this.idFor(tab, backendNodeId)} is covered by ${await this.describeNode(tab, covering)} [${this.idFor(tab, covering)}]; close or scroll past it first`);
     return this.frames.rootPoint(tab,backendNodeId,point);
@@ -5845,7 +5861,7 @@ export class BrowserLane {
         const createTab = async () => {
           const first = needsWindow();
           const create = () => browser.cdp.send('Target.createTarget', { url: 'about:blank', background: true, ...(first ? { newWindow: true } : {}), ...(browser.contextId ? { browserContextId: browser.contextId } : {}) });
-          const { targetId } = first ? await this.workspaces.native('write', create) : await create();
+          const { targetId } = first ? await this.createVisibleWindow(request, create) : await create();
           return this.tabFor(browser, { targetId, title: '', url: 'about:blank' });
         };
         // Concurrent opens may all observe an empty browser. Publish the
@@ -5995,6 +6011,13 @@ export class BrowserLane {
     }
   }
 
+  // A new visible window briefly needs the desktop. Queue only its creation
+  // across workspaces so simultaneous launches don't contend for that lease.
+  createVisibleWindow(request, create) {
+    return this.visibleWindowCreates.run('desktop', { context: request },
+      () => this.workspaces.native('write', create));
+  }
+
   async createNamedTab(record, url, request, call) {
     const { browser, binding, workspace, ticket } = record;
     const useMarker = browser.source !== 'extension' || browser.workspaceCreateMarker;
@@ -6022,7 +6045,7 @@ export class BrowserLane {
           });
         };
         const waitForTarget = () => waitForBrowser(create(), request);
-        if (newWindow && !browser.headless) await this.workspaces.native('write', waitForTarget);
+        if (newWindow && !browser.headless) await this.createVisibleWindow(request, waitForTarget);
         else await waitForTarget();
         const { targetId } = record;
         if (!targetId) fail('BROWSER_DISCONNECTED', 'browser target creation returned no target');
@@ -6516,6 +6539,10 @@ export class BrowserLane {
     if (address && action !== 'set_value') fail('INVALID_ARGUMENTS', `${args.elementId} is the tab address; use set_value with a web address to navigate`);
     if (tab.crashed && !address && action !== 'close_window') fail('BROWSER_TAB_CRASHED', `the page in tab ${tab.key} crashed; set_value ${tab.key}:address with its address loads it again, close_window closes the tab`);
     if (!match && !coordinates && ['click', 'double_click', 'move', 'focus', 'invoke', 'set_value', 'element_info'].includes(action)) fail('INVALID_ARGUMENTS', `${action} in a browser tab needs a page element id such as ${tab.key}:123 or explicit viewport coordinates where supported`);
+    if (!address && !tab.dialog && isVerificationPage(tab.title) &&
+        ['click', 'double_click', 'invoke', 'keypress', 'type_text', 'set_value'].includes(action)) {
+      fail('BROWSER_HUMAN_VERIFICATION_REQUIRED', 'Pause this page for human verification. Do not retry or switch to desktop input. Continue other tasks.');
+    }
     // From here on node is the DOM node behind the element id.
     if (node !== null) {
       node = this.nodeFor(tab, node);
@@ -6549,9 +6576,22 @@ export class BrowserLane {
         await this.checkLocation(tab, request);
         return { meta: { ok: true, action, channel: 'browser', tab: this.describeTab(tab) }, screenshot: await this.screenshot(tab, args.maxWidth) };
       }
-      case 'activate_window':
-        await this.withRevealWindow(tab, () => tab.browser.cdp.send('Target.activateTarget', { targetId: tab.targetId }));
-        return { meta: { ok: true, action, channel: 'browser', tab: this.describeTab(tab), activated: true, verification: 'sent' } };
+      case 'activate_window': {
+        if (tab.browser.headless) {
+          fail('BROWSER_HEADLESS', 'This tab has no visible window. Retrying cannot bring it forward. Start a new visible browser with browser.visible=true and concurrency.namedBrowserVisibility=inherit.');
+        }
+        let restored = false;
+        if (tab.browser.source === 'agent') {
+          const window = await tab.browser.cdp.send('Browser.getWindowForTarget', { targetId: tab.targetId });
+          if (window.bounds?.windowState === 'minimized') {
+            await tab.browser.cdp.send('Browser.setWindowBounds', { windowId: window.windowId, bounds: { windowState: 'normal' } });
+            restored = true;
+          }
+        }
+        await tab.browser.cdp.send('Target.activateTarget', { targetId: tab.targetId });
+        return { meta: { ok: true, action, channel: 'browser', tab: this.describeTab(tab), activated: true,
+          ...(restored ? { restored } : {}), verification: 'sent' } };
+      }
       case 'close_window': {
         await this.untilDialog(tab, this.send(tab, 'Page.close').catch(() => { }));
         for (let i = 0; i < 6 && !tab.closed && !tab.dialog; i++) await sleep(50);
@@ -6640,7 +6680,7 @@ export class BrowserLane {
             if (chosen) { Object.assign(detail, chosen); break; }
           }
           await this.refuseDisabled(tab, node, target, resolvedObj);
-          const point = await this.pointFor(tab, node, resolvedObj);
+          const point = await this.pointFor(tab, node, resolvedObj, true);
           await this.pointAt(tab, point, true);
           await this.mouse(tab, point.x, point.y, action === 'invoke' ? 'left' : args.button, action === 'double_click' ? 2 : 1, modMask);
           break;

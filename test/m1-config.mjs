@@ -237,12 +237,22 @@ try {
     // Set/get/reset and locked write rejection
     const cleanFile = path.join(dir, 'clean.json');
     setConfigValue(cleanFile, 'browser.app', 'edge');
+    const persisted = () => JSON.parse(readFileSync(cleanFile, 'utf8'));
+    assert.deepEqual(persisted(), { browser: { app: 'edge' } });
+    setConfigValue(cleanFile, 'learning.mode', 'auto');
+    assert.deepEqual(persisted(), { browser: { app: 'edge' }, learning: { mode: 'auto' } });
+    resetConfig(cleanFile, 'learning.mode');
+    assert.deepEqual(persisted(), { browser: { app: 'edge' } });
+    resetConfig(cleanFile);
+    assert.deepEqual(persisted(), {});
+    setConfigValue(cleanFile, 'browserApp', 'edge');
     assert.equal(getConfigValue(cleanFile, 'browserApp', { env: { WCU_DATA_DIR: dir } }).value, 'edge');
     setConfigValue(cleanFile, 'policy.lockedSettings', '["browser.app"]');
     assert.throws(() => setConfigValue(cleanFile, 'browser.app', 'chrome'), /WCU_CONFIG_LOCKED/);
     assert.equal(validateConfigObject({ imageMode: 'file' }).valid, true);
     assert.equal(validateConfigObject({ imageMode: 'invalid' }).valid, false);
     resetConfig(cleanFile);
+    assert.deepEqual(persisted(), { browser: { app: 'edge' }, policy: { lockedSettings: ['browser.app'] } });
     assert.equal(getConfigValue(cleanFile, 'browser.app', { env: { WCU_DATA_DIR: dir } }).value, 'edge');
     assert.throws(() => setConfigValue(cleanFile, 'policy.lockedSettings', '[]'), /WCU_CONFIG_LOCKED/);
 

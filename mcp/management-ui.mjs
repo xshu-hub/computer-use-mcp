@@ -167,6 +167,8 @@ const FIELD_OPTION_KEYS = Object.freeze({
 });
 
 const FIELD_HELP_KEYS = Object.freeze({
+  'tools.enabledTools': 'basicToolList',
+  'control.stopShortcut': 'basicShortcut',
   'browser.signInIsolation': 'signInIsolationHelp',
   'concurrency.defaultBrowserSession': 'browserSessionHelp',
   'concurrency.maxTabsPerSession': 'sessionTabsHelp',
@@ -339,9 +341,24 @@ export function buildUiSchemaDescriptor(locale = 'en') {
     fields: bySection[id] ?? [],
   }));
 
+  // Keep the complete schema for validation and integrations. The settings
+  // picker groups user decisions separately from transport and tuning knobs.
+  const advanced = [
+    ['tools', strings.advancedWork, ['desktopTarget', 'tools.preset', 'tools.enabledTools', 'vision.enabled']],
+    ['extension', strings.advancedFiles, ['browser.downloadsDir', 'browser.allowedFileRoots', 'browser.allowedUploadRoots']],
+    ['concurrency', strings.advancedTasks, ['concurrency.maxBrowserSessions', 'concurrency.namedBrowserVisibility', 'concurrency.signInPolicy']],
+    ['overlay', strings.stopOptions, ['control.stopShortcut', 'indicator.enabled', 'overlay.progressEnabled',
+      'overlay.progressMode', 'overlay.progressPosition', 'overlay.progressX', 'overlay.progressY',
+      'overlay.progressWidth', 'overlay.progressHeight', 'overlay.progressOpacity']],
+    ['policy', strings.advancedPrivacy, ['policy.allowedApps', 'policy.blockedHotkeys', 'policy.allowTemporaryPaste',
+      'privacy.discovery', 'privacy.windowCapture']],
+    ['llm', strings.advancedModel, ['llm.provider', 'llm.endpoint', 'llm.model', 'llm.credentialRef']],
+    ['update', strings.advancedUpdates, ['update.check', 'update.auto']],
+  ].map(([id, title, paths]) => ({ id, title, paths }));
   return {
     locale: lang,
     count: fields.length,
+    advanced,
     sections,
     fields,
   };
@@ -750,6 +767,7 @@ let currentLocale = ${safeLocale};
 let STRINGS = ${safeStrings};
 let SCHEMA = null;
 let CONFIG_DATA = null;
+let hasConfigFile = true;
 const renderLibrary = ${renderLibrary.toString()};
 let ACTIVE_TAB = sessionStorage.getItem('wcu-tab') || 'general';
 // Keep unsaved values across renders. Identity distinguishes a pending edit
@@ -776,7 +794,7 @@ function setStatus(text, kind = '') {
   el.className = 'status-bar ' + (kind || 'busy');
 }
 
-let advancedSection = 'general';
+let advancedSection = 'changed';
 let searchText = '';
 const pages = [
   ['general', 'basicGeneral', 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z'],
@@ -789,24 +807,21 @@ const pages = [
   ['advanced', 'basicAdvanced', 'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z'],
 ];
 const basicFields = {
-  general: ['computerUseEnabled', 'desktopTarget', 'browser.enabled', 'overlay.progressEnabled'],
+  general: ['computerUseEnabled', 'browser.enabled'],
   browser: ['browser.app', 'browser.path', 'browser.visible', 'browser.signIn', 'browser.signInMode',
     'browser.signInSites', 'browser.signInIsolation', 'browser.extension'],
-  tools: ['tools.preset', 'tools.enabledTools', 'learning.mode', 'learning.frequency'],
-  failsafe: ['policy.approvalMode', 'indicator.enabled', 'failsafe.cornerEnabled', 'control.stopShortcut'],
+  tools: ['learning.mode', 'learning.frequency'],
+  failsafe: ['policy.approvalMode', 'failsafe.cornerEnabled'],
 };
 const icons = {
   computerUseEnabled: 'M4 4h16a2 2 0 0 1 2 2v10H2V6a2 2 0 0 1 2-2ZM12 16v4m-5 0h10',
   desktopTarget: 'm4 3 16 8-7 2-2 7Z M15 15l6 6',
   'browser.enabled': 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18Z',
-  'overlay.progressEnabled': 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 9h18m-6 5h3m-9 0h2',
   'browser.visible': 'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   'browser.signIn': pages.find(p => p[0] === 'signins')[2],
   'browser.extension': 'M4 4h5a3 3 0 1 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 0-6 0H4v-5a3 3 0 1 0 0-6Z',
-  'tools.preset': pages[0][2],
   'learning.mode': 'M12 3c0 6-3 9-9 9 6 0 9 3 9 9 0-6 3-9 9-9-6 0-9-3-9-9Zm7 0v4m-2-2h4',
   'learning.frequency': 'M20.8 10a9 9 0 1 0-1 7M21 4v6h-6M12 7v5l3 2',
-  'control.stopShortcut': 'M2 5h20v14H2zM6 9h.1m4 0h.1m4 0h.1m4 0h.1M7 14h10',
   'failsafe.cornerEnabled': 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6M9 9h6v6H9z',
 };
 function node(tag, cls, value) {
@@ -822,7 +837,7 @@ function glyph(path) {
   return wrap;
 }
 function navigate(id, section) {
-  if (section) advancedSection = section;
+  if (id === 'advanced') advancedSection = section || 'changed';
   searchText = '';
   ACTIVE_TAB = id;
   sessionStorage.setItem('wcu-tab', id);
@@ -888,12 +903,21 @@ function learningPanel(host) {
 
 function showField(path) {
   switch (path) {
-    case 'desktopTarget': return valueOfField('computerUseEnabled');
+    case 'tools.enabledTools': return valueOfField('tools.preset') === 'custom';
+    case 'llm.endpoint':
+    case 'llm.model':
+    case 'llm.credentialRef': return valueOfField('llm.provider') !== 'off';
+    case 'overlay.progressX':
+    case 'overlay.progressY': return valueOfField('overlay.progressEnabled') && valueOfField('overlay.progressPosition') === 'custom';
+    case 'overlay.progressMode':
+    case 'overlay.progressWidth':
+    case 'overlay.progressHeight':
+    case 'overlay.progressPosition':
+    case 'overlay.progressOpacity': return valueOfField('overlay.progressEnabled');
     case 'browser.path': return valueOfField('browser.app') === 'custom';
     case 'browser.signInMode': return valueOfField('browser.signIn');
     case 'browser.signInSites':
     case 'browser.signInIsolation': return valueOfField('browser.signIn') && valueOfField('browser.signInMode') === 'allowlist';
-    case 'tools.enabledTools': return valueOfField('tools.preset') === 'custom';
     case 'learning.frequency': return valueOfField('learning.mode') === 'auto';
     default: return true;
   }
@@ -902,9 +926,7 @@ function simpleHelp(field) {
   const value = valueOfField(field.path);
   const key = {
     computerUseEnabled: 'computerUseEnabledHint',
-    desktopTarget: value === 'fast' ? 'basicForeground' : 'basicDesktopMode',
     'browser.enabled': 'browserEnabledHint',
-    'overlay.progressEnabled': 'basicProgress',
     'browser.app': 'basicBrowserApp',
     'browser.visible': 'basicBrowserVisible',
     'browser.signIn': 'basicSignIn',
@@ -912,12 +934,8 @@ function simpleHelp(field) {
     'browser.extension': 'browserExtensionHint',
     'learning.mode': { auto: 'basicAutoLearning', off: 'learningInfo_off' }[value],
     'learning.frequency': 'learningFrequencyInfo',
-    'tools.preset': { auto: 'toolsInfo', full: 'basicToolFull', lite: 'basicToolLite', lazy: 'basicToolLazy', custom: 'basicToolCustom' }[value],
-    'tools.enabledTools': 'basicToolList',
     'policy.approvalMode': 'basicApproval',
-    'indicator.enabled': 'indicatorHint',
     'failsafe.cornerEnabled': 'basicCorner',
-    'control.stopShortcut': 'basicShortcut',
   }[field.path];
   return key ? t(key) : field.help;
 }
@@ -956,6 +974,7 @@ function flushDrafts() {
     const { status, data } = await api('/api/config', { method: 'POST', body: JSON.stringify({ op: 'batch-set', entries }) });
     if (status === 200 && data.ok) {
       CONFIG_DATA = data.config;
+      hasConfigFile = true;
       for (const [path, draft] of current) if (drafts.get(path) === draft) drafts.delete(path);
       updateOverlayLayout(document.querySelector('.preview-box'));
       if (current.some(([path]) => path.startsWith('llm.'))) {
@@ -978,9 +997,10 @@ function queueDebouncedSave(path, value) {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(flushDrafts, 350);
   // Only redraw for controls that govern other fields or their explanations.
-  if ((ACTIVE_TAB === 'advanced' && !searchText && advancedSection === 'learning') ||
-      (ACTIVE_TAB !== 'advanced' && ['computerUseEnabled', 'desktopTarget', 'browser.app', 'browser.signIn',
-      'browser.signInMode', 'tools.preset', 'learning.mode', 'learning.frequency'].includes(path))) {
+  if ((ACTIVE_TAB === 'advanced' && !searchText && advancedSection !== 'changed' &&
+      ['tools.preset', 'llm.provider', 'vision.enabled', 'overlay.progressEnabled', 'overlay.progressPosition'].includes(path)) ||
+      (ACTIVE_TAB !== 'advanced' && ['browser.app', 'browser.signIn',
+      'browser.signInMode', 'learning.mode', 'learning.frequency'].includes(path))) {
     renderFields();
     document.getElementById('setting-' + path)?.focus({ preventScroll: true });
   }
@@ -1011,12 +1031,7 @@ function renderFieldRow(field, simple) {
   const label = document.createElement('strong');
   label.textContent = field.label;
   info.append(label);
-  if (!simple) {
-    const key = document.createElement('div');
-    key.className = 'field-key';
-    key.textContent = field.path;
-    info.append(key);
-  }
+  if (!simple) label.title = field.path;
   if (help) {
     const hint = document.createElement('p');
     hint.id = 'help-' + field.path;
@@ -1239,13 +1254,21 @@ function renderWizardExtra(container, tab) {
   }
 }
 
+function differsFromDefault(field) {
+  const baseline = field.path === 'desktopTarget' && !hasConfigFile ? 'direct'
+    : field.path === 'tools.preset' && field.default === 'auto' ? 'full' : field.default;
+  return JSON.stringify(valueOfField(field.path)) !== JSON.stringify(baseline);
+}
+
 function renderFields() {
   const simple = ACTIVE_TAB !== 'advanced';
   const host = document.getElementById('settings-content');
   host.className = simple ? 'simple' : '';
   host.replaceChildren();
   const page = pages.find(entry => entry[0] === ACTIVE_TAB);
-  const section = SCHEMA.sections.find(item => item.id === advancedSection);
+  const changed = !simple && advancedSection === 'changed';
+  const section = changed ? { id: 'changed', title: t('nonDefaultSettings') }
+    : SCHEMA.advanced.find(item => item.id === advancedSection);
   const query = simple ? '' : searchText.trim().toLowerCase();
   const h2 = document.createElement('h2');
   h2.textContent = simple ? t(page[1]) : query ? t('basicSearchResult') : section.title;
@@ -1261,14 +1284,21 @@ function renderFields() {
     heading.append(caption, document.getElementById('workspace-art').content.cloneNode(true));
     host.append(heading);
   } else host.append(h2, desc);
-  const fields = simple
-    ? basicFields[ACTIVE_TAB].filter(showField).map(key => SCHEMA.fields.find(field => field.path === key))
-    : query ? SCHEMA.fields.filter(field => [field.label, field.path, field.description, field.help, ...Object.values(field.valueLabels ?? {})].some(
-        text => text && text.toLowerCase().includes(query))) : section.fields;
+  const byPath = new Map(SCHEMA.fields.map(field => [field.path, field]));
+  let fields;
+  if (simple) fields = basicFields[ACTIVE_TAB].filter(showField).map(key => byPath.get(key));
+  else if (query) {
+    // An exact config path remains a direct route for troubleshooting.
+    const available = new Set([...SCHEMA.advanced.flatMap(group => group.paths), ...Object.values(basicFields).flat()]);
+    fields = SCHEMA.fields.filter(field => field.path.toLowerCase() === query ||
+      (available.has(field.path) && [field.label, field.path, field.description, field.help, ...Object.values(field.valueLabels ?? {})]
+        .some(text => text && text.toLowerCase().includes(query))));
+  } else if (changed) fields = SCHEMA.fields.filter(differsFromDefault);
+  else fields = section.paths.filter(key => showField(key) || drafts.has(key)).map(key => byPath.get(key));
   const groups = {
-    general: { computerUseEnabled: 'groupDesktop', 'browser.enabled': 'groupWeb', 'overlay.progressEnabled': 'groupOverlay' },
+    general: { computerUseEnabled: 'groupDesktop', 'browser.enabled': 'groupWeb' },
     browser: { 'browser.app': 'groupDedicated', 'browser.signIn': 'groupSessions', 'browser.extension': 'groupPersonal' },
-    tools: { 'tools.preset': 'groupTools', 'learning.mode': 'groupMemory' },
+    tools: { 'learning.mode': 'groupMemory' },
     failsafe: { 'policy.approvalMode': 'groupApproval', 'failsafe.cornerEnabled': 'sectionFailsafe' },
   };
   let card;
@@ -1277,7 +1307,8 @@ function renderFields() {
     if (!card || group) {
       if (group) {
         const heading = node('h3', 'section-heading', t(group));
-        const jump = { groupWeb: ['browser', null, 'browserOptions'], groupOverlay: ['advanced', 'overlay', 'appearanceOptions'],
+        const jump = { groupWeb: ['browser', null, 'browserOptions'], groupDesktop: ['advanced', 'tools', 'desktopOptions'],
+          groupMemory: ['advanced', 'tools', 'toolOptions'], sectionFailsafe: ['advanced', 'overlay', 'stopOptions'],
           groupPersonal: ['advanced', 'extension', 'extensionOptions'] }[group];
         if (jump) {
           const shortcut = node('cu-button', 'link', t(jump[2]) + '  ›');
@@ -1291,9 +1322,12 @@ function renderFields() {
     }
     card.append(renderFieldRow(field, simple));
   }
-  if (!fields.length) desc.textContent = t('basicNoResults');
-  if (ACTIVE_TAB === 'tools' || (!simple && !query && section.id === 'learning')) learningPanel(host);
-  if (!simple && !query) renderWizardExtra(host, section.id);
+  if (!fields.length) desc.textContent = t(changed && !query ? 'noChanges' : 'basicNoResults');
+  if (ACTIVE_TAB === 'tools' && valueOfField('learning.mode') === 'auto') learningPanel(host);
+  if (!simple && !query && !changed) {
+    if (section.id === 'tools' && valueOfField('vision.enabled')) renderWizardExtra(host, 'vision');
+    if (section.id !== 'llm' || valueOfField('llm.provider') !== 'off') renderWizardExtra(host, section.id);
+  }
 }
 
 function renderApp() {
@@ -1340,9 +1374,8 @@ function renderApp() {
     const select = document.createElement('cu-picker');
     select.id = 'advanced-section';
     select.setAttribute('aria-label', t('wizardNavLabel'));
-    for (const section of SCHEMA.sections) {
-      if (section.fieldCount) select.add(section.title, section.id);
-    }
+    select.add(t('nonDefaultSettings'), 'changed');
+    for (const section of SCHEMA.advanced) select.add(section.title, section.id);
     select.value = advancedSection;
     const search = document.createElement('cu-editor');
     search.inputMode = 'search';
@@ -1374,6 +1407,7 @@ async function loadAll() {
   if (cfgRes.status !== 200 || !cfgRes.data.config) throw new Error(cfgRes.data.message || t('failed'));
   SCHEMA = schemaRes.data;
   CONFIG_DATA = cfgRes.data.config;
+  hasConfigFile = cfgRes.data.configExists !== false;
   renderApp();
 }
 

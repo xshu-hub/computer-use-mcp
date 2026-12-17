@@ -111,10 +111,10 @@ for (const locale of ['en', 'zh_CN']) {
 }
 
 const basicFields = {
-  general: ['computerUseEnabled', 'desktopTarget', 'browser.enabled', 'overlay.progressEnabled'],
+  general: ['computerUseEnabled', 'browser.enabled'],
   browser: ['browser.app', 'browser.visible', 'browser.signIn', 'browser.extension'],
-  tools: ['tools.preset', 'learning.mode'],
-  failsafe: ['policy.approvalMode', 'indicator.enabled', 'failsafe.cornerEnabled', 'control.stopShortcut'],
+  tools: ['learning.mode'],
+  failsafe: ['policy.approvalMode', 'failsafe.cornerEnabled'],
 };
 const fieldPaths = view => view.fields.map(([key]) => key);
 
@@ -136,15 +136,23 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
   assert.equal(initial.active, 'general');
   assert.deepEqual(fieldPaths(initial), basicFields.general);
   assert.equal(initial.hasVisiblePaths, false);
-  const ids = schema.sections.map(s => s.id);
-  assert.equal(ids.length, 14);
+  const ids = schema.advanced.map(s => s.id);
+  const hidden = new Set(['overlay.progressX', 'overlay.progressY', 'tools.enabledTools',
+    'llm.endpoint', 'llm.model', 'llm.credentialRef']);
+  const all = schema.advanced.flatMap(s => s.paths);
+  assert.equal(all.length, 31);
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(schema.fields.length, 92);
+  assert.ok(all.every(key => schema.fields.some(f => f.path === key)));
+  assert.deepEqual(fieldPaths((await open('changed')).actual), []);
+  assert.equal(ids.length, 7);
   for (const pageWidth of [390, 1180]) {
     for (const [tab, fields] of Object.entries(basicFields)) {
       const { actual } = await open(tab, { basic: true, pageWidth });
       assert.deepEqual(actual.tabs, [...Object.keys(basicFields), 'workflows', 'notes', 'signins', 'advanced']);
       assert.deepEqual(fieldPaths(actual), fields);
       assert.equal(actual.resetVisible, false, 'Reset all belongs in advanced settings');
-      assert.equal(actual.hasVisiblePaths, false);
+      assert.equal(actual.hasVisiblePaths, false, actual.heading);
       assert.ok(!actual.clipped, tab + ' overflows at ' + pageWidth);
       assert.deepEqual(actual.clippedText, [], tab + ' cuts off a default value at ' + pageWidth);
       assert.deepEqual(actual.blocked, [], tab + ' has unreachable controls at ' + pageWidth);
@@ -154,14 +162,16 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
       const { section, actual } = await open(id, { pageWidth });
       assert.equal(actual.heading, section.title);
       assert.equal(actual.resetVisible, true);
-      assert.deepEqual(actual.options, ids);
-      assert.deepEqual(fieldPaths(actual), section.fields.map(field => field.path));
+      assert.deepEqual(actual.options, ['changed', ...ids]);
+      const visible = section.paths.filter(key => !hidden.has(key));
+      assert.deepEqual(fieldPaths(actual), visible);
+      assert.equal(actual.hasVisiblePaths, false, actual.heading);
       const menus = await evaluate(`[...document.querySelectorAll('.field-row cu-picker')].map(picker => ({
         path: picker.closest('.field-row').dataset.path,
         choices: picker.options.map(({ value, node }) => [value, node.textContent]),
         value: picker.value, caption: picker.caption.textContent
       }))`);
-      const enums = section.fields.filter(field => field.type === 'enum');
+      const enums = visible.map(key => schema.fields.find(field => field.path === key)).filter(field => field.type === 'enum');
       assert.deepEqual(menus.map(menu => menu.path), enums.map(field => field.path));
       for (const [index, field] of enums.entries()) {
         const menu = menus[index];
@@ -173,9 +183,9 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
       assert.deepEqual(actual.blocked, [], id + ' has unreachable controls at ' + pageWidth);
       seen.push(...fieldPaths(actual));
     }
-    assert.deepEqual(seen.sort(), schema.fields.map(field => field.path).sort());
+    assert.deepEqual(seen, all.filter(key => !hidden.has(key)));
   }
-  await open('browser');
+  await open('extension');
   if (initial.language === 'zh-CN') {
     await set('#settings-search', '临时隔离环境');
     await waitFor('.field-row[data-path="concurrency.signInPolicy"]');
@@ -184,9 +194,13 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
   await set('#settings-search', 'concurrency.maxBrowserSessions');
   await waitFor('.field-row[data-path="concurrency.maxBrowserSessions"]');
   assert.deepEqual(fieldPaths(await inspect()), ['concurrency.maxBrowserSessions']);
+  await set('#settings-search', 'desktopQueue');
+  assert.deepEqual(fieldPaths(await inspect()), []);
+  await set('#settings-search', 'concurrency.desktopQueueTimeoutMs');
+  assert.deepEqual(fieldPaths(await inspect()), ['concurrency.desktopQueueTimeoutMs']);
   await set('#settings-search', '');
-  await waitFor('.field-row[data-path="browser.app"]');
-  assert.equal((await inspect()).section, 'browser');
+  await waitFor('.field-row[data-path="browser.downloadsDir"]');
+  assert.equal((await inspect()).section, 'extension');
 
   // Cancel the reset without changing settings.
   await evaluate("document.getElementById('btn-reset-all').click()");
@@ -201,7 +215,7 @@ async function checkDependencies({ open, inspect, waitFor }, set) {
   const saved = () => waitFor('#save-status.ok');
   await basic('general');
   await change('computerUseEnabled', false);
-  assert.ok(!fieldPaths(await inspect()).includes('desktopTarget'));
+  assert.deepEqual(fieldPaths(await inspect()), basicFields.general);
   await basic('browser');
   const { actual } = await basic('general');
   assert.equal(actual.fields.find(([key]) => key === 'computerUseEnabled')[2], false, 'A pending edit must survive navigation');
@@ -225,12 +239,16 @@ async function checkDependencies({ open, inspect, waitFor }, set) {
   assert.deepEqual(fieldPaths(await inspect()), basicFields.browser);
   await saved();
 
-  await basic('tools');
+  await open('tools');
   await change('tools.preset', 'custom');
   assert.ok((await inspect()).toolsVisible);
-  await change('learning.mode', 'auto');
+  await basic('tools');
+  await change('learning.mode', true);
   assert.ok(fieldPaths(await inspect()).includes('learning.frequency'));
   await saved();
+  const changed = fieldPaths((await open('changed')).actual);
+  assert.ok(changed.includes('learning.mode') && changed.includes('tools.preset'));
+  assert.ok(!changed.includes('browser.signIn') && !changed.includes('computerUseEnabled'));
 }
 
 // Opt in with --browser to exercise the actual management page and save path
@@ -270,7 +288,7 @@ if (checkBrowser) {
         assert.equal(saved.learning.mode, 'auto');
         writes.length = 0;
         const { actual } = await open('tools');
-        assert.equal(actual.heading, dict[locale].sectionTools);
+        assert.equal(actual.heading, dict[locale].advancedWork);
         assert.ok(actual.toolsVisible, 'All enabled tools must fit without scrolling');
         const editor = "document.querySelector('.tool-list cu-editor')";
         assert.equal(await evaluate(editor + '.value'), TOOL_NAMES.join(', '));
@@ -288,7 +306,7 @@ if (checkBrowser) {
           await edit(text);
           assert.deepEqual(writes.at(-1), { command: 'config.set', path: 'tools.enabledTools', value: expected });
           assert.deepEqual(readConfigFile(file).data.tools.enabledTools, expected);
-          await open('general');
+          await open('policy');
           await open('tools');
           assert.equal(await evaluate(editor + '.value'), expected.join(', '));
         }

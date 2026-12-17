@@ -1029,7 +1029,9 @@ export function createBrokerAdapter(options) {
     },
     async shutdown() {
       const active = await ensure(performance.now() + startupLimit);
-      return (await active.rpc.request('shutdown', { reason: 'user-request' })).value;
+      // The broker acknowledges only after draining all scopes and closing
+      // managed browsers. This can outlast a connection handshake on Windows.
+      return (await active.rpc.request('shutdown', { reason: 'user-request' }, { timeout: 20000 })).value;
     },
     async revokePrincipal(principal) {
       const active = await ensure(performance.now() + startupLimit);

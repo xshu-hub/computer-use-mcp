@@ -715,7 +715,7 @@ Send each line below as a separate tool call.
 
 The first qualifying observation of a program or site can include `experience: {app, ids, notes, hint}` with up to three active notes with corresponding IDs. Before using a note, send a separate batch with the same browserSession and browserTab or nativeWindowHandle, and `experience: {operation: "use", id: <matching id>}`. Only adopted notes receive outcome scores. Three consecutive failures can disable an adopted note. In `auto` mode, sanitized operational summaries are stored for periodic review (`learning.frequency`: `daily`, `weekly` default, or `tasks20`). Review availability depends on a configured external text provider (`llm.provider`, default `off`) or negotiated client sampling capabilities; without a reviewer, records remain pending locally.
 
-Notes and summaries use `%LOCALAPPDATA%\computer-use-mcp\experience` by default on Windows. Set `WCU_EXPERIENCE_DIR` to override the directory. Inspect notes with `cu-mcp notes list` or through the local management page (`cu-mcp ui`, which exposes 4 common setting groups with 4 default home items plus searchable advanced settings over the full 92-path configuration API). Review stored material before sharing it.
+Notes and summaries use `%LOCALAPPDATA%\computer-use-mcp\experience` by default on Windows. Set `WCU_EXPERIENCE_DIR` to override the directory. Inspect notes with `cu-mcp notes list` or through the local management page (`cu-mcp ui`, which exposes 4 common setting groups with two home switches for desktop and browser access plus searchable advanced settings over the full 92-path configuration API). Review stored material before sharing it.
 
 ## Opt-in attachment to the selected user browser
 

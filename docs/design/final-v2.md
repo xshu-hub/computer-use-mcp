@@ -280,19 +280,18 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 - **外部 LLM 安全约束**：`llm.provider` 默认 `off`；启用 `openai-compatible` 时，`llm.endpoint` 仅允许 HTTPS 或字面回环 `127.0.0.1` / `[::1]` 的 HTTP（禁止 userinfo、query、fragment 与重定向），凭据仅通过 `llm.credentialRef`（`env:WCU_LLM_API_KEY` 或私有 ACL 的 `file:llm-key`）按需解析，不写入日志与配置摘要。
 - **数据目录与显式迁移**：Windows 默认 `%LOCALAPPDATA%\computer-use-mcp`，Linux/WSL 默认 `~/.local/share/computer-use-mcp`（支持 `WCU_DATA_DIR`）。常规启动不扫描外部目录；需要导入既有数据时通过 `config migrate --from <目录> [--to <目录>] [--dry-run]` 显式执行，采用无覆盖原子发布并逐项报告跳过与冲突。
 
-### 8.4 本机管理 UI（常用设置 4 组 + 高级页 14 分区）
+### 8.4 本机管理 UI（常用设置 4 组 + 高级页 7 分区）
 
 运行 `cu-mcp ui` 启动独立回环管理页（[mcp/management-ui.mjs](../../mcp/management-ui.mjs)）：
 
 - **安全隔离**：仅绑定回环地址，URL fragment 传递一次性引导令牌并经 `POST /ui/session` 换取 `x-wcu-session`，强制校验精确 `Host`、无代理头、同源 `Origin` / `Sec-Fetch-Site` 与 `x-wcu-request`；`/mcp` 返回 404，携带 `Authorization: Bearer` 立即拒绝（403 `WCU_CROSS_TOKEN_REJECTED`），与 MCP HTTP 端口及令牌完全隔离。
 - **双层设置布局**：
   - **常用设置（4 组）**：面向日常高频配置的精简视图，隐藏底层配置路径并按开关联动显隐依赖项：
-    1. `general`（常用设置）：桌面操控开关、工作方式、浏览器开关、进度浮窗；
+    1. `general`（常用设置）：桌面操控开关和浏览器开关；
     2. `browser`（浏览器）：专用浏览器选择、窗口可见性、保留登录及按站隔离、浏览器扩展；
-    3. `tools`（工具与学习）：工具加载预设与自定义列表、自我学习模式与频率；
-    4. `failsafe`（权限与急停）：审批模式、接管提示、角落急停、自定义停止快捷键。
-  - **高级页（14 分区）**：按 `SECTION_ORDER` 完整覆盖 92 个注册表路径并提供全路径实时搜索、逐项校验、防抖批量保存、单项重置与交互向导：
-    `general`、`browser`、`extension`、`vision`、`llm`、`overlay`、`update`、`tools`、`policy`、`privacy`、`concurrency`、`learning`、`failsafe`、`guard`。
+    3. `tools`（工具与学习）：自学习开关、开启后的复盘频率和工具预设入口；
+    4. `failsafe`（权限与急停）：审批模式、角落急停和浮窗与快捷键入口。
+  - **高级页（7 分区）**按任务组织为桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型、软件更新。默认配置下共展示 25 项，按需显示 6 项。完整配置接口保留 92 个路径，排障时可用完整路径精确搜索。
 
 ### 8.5 安装、原生组件、诊断与安全更新
 

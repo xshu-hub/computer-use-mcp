@@ -97,7 +97,7 @@ powershell.exe -NoProfile -Command {
 | Candidate Git SHA | `<40-hex>` |
 | Tarball 文件名与 SHA-256 | `xshu-computer-use-mcp-<version>.tgz` / `<64-hex>` |
 | 验证环境与依赖版本 | OS Build、Node.js、npm、PowerShell 5.1 / 7、Python、可选 SDK `@modelcontextprotocol/server@2.5.0` |
-| 配置与界面基线核对 | 注册表 92 条路径（45 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 14 组高级选项 |
+| 配置与界面基线核对 | 注册表 92 条路径（45 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 7 组高级选项 |
 | `OFFLINE-ALL-OS` 汇总 | `passed / failed / pendingWiring`（签收要求 `failed=0, pendingWiring=0`） |
 | `OFFLINE-WIN32-NATIVE` 汇总 | `passed / failed / skipped(platform)`（Win32 签收要求 `failed=0, pendingWiring=0`） |
 | `LIVE-AUTHORIZED` 汇总 | 逐 `gateId` 记录 `PASS` 或按 §5.5 登记条件 `SKIP` |
@@ -112,7 +112,7 @@ powershell.exe -NoProfile -Command {
 | --- | --- | --- |
 | Firefox BiDi 多标签并发与降级 | `C-109`、`ENV-055` | `node test/m3-gates.mjs --strict --gate=M3-BIDI` |
 | MCP Sampling、外部 LLM 摘要与学习复盘 | `C-128`、`C-130`、`C-162`、`CFG-028`、`CFG-052` | `node test/m3/core/sampling-and-llm.mjs` 与 `node test/m3/learning/sampling-and-review.mjs` |
-| 双语管理页（4 组常用 + 3 组资料管理 + 可搜索 14 组高级）与多镜像更新 | `C-188`、`C-189`、`CFG-049`、`CFG-050` | `node test/m3/operations/ui-and-updater.mjs` 与 `node test/m3-gates.mjs --strict --gate=M3-PROD-ENTRY` |
+| 双语管理页（4 组常用 + 3 组资料管理 + 可搜索 7 组高级）与多镜像更新 | `C-188`、`C-189`、`CFG-049`、`CFG-050` | `node test/m3/operations/ui-and-updater.mjs` 与 `node test/m3-gates.mjs --strict --gate=M3-PROD-ENTRY` |
 | PS7 OCR 桥、浮窗预览、DLL 检查与 `ENV-087`–`ENV-092` | `C-047`、`C-160`、`C-181`、`CFG-037`、`CFG-055`、`ENV-041`、`ENV-087`–`ENV-092` | `node test/m3-gates.mjs --strict --gate=M3-NATIVE-HOOKS` |
 | 双时代回环 HTTP、配对撤销与多实例诊断 | `C-176`、`C-185`、`C-186`、`CFG-003` | `node test/m2-gates.mjs --strict --gate=M2-HTTP` |
 | Broker 4 前端共享与 60 秒零泄漏压测 | `C-075`、`C-102`、`C-103`、`C-131`、`C-183` | `node test/m2-gates.mjs --strict --gate=M2-BROKER-4` 与 `--gate=M2-LEAK-60S` |
@@ -195,7 +195,7 @@ allowedActions:
 | `M2-LIVE-COEXIST` | 完成 §5.4 全部多实例协调与数据迁移检查项。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m2-gates.mjs --strict --gate=M2-LIVE-COEXIST --evidence=manifest.json` | `[ ]` | |
 | `M3-LIVE-NATIVE` | PowerShell 7 / 5.1 OCR 桥接、语言包、含空格路径、取消退出；1.8s 提示条与 60s 浮窗预览、拖拽位置持久化、输入穿透与锁定快捷键恢复。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-NATIVE --evidence=manifest.json` | `[ ]` | |
 | `M3-LIVE-BIDI` | 真实 Firefox Gecko BiDi 两标签动作实际并发重叠、旧版/外部端点降级、BrowserContext 与输入释放、局部取消。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-BIDI` | `[ ]` | |
-| `M3-LIVE-OPS` | 双语管理控制台（4 组常用设置 + 可搜索 14 组高级选项）与浮窗预览；隔离受管目录中验证占用拒更、`update.check=false`/离线跳过、官方/腾讯/淘宝镜像回退与受管回滚。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-OPS --evidence=manifest.json` | `[ ]` | |
+| `M3-LIVE-OPS` | 双语管理控制台（4 组常用设置 + 可搜索 7 组高级选项）与浮窗预览；隔离受管目录中验证占用拒更、`update.check=false`/离线跳过、官方/腾讯/淘宝镜像回退与受管回滚。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-OPS --evidence=manifest.json` | `[ ]` | |
 | `M3-LIVE-LEARNING` | 真实客户端 Sampling/多轮能力、用户配置的外部 HTTP LLM 提供者、请求外定时复盘、手动 `learn review` 入口、脱敏与无模型回退 `source`。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-LEARNING --evidence=manifest.json` | `[ ]` | |
 
 ### 5.3 六客户端实机验收矩阵模板（`M2-LIVE-CLIENTS`）

@@ -8,24 +8,25 @@
 
 ### 本机管理页（`cu-mcp ui`）
 
-运行 `cu-mcp ui` 可启动仅监听本机回环地址的管理页。页面采用**4 个常用分组 + 可搜索高级设置**结构，高频开关直达，业务参数按需展开：
+运行 `cu-mcp ui` 打开本机管理页。首页只有两个开关，分别控制助手能否操作桌面和浏览器。使用默认设置即可开始，无需逐页配置。
 
-- **常用**：集中展示 4 项最核心开关与模式——`computerUseEnabled`（启用桌面操控）、`desktopTarget`（桌面工作方式）、`browser.enabled`（启用浏览器操控）、`overlay.progressEnabled`（思考与操作浮窗）。
-- **浏览器**：配置浏览器引擎、窗口可见性、保留登录范围及 Computer Use MCP 扩展安装与状态检查，细项参数按需展开。
-- **工具与学习**：选择工具加载预设（默认全量 26 项 / `lite` 12 项 / `lazy` 1 项 / `custom`）与自定义清单，设置[自学习开关](learning.md)（默认关闭）。自定义清单只在选择 `custom` 后展示，复盘频率只在选择 `auto` 后展示。
-- **权限与急停**：选择审批模式，设置接管提示、角落急停和停止快捷键。应用、启动与按键限制在高级设置的策略分区内调整。
-- **可搜索高级设置**：保留全部 **14 个完整分区** 与全部 **92 个配置路径**（`general`、`browser`、`extension`、`vision`、`llm`、`overlay`、`update`、`tools`、`policy`、`privacy`、`concurrency`、`learning`、`failsafe`、`guard`），支持按名称或路径快速搜索、实时校验、批量保存和单项恢复默认值。
+- **浏览器**可选择浏览器、显示窗口、保留登录状态或连接个人浏览器扩展。
+- **工具与学习**可开启[自学习](learning.md)。开启后才显示复盘频率和统计。点「工具预设」可调整工具清单。
+- **权限与急停**可调整审批模式和角落急停。点「浮窗与快捷键」可修改进度显示和停止快捷键。
+- **高级设置**先列出非默认项。按需选择桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型或软件更新。选择自定义工具、自定义浮窗位置或启用外部模型后，才显示相应细项。
+
+队列等待、进程数量等内部参数沿用系统默认值。排障时可输入完整路径直接定位，例如 `concurrency.desktopQueueTimeoutMs`。
 
 修改会在短暂停顿后自动保存，切换页面或语言会保留尚未保存的输入。清空高级搜索框可返回分区浏览。只想还原某一项时，使用该项旁的重置按钮。恢复全部默认值的按钮只在高级设置中显示，操作前会要求确认。
 
 ### 命令行配置
 
-建议先查看生效配置；修改启动项后重启客户端的 MCP 连接，核对生效模式和工具列表：
+无需预先创建配置文件。首次设置只写入你选择的字段，已有的显式配置会保留。交互终端中的 `cu-mcp config show` 仅列出与默认值不同的生效项。用 `cu-mcp config show --all` 查看完整配置。管道和脚本仍然返回完整 JSON。
 
 ```powershell
 cu-mcp config show
-cu-mcp config get concurrency.maxConcurrentScreenshots
-cu-mcp config set concurrency.maxConcurrentScreenshots 2
+cu-mcp config get browser.app
+cu-mcp config set browser.app edge
 cu-mcp config validate
 cu-mcp doctor
 ```

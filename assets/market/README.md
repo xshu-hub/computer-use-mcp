@@ -9,7 +9,7 @@
 | [第 3 张](market-3.png) | 批量填写采购申请并检查金额 | [采购申请页](../browser/form-zh.png) |
 | [第 4 张](market-4.png) | 桌面输入排队、Esc 和屏幕角落急停 | 桌面输入与等待队列示意图 |
 | [第 5 张](market-5.png) | 允许操作已有标签页，单独授权示范录制 | Computer Use MCP 扩展 授权流程示意图 |
-| [第 6 张](market-6.png) | 选择工具预设和学习方式 | [本机工具设置页](../ui/tools-zh.png) |
+| [第 6 张](market-6.png) | 按需开启自学习 | [本机工具设置页](../ui/tools-zh.png) |
 
 [矢量标志](../icon.svg) 沿用[首页封面](../cover.png)的深蓝色切角 C 和亮蓝色方块，在小尺寸图标上使用浅蓝底色。渲染脚本从这份源文件生成 [1024 像素透明底图标](../logo.png)、[180 像素图标](icon-180.png) 和扩展所需的 16、32、48、128 像素图标。示意图由 [market.html](market.html) 中的 HTML 与 SVG 绘制。
 

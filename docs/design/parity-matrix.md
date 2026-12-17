@@ -252,7 +252,7 @@
 | `CFG-026` | `taskListMode` | `taskListMode` | plan / auto，默认 `"auto"` |
 | `CFG-027` | `progressOverlayEnabled` | `overlay.progressEnabled` | 布尔值，默认 `true` |
 | `CFG-028` | `progressOverlayMode` | `overlay.progressMode` | source / summary，默认 `"source"` |
-| `CFG-029` | `progressOverlayOpacity` | `overlay.progressOpacity` | 20–100，默认 `60` |
+| `CFG-029` | `progressOverlayOpacity` | `overlay.progressOpacity` | 20–100，默认 `98` |
 | `CFG-030` | `progressOverlayWidth` | `overlay.progressWidth` | 240–1600，默认 `360` |
 | `CFG-031` | `progressOverlayHeight` | `overlay.progressHeight` | 160–1600，默认 `240` |
 | `CFG-032` | `progressOverlayPosition` | `overlay.progressPosition` | top-right / top-left / bottom-right / bottom-left / custom，默认 `"top-right"` |

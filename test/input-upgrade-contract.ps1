@@ -6,7 +6,7 @@ $ErrorActionPreference='Stop'
 $tokens=$null; $parseErrors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../scripts/windows-uia.ps1'),[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw ($parseErrors | Out-String)}
-foreach($name in @('Get-Prop','Get-ViewMode','Invoke-Safe','Test-TargetMatch','Get-ButtonFlags','Click-At','Move-ToPoint','Get-InputWindowAt','Assert-PointOnTarget','Home-Point','Type-Text','Convert-KeyChord','Get-OcrWordBounds','Find-OcrWordRun','Invoke-Action')) {
+foreach($name in @('Get-Prop','Get-ViewMode','Invoke-Safe','Test-TargetMatch','Get-ButtonFlags','Click-At','Move-ToPoint','Get-InputWindowAt','Assert-PointOnTarget','Home-Point','Type-Text','Convert-KeyChord','Get-OcrWordBounds','Find-OcrWordRun','Show-ElementPointer','Show-EditPointer','Invoke-Action')) {
   $f=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
   . ([scriptblock]::Create($f.Extent.Text.Replace('System.Windows.Forms','Fixture.Forms')))
 }
@@ -25,6 +25,7 @@ public static class WindowsComputerUseNative {
  public static bool SetCursorPos(int x,int y){Moves++;return Moves!=FailMoveAt;}
  public static uint SendClick(int x,int y,uint down,uint up){Clicks++;return 3;}
  public static void ShowAgentPointer(int helper,int x,int y,bool click){Reported++;}
+ public static bool IsIconic(IntPtr hwnd){return false;}
  public static void GlideCursor(int x,int y){Glides++;}
  public static bool GetCursorPos(ref POINT p){return true;}
  public static uint SendMouseEvent(int x,int y,uint f,int d){
@@ -75,6 +76,7 @@ function Get-KeyDestination {param($Hwnd,$Via) $script:DestinationReads++; retur
 function Assert-InFront {param($State)}
 function Complete-Input {param($State,$Result) $script:CompleteCalls++}
 function Get-RootWindowAt {param($X,$Y) return [WindowsComputerUseNative]::Hit}
+function Get-RootWindow {param($Hwnd) return $Hwnd}
 function Get-WindowProcessId {param($Hwnd) return $Hwnd}
 function Test-InputWindow {param($Candidate,$Target,$State) return $Candidate -eq $Target}
 function Get-ElementWindow {param($Element) return 0}
@@ -194,8 +196,10 @@ $script:WcuQuiet=$false
 $native::Hit=42
 Assert-Equal (Invoke-Action 'click' ([pscustomobject]@{elementId='uia:fixture'})).method 'sendinput'
 Assert-Equal $script:RealClicks 1
-Assert-Equal (Invoke-Action 'click' ([pscustomobject]@{elementId='uia:fixture';dispatch='background'})).method 'postmessage'
+$native::Reported=0
+Assert-Equal (Invoke-Action 'click' ([pscustomobject]@{elementId='uia:fixture';dispatch='background';_wcuTakeoverPid=123})).method 'postmessage'
 Assert-Equal $script:PostedHwnd 42
+Assert-Equal $native::Reported 1
 function Has-WindowTarget { param($InputObject) return ($null -ne (Get-Prop $InputObject 'nativeWindowHandle')) }
 function Get-ObservationWindow {
   param($InputObject)

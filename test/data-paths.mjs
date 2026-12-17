@@ -101,6 +101,12 @@ try {
   mkdirSync(local, { recursive: true });
   execFileSync('icacls.exe', [local, '/grant', '*S-1-1-0:(OI)(CI)(RX)'], { windowsHide: true });
   mkdirSync(path.join(standaloneDefault, 'control'), { recursive: true });
+  // Elevated Windows runners can assign Administrators as the default owner.
+  // Exercise the user-owned repair case without relaxing the installer ACL check.
+  const sid = execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { windowsHide: true, encoding: 'utf8' })
+    .match(/S-1-\d+(?:-\d+)+/i)?.[0];
+  assert.ok(sid, 'Expected a Windows user SID');
+  execFileSync('icacls.exe', [standaloneDefault, '/setowner', '*' + sid], { windowsHide: true });
   const parentBefore = acl(local);
   const fixed = await installExtensionHost(installation);
   assert.ok(existsSync(fixed.secretFile));

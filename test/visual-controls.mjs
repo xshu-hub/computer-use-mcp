@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import {mkdtemp, mkdir, writeFile, rm, readFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, writeFile, rm, readFile, realpath} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -21,7 +21,8 @@ import {McpTestClient} from './mcp-test-client.mjs';
     const prepared = path.join(scratch, 'vision', ...executable);
     await mkdir(path.dirname(prepared), {recursive:true});
     await writeFile(prepared, '');
-    assert.equal(new LocalVisualParser(undefined, { env }).python, prepared, 'a custom model folder must not redirect Python');
+    // The runner's TEMP can use an 8.3 alias while the data root is canonical.
+    assert.equal(new LocalVisualParser(undefined, { env }).python, await realpath(prepared), 'a custom model folder must not redirect Python');
     assert.equal(new LocalVisualParser('custom-python.exe', { env }).python, 'custom-python.exe');
   } finally {
     await rm(scratch, {recursive:true, force:true});

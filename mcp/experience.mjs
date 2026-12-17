@@ -1031,10 +1031,22 @@ function parseChannelRows(text, now) {
 function compactChannelRows(rows) {
   const total = rows.reduce((size, row) => size + row.bytes, 0);
   if (total <= CHANNEL_LIMIT_BYTES) return rows;
-  // Keep the most recent events, preferring later appends on ties. Leave
-  // headroom for cheap appends and preserve dispatch order on disk.
+  // A busy workspace must not evict entire neighbouring turns before they
+  // settle. Prefer each scoped turn's verdict, shown notes and opening call,
+  // then share the remaining bytes across their tails. Legacy rows retain
+  // their previous time ordering. Always write in original dispatch order.
   let remaining = CHANNEL_TARGET_BYTES;
   const recent = rows.slice().reverse().sort((a, b) => b.record.at - a.record.at);
+  const turns = Map.groupBy(recent.filter(({ record }) =>
+    record.v === 2 && record.scopeKey && record.turn != null),
+    ({ record }) => JSON.stringify([record.scopeKey, record.turn]));
+  for (const entries of turns.values()) {
+    let rank = 1;
+    for (const row of entries) {
+      row.rank = ['shown', 'used'].includes(row.record.kind) || row === entries.at(-1) ? 1 : rank++;
+    }
+  }
+  if (turns.size > 1) recent.sort((a, b) => (a.rank ?? 1) - (b.rank ?? 1));
   for (const row of recent) {
     if (row.bytes > remaining) continue;
     remaining -= row.bytes;
@@ -1303,6 +1315,46 @@ function pruneSettlementLedger(ledger) {
 // locks. Other processes still coordinate through the durable ledger.
 const pendingSettlements = new Map();
 
+// A stdio host can kill its process tree without giving stdin time to drain.
+// Recover only dead writers. A live, inaccessible or reused PID is left alone.
+export async function recoverInterruptedTurns(env, mode) {
+  if (!['auto', 'explicit'].includes(mode)) return 0;
+  let text;
+  try { text = await readFile(channelFile(env), 'utf8'); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const pending = new Map(), dead = new Map();
+  function isDead(ownerPid) {
+    if (!Number.isSafeInteger(ownerPid) || ownerPid <= 0 || ownerPid === process.pid) return false;
+    if (!dead.has(ownerPid)) {
+      try { process.kill(ownerPid, 0); dead.set(ownerPid, false); }
+      catch (error) { dead.set(ownerPid, error.code === 'ESRCH'); }
+    }
+    return dead.get(ownerPid);
+  }
+  for (const { record } of parseChannelRows(text ?? '', Date.now())) {
+    const { ownerPid, scopeKey, turn, principal } = record;
+    if (record.v !== 2 || !scopeKey || !principal || record.trustedTurn || turn == null || !isDead(ownerPid)) continue;
+    const key = JSON.stringify([scopeKey, turn]);
+    if (!pending.has(key)) pending.set(key, { scopeKey, turn, principal, outcome: 'unknown' });
+    if (record.kind === 'call') pending.get(key).outcome = record.verdict ?? 'unknown';
+  }
+  // A killed writer may already have moved the journal into a staged ledger
+  // entry. Resume that transaction using the original idempotency key.
+  const ledger = await readSettlementLedger(settlementLedgerFile(env));
+  for (const [settlementKey, entry] of Object.entries(ledger.entries)) {
+    if (entry?.status !== 'staged' || !entry.channel || !isDead(entry.ownerPid)) continue;
+    if (entry.autoMode && mode !== 'auto') continue;
+    const { scopeKey, principal, turn } = entry.channel;
+    pending.set(JSON.stringify([scopeKey, turn]), { scopeKey, principal, turn, settlementKey });
+  }
+  let recovered = 0;
+  for (const item of pending.values()) {
+    const result = await settleTurn({ ...item, env, autoMode: mode === 'auto', allowLegacyTimeWindow: false });
+    if (result.settled) recovered++;
+  }
+  return recovered;
+}
+
 export async function settleTurn({ scopeKey, principal, turn, settlementKey, env = process.env, ...options } = {}) {
   const normTurn = normalizeChannelTurn(turn);
   const key =
@@ -1386,6 +1438,7 @@ async function settleTurnOnce({
       const trace = autoMode ? buildTrace({ records: claimedRecords, outcome: normalizedOutcome, at: now, settlementKey: key }) : null;
       staged = {
         status: 'staged',
+        ownerPid: process.pid,
         claimFromChannel,
         ...(claimFromChannel ? { channel } : {}),
         outcome: normalizedOutcome,

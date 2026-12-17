@@ -1,5 +1,6 @@
 // Offline regression checks for the shared learning store and asynchronous reviews.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,6 +66,18 @@ async function checkRetention() {
   assert.deepEqual(await readFile(file), before);
   await writeFile(file, JSON.stringify(expired) + '\n');
   assert.deepEqual(await learning.takeChannel({ scopeKey: 'A', turn: '1', env }), []);
+
+  // Repeated compaction under concurrent long turns must retain the end of
+  // every workspace, including those that completed well before the others.
+  const long = Array.from({ length: 32 }, (_, i) => Array.from({ length: 90 }, (_, j) =>
+    ({ ...row('worker-' + i, j), v: 2, tool: j === 89 ? 'expect' : 'set_value' })));
+  for (const batch of long) await learning.appendChannelBatch(batch, env);
+  assert.ok((await stat(file)).size <= limit);
+  for (const batch of long) {
+    const kept = await learning.takeChannel({ scopeKey: batch[0].scopeKey, turn: '1', env });
+    assert.equal(kept[0].id, 0);
+    assert.equal(kept.at(-1).tool, 'expect');
+  }
 }
 
 async function checkConcurrentReview() {
@@ -165,7 +178,27 @@ async function checkIoRetry() {
   }
 }
 
+async function checkRecovery() {
+  const env = store('interrupted');
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  const call = { kind: 'call', ownerPid: pid, turn: 'test', scopeKey: 'closed', principal: 'owner',
+    app: app.key, tool: 'expect', ok: true, verdict: 'done' };
+  await learning.appendChannel(call, env);
+  await learning.appendChannel({ ...call, scopeKey: 'open', ownerPid: process.pid }, env);
+  await learning.appendChannel({ ...call, scopeKey: 'host', trustedTurn: true }, env);
+  await learning.appendChannel({ ...call, scopeKey: 'partial', verdict: undefined }, env);
+  assert.equal(await learning.recoverInterruptedTurns(env, 'off'), 0);
+  const concurrent = await Promise.all([1, 2].map(() => learning.recoverInterruptedTurns(env, 'auto')));
+  assert.equal(concurrent[0] + concurrent[1], 2);
+  assert.equal(await learning.recoverInterruptedTurns(env, 'auto'), 0);
+  assert.deepEqual((await learning.readTraces(env)).map(t => t.outcome).sort(), ['done', 'unknown']);
+  for (const scopeKey of ['host', 'open']) {
+    assert.equal((await learning.takeChannel({ env, scopeKey, turn: 'test' })).length, 1);
+  }
+}
+
 try {
+  await checkRecovery();
   await checkRetention();
   await checkConcurrentReview();
   await checkCapacity();

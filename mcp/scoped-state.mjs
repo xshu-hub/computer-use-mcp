@@ -297,6 +297,7 @@ export class ScopedStateStore {
       eventId: randomUUID(),
       at: now,
       kind: 'shown',
+      ownerPid: process.pid,
       requireUse,
       scopeKey: learning.targetScope(norm.scopeKey, context.learningTarget),
       principal: norm.principal,
@@ -322,6 +323,7 @@ export class ScopedStateStore {
     const note = (await learning.readApp(app.key, this.env))?.notes.find(n => n.id === id);
     if (!note || note.off || learning.computeNoteRevision(note) !== revision) return false;
     await learning.appendChannel({ v: 2, eventId: randomUUID(), at: Date.now(), kind: 'used',
+      ownerPid: process.pid, trustedTurn: norm.trustedTurn,
       scopeKey: learning.targetScope(norm.scopeKey, context.learningTarget), principal: norm.principal,
       connectionId: norm.connectionId, turn, app: app.key, id, revision }, this.env);
     return true;
@@ -437,6 +439,8 @@ export class ScopedStateStore {
         eventId: randomUUID(),
         at: traceEntry.at,
         kind: 'call',
+        ownerPid: process.pid,
+        ...(entry.verdict ? { verdict: entry.verdict } : {}),
         scopeKey: learning.targetScope(norm.scopeKey, context.learningTarget),
         principal: norm.principal,
         connectionId: norm.connectionId,

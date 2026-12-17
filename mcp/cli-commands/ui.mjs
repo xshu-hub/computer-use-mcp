@@ -43,7 +43,7 @@ export async function run({
   const port = parsePort(flags.port);
   const locale = typeof flags.locale === 'string'
     ? normalizeUiLocale(flags.locale, { strict: true })
-    : normalizeUiLocale(env.WCU_LOCALE || 'en');
+    : normalizeUiLocale(env.WCU_LOCALE || Intl.DateTimeFormat().resolvedOptions().locale);
 
   const updateOptions = (flags['install-dir'] || flags.offline)
     ? {

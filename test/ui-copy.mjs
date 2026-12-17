@@ -122,12 +122,12 @@ const fieldPaths = view => view.fields.map(([key]) => key);
 function changeControl(selector, value) {
   const control = document.querySelector(selector);
   if (!control) throw new Error('Missing control ' + selector);
-  if (control.type === 'checkbox') {
+  if (control.matches('cu-switch')) {
     if (control.checked !== value) control.click();
   } else {
     control.value = value;
     if (control.value !== value) throw new Error('Missing option for ' + selector);
-    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    control.dispatchEvent(new Event(control.tagName === 'CU-PICKER' ? 'change' : 'input', { bubbles: true }));
   }
 }
 
@@ -179,7 +179,7 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
 }
 
 async function checkDependencies({ open, inspect, waitFor }, set) {
-  const change = (key, value) => set('.field-row[data-path="' + key + '"] :is(input, select)', value);
+  const change = (key, value) => set('.field-row[data-path="' + key + '"] :is(cu-switch, cu-editor, cu-picker)', value);
   const basic = tab => open(tab, { basic: true });
   const saved = () => waitFor('#save-status.ok');
   await basic('general');
@@ -231,7 +231,9 @@ if (checkBrowser) {
       await visit(locale, {
         principal: 'local-user:settings-ui-test',
         async invoke({ command, payload }) {
+          if (command === 'learn.status') return { ok: true, notes: 0, pending: 0, lastRun: null };
           if (command === 'config.show') return { ok: true, config: normalizeConfig(readConfigFile(file).data ?? {}) };
+          if (command === 'browser.extension' && payload.action === 'status') return { ok: true };
           writes.push({ command, ...payload });
           assert.equal(command, 'config.set');
           return { ok: true, ...setConfigValue(file, payload.path, payload.value) };
@@ -253,7 +255,7 @@ if (checkBrowser) {
         const { actual } = await open('tools');
         assert.equal(actual.heading, dict[locale].sectionTools);
         assert.ok(actual.toolsVisible, 'All enabled tools must fit without scrolling');
-        const editor = "document.querySelector('.tool-list textarea')";
+        const editor = "document.querySelector('.tool-list cu-editor')";
         assert.equal(await evaluate(editor + '.value'), TOOL_NAMES.join(', '));
         async function edit(text) {
           await evaluate(editor + '.select()');

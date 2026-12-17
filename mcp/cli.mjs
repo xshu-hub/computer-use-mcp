@@ -2,10 +2,8 @@
 import { isBrowserCall } from './catalog.mjs';
 // CLI and loopback management UI for computer-use-mcp.
 // The CLI and UI use the same management service and configuration paths.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { entryModule, cliStartsServer, cliRoute, interactiveHelp, parseCliArgs } from './entrypoint.mjs';
@@ -39,7 +37,6 @@ import {
   runSelfTest,
   standaloneLogDirs,
   systemFacts,
-  trustedRequest,
 } from './diagnostics.mjs';
 import {
   applyStandaloneUpdate,
@@ -51,10 +48,7 @@ import { withLock } from './experience.mjs';
 export { parseCliArgs };
 
 const PKG_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
-const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const DELETE_TOKEN_TTL_MS = 60_000;
-const MAX_UI_BODY_BYTES = 64 * 1024;
 const MAX_PENDING_TOKENS = 64;
 
 function readPackageVersion() {
@@ -65,25 +59,8 @@ function readPackageVersion() {
   }
 }
 
-function loadUiStrings(locale = 'en') {
-  const lang = /^zh\b/i.test(String(locale ?? '')) ? 'zh' : 'en';
-  try {
-    return JSON.parse(readFileSync(path.join(PKG_ROOT, 'client', 'strings', `${lang}.json`), 'utf8'));
-  } catch {
-    return {};
-  }
-}
-
 function sha256Hex(text) {
   return createHash('sha256').update(String(text)).digest('hex');
-}
-
-function safeTokenEqual(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const ba = Buffer.from(a, 'utf8');
-  const bb = Buffer.from(b, 'utf8');
-  if (ba.length !== bb.length) return false;
-  return timingSafeEqual(ba, bb);
 }
 
 function cliError(code, message, status = 400, extra = {}) {
@@ -1129,314 +1106,10 @@ async function runD2Command(command, { argv, env, flags, positionals, deps }, mo
 // ---------------------------------------------------------------------------
 // Loopback management UI server (C-185 / C-188)
 
-function readJsonBody(request, limit = MAX_UI_BODY_BYTES) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    request.on('data', chunk => {
-      total += chunk.length;
-      if (total > limit) {
-        reject(cliError('PAYLOAD_TOO_LARGE', 'Request body exceeds limit.', 413));
-        request.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    request.on('end', () => {
-      const raw = Buffer.concat(chunks).toString('utf8').trim();
-      if (!raw) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(cliError('INVALID_BODY', 'Invalid JSON body.', 400));
-      }
-    });
-    request.on('error', reject);
-  });
-}
-
-function renderUiHtml({ sessionToken, locale, version, strings }) {
-  const title = strings.title || 'Computer Use MCP';
-  const intro = strings.intro || 'Configure computer-use-mcp settings, workflows, learned notes, and diagnostics.';
-  const resetLabel = strings.resetDefaults || 'Restore defaults';
-  const reportLabel = strings.report || 'Export diagnostics';
-  const previewLabel = strings.preview || 'Preview overlay';
-  const lang = /^zh\b/i.test(String(locale ?? '')) ? 'zh-CN' : 'en';
-  const safeToken = JSON.stringify(sessionToken);
-  return `<!doctype html>
-<html lang="${lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} v${version}</title>
-<style>
-  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#111;background:#fafafa}
-  header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:16px}
-  .card{background:#fff;border:1px solid #e2e2e2;border-radius:10px;padding:16px;margin-bottom:14px}
-  button{padding:6px 12px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer;margin-right:8px}
-  pre{background:#f4f4f6;padding:10px;border-radius:6px;overflow:auto;font-size:12px}
-</style>
-</head>
-<body>
-<header>
-  <div><h1>${title}</h1><p>${intro}</p></div>
-  <span>v${version}</span>
-</header>
-<div class="card">
-  <button id="btn-preview">${previewLabel}</button>
-  <button id="btn-reset">${resetLabel}</button>
-  <button id="btn-diag">${reportLabel}</button>
-  <span id="status"></span>
-</div>
-<div class="card">
-  <h2>Configuration</h2>
-  <pre id="config-view">Loading...</pre>
-</div>
-<div class="card">
-  <h2>Workflows &amp; Notes</h2>
-  <pre id="learned-view">Loading...</pre>
-</div>
-<script>
-const TOKEN = ${safeToken};
-async function api(url, opts = {}) {
-  const headers = { 'x-wcu-request': '1', 'x-wcu-session': TOKEN, ...(opts.body ? { 'content-type': 'application/json' } : {}) };
-  const res = await fetch(url, { ...opts, headers });
-  return res.json();
-}
-async function refresh() {
-  const [cfg, wf, notes] = await Promise.all([api('/api/config'), api('/api/workflows'), api('/api/notes')]);
-  document.getElementById('config-view').textContent = JSON.stringify(cfg, null, 2);
-  document.getElementById('learned-view').textContent = JSON.stringify({ workflows: wf.workflows, notes: notes.apps }, null, 2);
-}
-document.getElementById('btn-preview').onclick = () => api('/api/overlay/preview', { method: 'POST', body: '{}' }).then(r => { document.getElementById('status').textContent = r.ok ? 'OK' : (r.error || 'Error'); });
-document.getElementById('btn-reset').onclick = () => api('/api/config', { method: 'POST', body: JSON.stringify({ op: 'reset' }) }).then(refresh);
-document.getElementById('btn-diag').onclick = () => api('/api/diagnostics', { method: 'POST', body: '{}' }).then(r => { document.getElementById('status').textContent = r.exported?.fileName || r.error || 'Done'; });
-refresh();
-</script>
-</body>
-</html>`;
-}
-
-export async function createLocalUiServer({
-  service,
-  host = '127.0.0.1',
-  port = 0,
-  locale = 'en',
-  hostPortRegistry = null,
-  hostPortFile = null,
-  onOverlayPreview = null,
-} = {}) {
-  const normalizedHost = String(host ?? '127.0.0.1').trim().toLowerCase();
-  if (!LOOPBACK_HOSTS.has(normalizedHost)) {
-    throw cliError('WCU_NON_LOOPBACK_FORBIDDEN', `Local UI may only bind to loopback (127.0.0.1 / ::1), got: ${host}`, 403);
-  }
-  const mgmt = service || createManagementService();
-  const sessionToken = randomBytes(24).toString('hex');
-  let bootstrapToken = randomBytes(24).toString('hex');
-  const strings = loadUiStrings(locale);
-  const portRegistry = hostPortRegistry || (hostPortFile ? createHostPortRegistry({ hostPortFile }) : null);
-
-  const sendJson = (res, status, data) => {
-    res.writeHead(status, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-    });
-    res.end(JSON.stringify(data));
-  };
-
-  const isLoopbackPeer = (req) => {
-    const remote = req?.socket?.remoteAddress;
-    if (!remote) return false;
-    return LOOPBACK_ADDRS.has(String(remote));
-  };
-
-  const checkApiTrust = (req, { requireSession = true } = {}) => {
-    if (!isLoopbackPeer(req)) return false;
-    if (!trustedRequest(req)) return false;
-    if (requireSession) {
-      const provided = req?.headers?.['x-wcu-session'];
-      if (!safeTokenEqual(String(provided ?? ''), sessionToken)) return false;
-    }
-    return true;
-  };
-
-  const server = createServer(async (req, res) => {
-    try {
-      const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
-      const pathname = parsedUrl.pathname;
-
-      if (pathname === '/' && req.method === 'GET') {
-        if (!isLoopbackPeer(req)) return sendJson(res, 403, { ok: false, error: 'FORBIDDEN' });
-        const headers = req.headers ?? {};
-        if (headers['x-forwarded-for'] !== undefined || headers.forwarded !== undefined || headers['x-forwarded-host'] !== undefined) {
-          return sendJson(res, 403, { ok: false, error: 'FORBIDDEN' });
-        }
-        const hostHeader = headers.host;
-        if (hostHeader !== undefined && !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(String(hostHeader))) {
-          return sendJson(res, 403, { ok: false, error: 'FORBIDDEN' });
-        }
-        res.writeHead(200, {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'x-frame-options': 'DENY',
-          'content-security-policy': "default-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
-        });
-        res.end(`<!doctype html><meta charset="utf-8"><title>Computer Use MCP</title>
-<p id="status">Open the management URL printed by the Computer Use MCP CLI.</p>
-<script>
-(async () => {
-  const token = location.hash.slice(1) || sessionStorage.getItem('wcu-session');
-  history.replaceState(null, '', location.pathname);
-  if (!token) return;
-  const auth = await fetch('/ui/session', { method: 'POST', headers: {
-    'x-wcu-request': '1', 'x-wcu-session': token
-  } });
-  if (!auth.ok) return;
-  const session = auth.headers.get('x-wcu-session');
-  sessionStorage.setItem('wcu-session', session);
-  document.open();
-  document.write(await auth.text());
-  document.close();
-})().catch(() => {});
-</script>`);
-        return;
-      }
-
-      if (pathname === '/ui/session' && req.method === 'POST') {
-        if (!checkApiTrust(req, { requireSession: false })) return sendJson(res, 403, { ok: false, error: 'UNTRUSTED_REQUEST' });
-        const offered = String(req.headers['x-wcu-session'] ?? '');
-        if (bootstrapToken && safeTokenEqual(offered, bootstrapToken)) bootstrapToken = null;
-        else if (!safeTokenEqual(offered, sessionToken)) return sendJson(res, 403, { ok: false, error: 'UNTRUSTED_REQUEST' });
-        res.writeHead(200, {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'x-wcu-session': sessionToken,
-        });
-        res.end(renderUiHtml({ sessionToken, locale, version: mgmt.version, strings }));
-        return;
-      }
-
-      if (!pathname.startsWith('/api/')) {
-        return sendJson(res, 404, { ok: false, error: 'NOT_FOUND' });
-      }
-
-      if (!checkApiTrust(req, { requireSession: true })) {
-        return sendJson(res, 403, { ok: false, error: 'UNTRUSTED_REQUEST' });
-      }
-
-      if (pathname === '/api/config') {
-        if (req.method === 'GET') return sendJson(res, 200, mgmt.configShow());
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        if (body.op === 'set') return sendJson(res, 200, mgmt.configSet(body.path, body.value));
-        if (body.op === 'reset') return sendJson(res, 200, mgmt.configReset(body.path ?? null));
-        if (body.op === 'validate') return sendJson(res, 200, mgmt.configValidate({ object: body.config ?? null }));
-        if (body.op === 'migrate') return sendJson(res, 200, mgmt.configMigrate({ from: body.from, to: body.to, dryRun: Boolean(body.dryRun) }));
-        return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
-      }
-
-      if (pathname === '/api/workflows') {
-        if (req.method === 'GET') return sendJson(res, 200, await mgmt.workflowsList());
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        if (body.op === 'edit') return sendJson(res, 200, await mgmt.workflowsEdit(body.name, body));
-        if (body.op === 'enable') return sendJson(res, 200, await mgmt.workflowsSetDisabled(body.name, false, body));
-        if (body.op === 'disable') return sendJson(res, 200, await mgmt.workflowsSetDisabled(body.name, true, body));
-        if (body.op === 'recheck') return sendJson(res, 200, await mgmt.workflowsRecheck(body.name, body));
-        if (body.op === 'prepare-delete') return sendJson(res, 200, await mgmt.workflowsPrepareDelete(body.name, body));
-        if (body.op === 'delete') return sendJson(res, 200, await mgmt.workflowsDelete(body.name, body));
-        return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
-      }
-
-      if (pathname === '/api/notes') {
-        if (req.method === 'GET') return sendJson(res, 200, await mgmt.notesList());
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        if (body.op === 'edit') return sendJson(res, 200, await mgmt.notesEdit(body.appKey, body.id, body));
-        if (body.op === 'enable') return sendJson(res, 200, await mgmt.notesSetOff(body.appKey, body.id, false, body));
-        if (body.op === 'disable') return sendJson(res, 200, await mgmt.notesSetOff(body.appKey, body.id, true, body));
-        if (body.op === 'prepare-delete') return sendJson(res, 200, await mgmt.notesPrepareDelete(body.appKey, body.id, body));
-        if (body.op === 'delete') return sendJson(res, 200, await mgmt.notesDelete(body.appKey, body.id, body));
-        return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
-      }
-
-      if (pathname === '/api/browser/signins') {
-        if (req.method === 'GET') return sendJson(res, 200, await mgmt.browserSigninsList());
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        if (body.op === 'prepare-clear') return sendJson(res, 200, await mgmt.browserSigninsPrepareClear(body));
-        if (body.op === 'clear') return sendJson(res, 200, await mgmt.browserSigninsClear(body));
-        return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
-      }
-
-      if (pathname === '/api/overlay/preview') {
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        const result = typeof onOverlayPreview === 'function'
-          ? await onOverlayPreview({ progress: Boolean(body.progress) })
-          : await mgmt.overlayPreview({ progress: Boolean(body.progress), instanceId: body.instanceId ?? null });
-        return sendJson(res, 200, result);
-      }
-
-      if (pathname === '/api/diagnostics') {
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        const result = await mgmt.doctor({
-          vision: Boolean(body.vision),
-          exportPath: body.exportPath ?? null,
-        });
-        return sendJson(res, 200, result);
-      }
-
-      if (pathname === '/api/session') {
-        if (req.method === 'GET') return sendJson(res, 200, await mgmt.sessionStatus({ instanceId: parsedUrl.searchParams.get('instance') }));
-        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-        const body = await readJsonBody(req);
-        if (body.op === 'set') return sendJson(res, 200, await mgmt.sessionSet(body));
-        if (body.op === 'resume') return sendJson(res, 200, await mgmt.resume(body));
-        if (body.op === 'stop') return sendJson(res, 200, await mgmt.stop(body));
-        if (body.op === 'approve') return sendJson(res, 200, await mgmt.approve(body));
-        return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
-      }
-
-      if (pathname === '/api/update') {
-        if (req.method === 'GET') return sendJson(res, 200, await mgmt.updateCheck());
-        return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-      }
-
-      return sendJson(res, 404, { ok: false, error: 'NOT_FOUND' });
-    } catch (error) {
-      const status = Number.isInteger(error?.status) ? error.status : 500;
-      const code = error?.code || 'INTERNAL_ERROR';
-      sendJson(res, status, { ok: false, error: code, message: String(error?.message ?? error) });
-    }
-  });
-
-  server.listen(port, normalizedHost);
-  await once(server, 'listening');
-  const addr = server.address();
-  const boundPort = typeof addr === 'object' && addr ? addr.port : port;
-  const hostLiteral = normalizedHost === '::1' ? '[::1]' : normalizedHost;
-  const url = `http://${hostLiteral}:${boundPort}`;
-
-  if (portRegistry) {
-    portRegistry.registerPort(boundPort, 'ui');
-  }
-
-  return {
-    server,
-    host: normalizedHost,
-    port: boundPort,
-    url,
-    launchUrl: url + '#' + bootstrapToken,
-    sessionToken,
-    async close() {
-      server.closeAllConnections?.();
-      await new Promise(resolve => server.close(resolve));
-      if (portRegistry) portRegistry.unregisterPort(boundPort);
-    },
-  };
+// Use the same UI and loopback checks for programmatic and CLI callers.
+export async function createLocalUiServer(options = {}) {
+  const ui = await import('./management-ui.mjs');
+  return ui.createLocalUiServer(options);
 }
 
 // ---------------------------------------------------------------------------

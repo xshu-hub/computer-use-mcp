@@ -17,9 +17,11 @@ Computer Use MCP 既可以启动专用浏览器，也可以通过 Computer Use M
 | `browser.app` 或 `WCU_BROWSER_APP` | 选择方式 |
 | --- | --- |
 | `default` | 优先使用 Windows 默认的 Chrome 或 Edge，否则从已安装的兼容 Chromium 浏览器中选择。Firefox 需显式选择。 |
-| `chrome` / `edge` | 选择指定的 Chromium 浏览器。 |
+| `chrome` / `edge` | 只启动指定的浏览器。找不到时会提示检查安装路径。 |
 | `firefox` | 查找已注册的 Firefox 系浏览器（优先检查 Windows 默认浏览器 ProgId，再查找 `App Paths`）。 |
 | `custom` | 在 `browser.path` 指定可执行文件绝对路径，或设置 `WCU_BROWSER_EXE`。便携版通常需选此项。 |
+
+在 Chrome 和 Edge 之间切换后，新建的专用标签页（`agent:new-tab`）使用新设置，已打开的标签页留在原浏览器。普通 `new-tab` 会优先使用已连接的个人浏览器，专用浏览器设置不会切换个人浏览器的扩展连接。
 
 服务会读取程序旁或其 `browser` 子目录中的 `application.ini`，依据应用 ID 识别 Firefox 系程序。Firefox 自动启动仅支持无头模式；需要可见窗口或手工登录时请选择 Chromium。详情见[Firefox 使用说明](browser-bidi.md)。
 

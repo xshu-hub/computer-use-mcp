@@ -98,9 +98,13 @@ try {
     const foundDefault = findLinuxBrowserExecutable({ PATH: '/usr/bin' }, opts);
     assert.deepEqual(foundDefault, { key: 'chromium', name: 'Chromium', path: '/usr/bin/chromium' });
 
-    // Explicit app='edge' prioritizes Edge
+    // An explicit selection must not silently launch a different browser.
     const foundEdge = findLinuxBrowserExecutable({ PATH: '/usr/bin' }, { ...opts, app: 'edge' });
     assert.deepEqual(foundEdge, { key: 'edge', name: 'Microsoft Edge', path: '/usr/bin/microsoft-edge' });
+    assert.equal(findLinuxBrowserExecutable({ PATH: '/usr/bin' }, { ...opts, app: 'chrome' }), null);
+    existing.delete('/usr/bin/microsoft-edge');
+    assert.equal(findLinuxBrowserExecutable({ PATH: '/usr/bin' }, { ...opts, app: 'edge' }), null);
+    existing.add('/usr/bin/microsoft-edge');
 
     // Override WCU_BROWSER_EXE / WCU_BROWSER_PATH honored first
     const foundOverride = findLinuxBrowserExecutable({ WCU_BROWSER_EXE: '/home/user/bin/custom-chromium' }, opts);

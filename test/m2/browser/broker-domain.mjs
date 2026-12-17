@@ -137,6 +137,22 @@ try {
   // Ensure the single MV3 extension listener started on the pipe.
   await handler.lane.extensionReady;
 
+  // A running broker must invalidate its first lookup even before a browser
+  // has been launched, including a previously configured custom executable.
+  const original = services.config.current().config;
+  const selectApp = async (app, exe = '') => {
+    const result = await adapter.applyConfig({ ...original, browser: { ...original.browser, app, path: exe } });
+    assert.deepEqual(result.restartRequired, []);
+  };
+  await selectApp('chrome');
+  assert.equal(await handler.lane.resolveApp(), 'chrome');
+  await selectApp('custom', path.join(root, 'portable.exe'));
+  assert.equal(handler.lane.agentExecutable().key, 'custom');
+  await selectApp('edge');
+  assert.equal(await handler.lane.resolveApp(), 'edge');
+  assert.equal(handler.lane.env.WCU_BROWSER_EXE, undefined);
+  await adapter.applyConfig(original);
+
   // Four work tabs and a title whose clipping boundary crosses a surrogate pair.
   const longTitle = 'x'.repeat(118) + '\u{1f310} end';
   ext1 = connectMockMv3Extension({

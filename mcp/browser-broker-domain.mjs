@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { screenshotFileMetadata } from './observation-budget.mjs';
 import os from 'node:os';
 import path from 'node:path';
-import { BrowserLane } from './browser.mjs';
+import { BrowserLane, isGeckoExecutable } from './browser.mjs';
 import { browserError, browserStopError, checkBrowserRequest, waitForBrowser } from './browser-target-queue.mjs';
 import { effectiveSignInPolicy, projectBrowserSignInConfig } from './browser-signin-policy.mjs';
 import {
@@ -211,7 +211,8 @@ function buildLaneEnv(snapshot, paths, identity, options = {}) {
   else if (env.WCU_BROWSER_HEADLESS === undefined && settings.browserVisible !== undefined) {
     env.WCU_BROWSER_HEADLESS = settings.browserVisible ? '0' : '1';
   }
-  if (b.app && !env.WCU_BROWSER_APP) env.WCU_BROWSER_APP = b.app;
+  if (b.app) env.WCU_BROWSER_APP = b.app;
+  if (b.app === 'custom' && b.path) env.WCU_BROWSER_EXE = b.path;
   if (b.attachUser !== undefined && env.WCU_BROWSER_ATTACH_USER === undefined) {
     env.WCU_BROWSER_ATTACH_USER = b.attachUser ? '1' : '0';
   }
@@ -1606,14 +1607,29 @@ export async function createDomain(services, options = {}) {
       if (lane.bidi && (prevCfg.browser?.bidiUrl ?? '') !== (nextCfg.browser?.bidiUrl ?? '')) {
         restartRequired.push('browser.bidiUrl');
       }
-      if (hasAgent && (prevCfg.browser?.app ?? 'default') !== (nextCfg.browser?.app ?? 'default')) {
-        restartRequired.push('browser.app');
-      }
-
-      currentSnapshot = next;
       const nextEnv = buildLaneEnv(next, services.paths, services.identity, options);
+      const selectionChanged = nextEnv.WCU_BROWSER_APP !== laneEnv.WCU_BROWSER_APP ||
+        nextEnv.WCU_BROWSER_EXE !== laneEnv.WCU_BROWSER_EXE;
+      // A live BiDi lane owns its own tab routing. Keep its selection until
+      // restart, while Chromium browsers can coexist across a hot switch.
+      const bidiActive = lane.bidi || (lane.bidiReady && lane.isBidiConfigured());
+      const switchingToGecko = selectionChanged &&
+        (nextEnv.WCU_BROWSER_APP === 'firefox' || isGeckoExecutable(nextEnv.WCU_BROWSER_EXE));
+      const deferSelection = selectionChanged && (bidiActive || (switchingToGecko && (hasAgent || lane.agentLaunches.size)));
+      if (deferSelection) {
+        if (nextEnv.WCU_BROWSER_APP !== laneEnv.WCU_BROWSER_APP) restartRequired.push('browser.app');
+        if (nextEnv.WCU_BROWSER_EXE !== laneEnv.WCU_BROWSER_EXE) restartRequired.push('browser.path');
+        nextEnv.WCU_BROWSER_APP = laneEnv.WCU_BROWSER_APP;
+        nextEnv.WCU_BROWSER_EXE = laneEnv.WCU_BROWSER_EXE;
+      } else if (selectionChanged) {
+        // Object.assign alone would retain a previously selected custom executable.
+        delete laneEnv.WCU_BROWSER_EXE;
+        delete lane.env.WCU_BROWSER_EXE;
+      }
+      currentSnapshot = next;
       Object.assign(laneEnv, nextEnv);
       Object.assign(lane.env, nextEnv);
+      if (selectionChanged && !deferSelection) lane.refreshBrowserSelection();
 
       lane.disabled = nextCfg.browser?.enabled === false;
       if (nextCfg.browser?.attachUser !== undefined) {

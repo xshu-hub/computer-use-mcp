@@ -286,8 +286,8 @@ export function findLinuxBrowserExecutable(env = process.env, opts = {}) {
     return { key: 'custom', name: path.posix.basename(override), path: override };
   }
 
-  const order = opts.app === 'edge'
-    ? ['edge', 'chrome', 'chromium', 'brave', 'vivaldi']
+  const order = opts.app === 'edge' || opts.app === 'chrome'
+    ? [opts.app]
     : ['chrome', 'chromium', 'edge', 'brave', 'vivaldi'];
 
   for (const groupKey of order) {

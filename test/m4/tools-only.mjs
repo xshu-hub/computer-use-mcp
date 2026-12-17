@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { setConfigValue } from '../../mcp/config.mjs';
 import { withSite } from './fixture-site.mjs';
 import { element, withClient } from './tools-client.mjs';
 
@@ -58,8 +59,56 @@ async function form({ tools, call, reject, tabs }, site, name) {
   return { guideSteps: sample.length, textOnly: true, submissions: site.submissions.get(name + '/'), closed: true };
 }
 
+async function switchBrowser(site) {
+  let file;
+  return withClient({ prepare({ env }) {
+    // Exercise live file settings, not the fixture's fixed Chrome override.
+    delete env.WCU_BROWSER_APP;
+    file = env.WCU_CONFIG_FILE;
+    setConfigValue(file, 'browser.app', 'chrome');
+  } }, async ({ call, open, reject }) => {
+    const session = 'switch';
+    const health = async () => (await call('health', null)).meta.browserLane;
+    const select = async app => {
+      setConfigValue(file, 'browser.app', app);
+      const end = Date.now() + 6000;
+      let state;
+      do {
+        await delay(100);
+        state = await health();
+      } while (state.resolvedApp !== app && Date.now() < end);
+      assert.equal(state.app, app);
+      assert.equal(state.resolvedApp, app);
+      return state.agentBrowser;
+    };
+    const url = site.url + '/form/switch';
+    const checkTab = async (id, name) => {
+      const { browsers } = (await call('list_windows', session)).meta.browserLane;
+      const owner = browsers.find(b => b.tabs.some(tab => tab.id === id));
+      assert.match(owner?.name, name);
+    };
+    const initial = await health();
+    assert.equal(initial.resolvedApp, 'chrome');
+    const chrome = initial.agentBrowser && await open(session, url);
+    const edge = await select('edge');
+    if (edge) {
+      assert.match(edge, /msedge\.exe$/i);
+      await checkTab(await open(session, url), /Microsoft Edge/);
+    } else {
+      await reject(/Microsoft Edge.*could not be found/, 'set_value', session, { elementId: 'agent:new-tab', value: url });
+    }
+    if (chrome) {
+      await checkTab(chrome, /Google Chrome/);
+      await select('chrome');
+      await checkTab(await open(session, url), /Google Chrome/);
+    }
+    return { switched: Boolean(chrome && edge), missingEdge: !edge };
+  });
+}
+
 const results = await withSite(async site => {
   const checks = [];
+  if (process.platform === 'win32') checks.push(await switchBrowser(site));
   for (const transport of ['stdio', 'http']) {
     checks.push(await withClient({ transport }, agent => form(agent, site, 'form-' + transport)));
   }

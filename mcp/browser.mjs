@@ -1992,7 +1992,7 @@ export class BrowserLane {
     this.inWsl = isWslEnv(this.wslOpts);
     this.pidNs = currentPidNamespace(this.wslOpts);
     this.disabled = env.WCU_BROWSER_LANE === 'off';
-    this.app = env.WCU_BROWSER_APP === 'firefox' || Object.hasOwn(APPS, env.WCU_BROWSER_APP ?? '') ? env.WCU_BROWSER_APP : 'default';
+    this.refreshBrowserSelection();
     this.keepSignIns = env.WCU_BROWSER_SIGNIN === '1';
     this.signInMode = this.keepSignIns && env.WCU_BROWSER_SIGNIN_MODE === 'allowlist' ? 'allowlist' : 'all';
     this.signInMatch = env.WCU_BROWSER_SIGNIN_MATCH === 'exact' ? 'exact' : 'subdomains';
@@ -2377,13 +2377,27 @@ export class BrowserLane {
     }
   }
 
-  // The browser picked in settings, else the Windows default when it is Edge or
-  // Chrome, else null. Read once per server.
+  refreshBrowserSelection() {
+    const app = this.env.WCU_BROWSER_APP;
+    this.app = app === 'firefox' || Object.hasOwn(APPS, app ?? '') ? app : 'default';
+    this.appReady = this.resolvedApp = this.progId = undefined;
+    this.bidiReady = undefined;
+    this.agentStartError = undefined;
+  }
+
+  // Cache the Windows default only until the next selection. A slow registry
+  // lookup from a previous selection must not overwrite a new one.
   resolveApp() {
-    this.appReady ??= (this.app === 'default'
-      ? (this.inWsl ? Promise.resolve(null) : defaultProgId().then(id => { this.progId = id; return appForProgId(id); }))
-      : Promise.resolve(this.app)).then(app => (this.resolvedApp = app));
-    return this.appReady;
+    if (this.appReady) return this.appReady;
+    const lookup = this.app === 'default' && !this.inWsl ? defaultProgId() : Promise.resolve(null);
+    const ready = lookup.then(id => {
+      if (this.appReady !== ready) return this.resolveApp();
+      this.progId = id ?? undefined;
+      this.resolvedApp = this.app === 'default' ? appForProgId(id) : this.app;
+      return this.resolvedApp;
+    });
+    this.appReady = ready;
+    return ready;
   }
 
   isBidiConfigured() {
@@ -3143,7 +3157,8 @@ export class BrowserLane {
     if (this.inWsl) return findLinuxBrowserExecutable(this.env, { ...this.wslOpts, app });
     if (this.env.WCU_BROWSER_EXE) return { key: 'custom', name: path.basename(this.env.WCU_BROWSER_EXE, '.exe'), path: this.env.WCU_BROWSER_EXE };
     const roots = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, localAppData].filter(Boolean);
-    for (const key of new Set([app, ...FALLBACK_APPS].filter(key => Object.hasOwn(APPS, key)))) for (const root of roots) {
+    const candidates = Object.hasOwn(APPS, this.app) ? [this.app] : new Set([app, ...FALLBACK_APPS].filter(key => Object.hasOwn(APPS, key)));
+    for (const key of candidates) for (const root of roots) {
       const file = path.join(root, APPS[key].exe);
       try { if (statSync(file).isFile()) return { key, name: APPS[key].name, path: file }; } catch { }
     }
@@ -3265,6 +3280,7 @@ export class BrowserLane {
   // each still answers its own cancellation.
   async ensureAgent(request, targetUrl = '', fallback) {
     this.sweepDeadBrowsers();
+    await this.resolveApp();
     let slot = this.resolveAgentSlot(targetUrl);
     const workspace = this.workspaces.current?.workspace;
     if (workspace?.named && this.isBidiConfigured()) {
@@ -3274,6 +3290,14 @@ export class BrowserLane {
       const headless = this.workspaces.limits.namedBrowserVisibility === 'headless' || this.env.WCU_BROWSER_HEADLESS === '1';
       slot = { kind: 'ephemeral', slotKey: fallback ? `named-dedicated:${workspace.generation}` : `named-temporary:${headless}`,
         kept: false, site: null, named: true, headless };
+    }
+    // Keep old tabs usable, but never reuse a different browser or its
+    // in-flight launch for a new dedicated tab after a settings change.
+    const executable = this.agentExecutable();
+    if (executable) {
+      const identity = executable.key === 'custom'
+        ? createHash('sha256').update(executable.path).digest('hex').slice(0, 24) : executable.key;
+      slot.slotKey += ':' + identity;
     }
     const running = !this.agentLaunches.has(slot.slotKey) && [...this.browsers.values()].find(
       browser => browser.source === 'agent' && browser.agentSlot === slot.slotKey && !browser.retiring && !browser.closingIntentionally && !browser.policyRetired &&
@@ -3290,13 +3314,11 @@ export class BrowserLane {
         if (this.inWsl && (slot.kept || (!slot.named && this.keepSignIns && this.signInMode === 'all'))) {
           fail('BROWSER_KEPT_PROFILE_UNSUPPORTED_IN_WSL', 'Persistent kept-profile sign-ins (browserSignIn) are not supported in WSL yet; disable "Keep sign-ins" (WCU_BROWSER_SIGNIN=0) to use a temporary Linux browser session.');
         }
-        await this.resolveApp();
-        const executable = this.agentExecutable();
-        if (!slot.kept || !executable) return this.launchAgent(slot);
+        if (!slot.kept || !executable) return this.launchAgent(slot, executable);
         const profile = this.keptDir(executable, slot.site, { sharedAllowlist: slot.sharedAllowlist });
         mkdirSync(profile, { recursive: true });
         const keptProfile = realpathSync.native(profile);
-        return profileLock(keptProfile, () => this.launchAgent({ ...slot, keptProfile }));
+        return profileLock(keptProfile, () => this.launchAgent({ ...slot, keptProfile }, executable));
       })().then(browser => {
         if (browser.kept && signInGeneration !== this.signInGeneration) {
           browser.policyRetired = true;
@@ -3361,7 +3383,7 @@ export class BrowserLane {
     return { state: 'notStarted' };
   }
 
-  async launchAgent(slot = this.resolveAgentSlot()) {
+  async launchAgent(slot = this.resolveAgentSlot(), executable) {
     const keepProfile = Boolean(slot?.kept);
     const site = slot?.site || null;
     const sharedAllowlist = Boolean(slot?.sharedAllowlist);
@@ -3371,9 +3393,14 @@ export class BrowserLane {
     }
     const headless = slot.headless ?? this.env.WCU_BROWSER_HEADLESS === '1';
     if (this.inWsl && !headless) assertWslDisplay(this.env, this.wslOpts);
-    await this.resolveApp();
-    const executable = this.agentExecutable();
+    if (executable === undefined) {
+      await this.resolveApp();
+      executable = this.agentExecutable();
+    }
     if (!executable) {
+      if (Object.hasOwn(APPS, this.app)) {
+        fail('BROWSER_LANE_UNAVAILABLE', `${APPS[this.app].name} was selected but could not be found. Install it or set browser.app to custom and specify browser.path.`);
+      }
       fail('BROWSER_LANE_UNAVAILABLE', this.inWsl
         ? 'Google Chrome, Chromium, or Microsoft Edge for Linux is needed for the agent browser in WSL; none was found. Set WCU_BROWSER_EXE to a Linux Chromium executable.'
         : 'Google Chrome or Microsoft Edge is needed for the agent browser; neither was found. Set WCU_BROWSER_EXE to a Chromium browser executable.');

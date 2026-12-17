@@ -448,6 +448,7 @@ export class ScopedStateStore {
         turn: turnKey,
         ...(norm.trustedTurn ? { trustedTurn: true } : {}),
         ...(appObj ? { app: appObj.key, label: String(appObj.label ?? appObj.key.slice(4)).slice(0, 120) } : {}),
+        ...(appObj?.route ? { route: appObj.route } : {}),
         tool: entry.navigation ? 'navigate' : traceEntry.tool,
         ...(traceEntry.operation ? { operation: traceEntry.operation } : {}),
         ...(typeof entry.control === 'string' && entry.control ? { control: entry.control.slice(0, 90) } : {}),

@@ -28,7 +28,6 @@ import {
 import { DESKTOP_IDLE_MS } from '../../../mcp/takeover.mjs';
 import * as learning from '../../../mcp/experience.mjs';
 import {
-  REVIEW_MAX_TOKENS,
   REVIEW_RETRY_MS,
   createHttpReviewProvider,
   createManagementHandlers,
@@ -559,7 +558,7 @@ try {
     });
     assert.equal(resolvedReview.kind, 'openai-compatible');
     await resolvedReview('App win:notepad\nRuns:\n- done: find', { locale: 'en' });
-    assert.equal(serverRequests.at(-1).body.max_tokens, REVIEW_MAX_TOKENS, 'Review caps max_tokens to REVIEW_MAX_TOKENS (1500)');
+    assert.equal(Object.hasOwn(serverRequests.at(-1).body, 'max_tokens'), false, 'The review uses the model default');
     assert.equal(sampleCalled, 0, 'Review explicit HTTP provider must take priority over Sampling');
 
     // 3b. Associated request sampleMessage normal return + text-only validation + parent deadline cap

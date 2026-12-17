@@ -12,8 +12,9 @@ import { overlayLocale, systemLocale } from './overlay-strings.mjs';
 import { resolveDataPaths } from './data-paths.mjs';
 import {
   LLM_ERROR_CODES,
-  LLM_MAX_RESPONSE_BYTES,
-  LLM_MAX_TEXT_CHARS,
+  LLM_DEFAULT_TIMEOUT_MS,
+  LLM_MAX_TIMEOUT_MS,
+  isDeepSeekReviewModel,
   createHttpLlmClient,
   createSamplingLlmClient,
   validateLlmConfig
@@ -62,7 +63,6 @@ function exactKeys(obj, allowed) {
 export const WCU_EXPERIENCE_ROUTE = '/api/experience';
 export const EXPERIENCE_ROUTE = '/api/experience';
 export const REVIEW_TIMEOUT_MS = 120000;
-export const REVIEW_MAX_TOKENS = 1500;
 // A failed review is not retried at every turn end.
 export const REVIEW_RETRY_MS = 3600 * 1000;
 
@@ -82,12 +82,9 @@ export async function reviewWithModel(ctx, route, input, signal, locale = 'zh') 
   const llm = typeof ctx.get === 'function' ? ctx.get('llm') : ctx.llm;
   if (!llm?.prepareCall || !route?.provider || !route?.model) throw Error('The review model is unavailable');
   const call = await llm.prepareCall(
-    { provider: route.provider, model: route.model, maxTokens: REVIEW_MAX_TOKENS },
+    { provider: route.provider, model: route.model },
     signal,
-    (controls, model) => {
-      const effort = model.reasoning?.efforts?.[0]?.id;
-      return { ...controls, ...(effort === undefined ? {} : { reasoningEffort: effort }) };
-    }
+    controls => controls
   );
   signal.throwIfAborted();
   const options = {
@@ -104,11 +101,12 @@ export async function reviewWithModel(ctx, route, input, signal, locale = 'zh') 
     finish;
   for await (const chunk of call.stream(options)) {
     signal.throwIfAborted();
-    if (chunk.type === 'text-delta') text = (text + String(chunk.text ?? '')).slice(0, 20000);
+    if (chunk.type === 'text-delta') text += String(chunk.text ?? '');
     if (chunk.type === 'finish') finish = chunk.reason?.kind;
   }
   signal.throwIfAborted();
-  if (!text.trim() || !['stop', 'max-tokens'].includes(finish)) throw Error('The review did not produce a usable answer');
+  if (finish === 'max-tokens') throw Object.assign(Error('Model truncated the review.'), { code: 'REVIEW_TRUNCATED' });
+  if (!text.trim() || finish !== 'stop') throw Error('The review did not produce a usable answer');
   return text;
 }
 
@@ -150,7 +148,7 @@ async function buildLearningStatusSnapshot({ env = process.env, mode, frequency,
       key: app.key,
       label: app.label,
       kind: app.kind,
-      notes: app.notes.map(({ id, text, kind, source, shown, used, wins, losses, off }) => ({
+      notes: app.notes.map(({ id, text, kind, source, shown, used, wins, losses, off, route }) => ({
         id,
         text,
         kind,
@@ -160,7 +158,7 @@ async function buildLearningStatusSnapshot({ env = process.env, mode, frequency,
         wins,
         losses,
         off,
-        revision: learning.computeNoteRevision({ id, text, kind, source, off })
+        revision: learning.computeNoteRevision({ id, text, kind, source, off, route })
       }))
     })),
     workflows,
@@ -210,6 +208,7 @@ async function reviewOrAbort(signal, invoke) {
 }
 
 async function executeReviewCycle({
+  splitTruncated,
   expectedReviewedUntil = 0,
   plan,
   invokeReview,
@@ -252,22 +251,81 @@ async function executeReviewCycle({
     // A review needs only the apps in this batch, not the entire library.
     const stored = await learning.readAppFiles(keys, async key => {
       controller.signal.throwIfAborted();
-      return await learning.readApp(key, env) ?? {
-        key, label: labels[key] ?? key.slice(4), kind: key.startsWith('web:') ? 'site' : 'window', notes: [],
+      const { app, route } = plan.contexts.get(key);
+      const storedApp = await learning.readApp(app, env) ?? {
+        key: app, label: labels[app] ?? app.slice(4), kind: app.startsWith('web:') ? 'site' : 'window', notes: [],
       };
+      return { ...storedApp, key, route, notes: storedApp.notes.filter(n => n.source === 'user' || n.route === route) };
     });
-    const { text: promptInput, visibleNotes } = learning.formatReview(plan, stored);
+    const { sections, visibleNotes } = learning.formatReview(plan, stored);
     // Only notes the reviewer received can be retired or replaced at capacity.
     const apps = stored.map(app => ({ ...app, notes: app.notes.filter(note => visibleNotes.has(note)) }));
     // Run the model/sampling request strictly OUTSIDE any disk lock.
-    const remaining = Math.ceil(deadline - nowMono());
-    if (remaining <= 0) timeout();
-    const text = await reviewOrAbort(controller.signal, () => invokeReview(promptInput, controller.signal, locale, {
-      deadlineMonoMs: deadline,
-      timeoutMs: remaining
-    }));
-    controller.signal.throwIfAborted();
-    const { notes, retire } = learning.parseReview(text, { apps, keys });
+    const notes = [], retire = [];
+    function addLocator(index, correction, suggested = []) {
+      const locator = learning.locatorEvidence(correction);
+      const previous = apps[index].notes.filter(n => n.source === 'auto' && n.locator);
+      for (const note of previous) {
+        if (note.locator.found === locator.missing ||
+            (note.locator.missing === locator.missing && note.locator.found !== locator.found)) retire.push(note.id);
+      }
+      const mentionsBoth = note => note.text.includes(correction.from) && note.text.includes(correction.to);
+      const matches = note => note.kind === 'do' && (note.locator
+        ? note.locator.missing === locator.missing && note.locator.found === locator.found
+        : note.text.includes(correction.to));
+      const candidate = suggested.find(matches);
+      const paired = suggested.some(note => note.kind === 'avoid' && mentionsBoth(note));
+      const other = suggested.filter(note => !matches(note) && !mentionsBoth(note));
+      if (!apps[index].notes.some(matches)) {
+        // When advice overlaps or disagrees, prefer the two observable facts.
+        const text = paired || !candidate ? correction.text : candidate.text;
+        other.unshift({ app: keys[index], kind: 'do', text, locator });
+      }
+      return other;
+    }
+    const eligible = [];
+    for (const [index, key] of keys.entries()) {
+      const { runs } = plan.contexts.get(key);
+      if (learning.hasConflictingOutcomes(runs)) continue;
+      const handoff = learning.handoffHint(runs, locale);
+      if (handoff) notes.push({ app: key, kind: 'do', text: handoff });
+      if (runs.some(run => run.outcome === 'done')) eligible.push(index);
+      else {
+        // No model call for unconfirmed outcomes. In particular, do not let
+        // an unrelated failed submission become a recommendation.
+        const correction = learning.lookupCorrection(runs, locale);
+        if (correction) notes.push(...addLocator(index, correction));
+      }
+    }
+    // Isolate each response to the exact groups shown. No disk mutations or
+    // acknowledgements until every part is valid. Sampling stays single-call.
+    async function reviewPart(indices) {
+      const remaining = Math.ceil(deadline - nowMono());
+      if (remaining <= 0) timeout();
+      controller.signal.throwIfAborted();
+      let text;
+      try {
+        text = await reviewOrAbort(controller.signal, () => invokeReview(
+          indices.map(i => sections[i]).join('\n\n'), controller.signal, locale,
+          { deadlineMonoMs: deadline, timeoutMs: remaining }));
+      } catch (error) {
+        if (error?.code !== 'REVIEW_TRUNCATED' || !splitTruncated || indices.length < 2) throw error;
+        const mid = Math.floor(indices.length / 2);
+        await reviewPart(indices.slice(0, mid));
+        return reviewPart(indices.slice(mid));
+      }
+      controller.signal.throwIfAborted();
+      const part = learning.parseReview(text, { apps: indices.map(i => apps[i]), keys: indices.map(i => keys[i]) });
+      for (const index of indices) {
+        const key = keys[index];
+        const suggested = part.notes.filter(note => note.app === key);
+        const correction = learning.lookupCorrection(plan.contexts.get(key).runs, locale);
+        const proposals = correction ? addLocator(index, correction, suggested) : suggested;
+        notes.push(...proposals.slice(0, 3));
+      }
+      retire.push(...part.retire);
+    }
+    if (eligible.length) await reviewPart(eligible);
     if (typeof onBeforeCommit === 'function') {
       await reviewOrAbort(controller.signal, () => onBeforeCommit({ reviewKey, expectedReviewedUntil, maxTraceAt, notes, retire }));
     }
@@ -280,6 +338,7 @@ async function executeReviewCycle({
         maxTraceAt,
         reviewKey,
         traceIds,
+        continuationId: plan.continuationId,
         signal: controller.signal,
         runs: pending.length,
         now: now(),
@@ -288,8 +347,8 @@ async function executeReviewCycle({
           for (const note of notes) {
             const app = apps.find((item) => item.key === note.app);
             try {
-              const saved = await learning.saveNote(app, {
-                text: note.text, kind: note.kind, source: 'auto', reviewedNotes: app.notes
+              const saved = await learning.saveNote({ ...app, key: plan.contexts.get(note.app).app }, {
+                text: note.text, kind: note.kind, source: 'auto', reviewedNotes: app.notes, route: app.route, locator: note.locator
               }, env);
               if (!saved.existed) added++;
             } catch (error) {
@@ -305,7 +364,7 @@ async function executeReviewCycle({
             const original = app?.notes.find((note) => note.id === id);
             if (original?.source !== 'auto' || original.off) continue;
             const reviewedRevision = learning.computeNoteRevision(original);
-            if (await learning.setNoteOff(app.key, id, true, env, { reviewedRevision })) {
+            if (await learning.setNoteOff(plan.contexts.get(app.key).app, id, true, env, { reviewedRevision })) {
               retired++;
             }
           }
@@ -363,28 +422,28 @@ export function createHttpReviewProvider(
   llmConfig,
   {
     fetchImpl = fetch,
-    maxTokens = REVIEW_MAX_TOKENS,
     timeoutMs = REVIEW_TIMEOUT_MS,
-    maxResponseBytes = LLM_MAX_RESPONSE_BYTES,
-    maxTextChars = LLM_MAX_TEXT_CHARS,
     nowMono = () => performance.now()
   } = {}
 ) {
   const validated = validateLlmConfig(llmConfig);
   if (!validated.enabled) return null;
-  const client = createHttpLlmClient(validated, { fetchImpl, maxResponseBytes, maxTextChars, nowMono });
-  const cappedMaxTokens = Math.max(1, Math.min(REVIEW_MAX_TOKENS, validated.maxTokens, Math.trunc(maxTokens)));
+  if (isDeepSeekReviewModel(validated) && validated.timeoutMs === LLM_DEFAULT_TIMEOUT_MS) {
+    validated.timeoutMs = LLM_MAX_TIMEOUT_MS;
+  }
+  const client = createHttpLlmClient(validated, { fetchImpl, nowMono });
   const cappedTimeoutMs = Math.min(validated.timeoutMs, timeoutMs);
 
   const reviewer = async (input, { signal, locale = 'zh', deadlineMonoMs, timeoutMs: callTimeoutMs } = {}) => {
     const res = await client({
+      review: true,
       systemPrompt: learning.reviewSystemPrompt(locale),
       messages: [{ role: 'user', content: input }],
-      maxTokens: cappedMaxTokens,
       timeoutMs: Math.min(cappedTimeoutMs, Number.isFinite(callTimeoutMs) && callTimeoutMs > 0 ? callTimeoutMs : cappedTimeoutMs),
       deadlineMonoMs,
       signal
     });
+    if (res.truncated) throw Object.assign(Error('Review output exceeded the token limit.'), { code: 'REVIEW_TRUNCATED' });
     return res.text;
   };
   reviewer.kind = 'openai-compatible';
@@ -399,13 +458,11 @@ export function createSamplingReviewProvider({
   sampleMessage = null,
   scopedSampler = null,
   expectedScope = null,
-  maxTokens = REVIEW_MAX_TOKENS,
   timeoutMs = REVIEW_TIMEOUT_MS,
   nowMono = () => performance.now()
 } = {}) {
   const client = createSamplingLlmClient({ requestContext, sampleMessage, scopedSampler, expectedScope, nowMono });
   if (!client) return null;
-  const cappedMaxTokens = Math.max(1, Math.min(REVIEW_MAX_TOKENS, Math.trunc(maxTokens)));
 
   const reviewer = async (
     input,
@@ -414,7 +471,7 @@ export function createSamplingReviewProvider({
     const res = await client({
       systemPrompt: learning.reviewSystemPrompt(locale),
       messages: [{ role: 'user', content: { type: 'text', text: input } }],
-      maxTokens: cappedMaxTokens,
+      review: true,
       timeoutMs: Math.min(timeoutMs, Number.isFinite(callTimeoutMs) && callTimeoutMs > 0 ? callTimeoutMs : timeoutMs),
       deadlineMonoMs,
       signal,
@@ -443,10 +500,7 @@ export function resolveReviewProvider({
   review = null,
   allowSampling = true,
   fetchImpl = fetch,
-  maxTokens = REVIEW_MAX_TOKENS,
   timeoutMs = REVIEW_TIMEOUT_MS,
-  maxResponseBytes = LLM_MAX_RESPONSE_BYTES,
-  maxTextChars = LLM_MAX_TEXT_CHARS,
   nowMono = () => performance.now()
 } = {}) {
   if (typeof review === 'function') return review;
@@ -455,10 +509,7 @@ export function resolveReviewProvider({
     if (validated.enabled) {
       return createHttpReviewProvider(validated, {
         fetchImpl,
-        maxTokens,
         timeoutMs,
-        maxResponseBytes,
-        maxTextChars,
         nowMono
       });
     }
@@ -469,7 +520,6 @@ export function resolveReviewProvider({
       sampleMessage,
       scopedSampler,
       expectedScope,
-      maxTokens,
       timeoutMs,
       nowMono
     });
@@ -545,7 +595,7 @@ export function createStandaloneLearner({
     if (!force && state.retryAfter && now() < state.retryAfter) {
       return { started: false, reason: 'retryLater', retryAfter: state.retryAfter };
     }
-    if (!force && (scheduled || !queued)) {
+    if (!force && (scheduled || !queued) && !pending.some(trace => trace.reviewId === state.continuationId)) {
       if (!learning.reviewDue({ frequency: frequency(), lastRun: state.lastRun, pending: pending.length, now: now() })) {
         return { started: false, reason: 'notDue' };
       }
@@ -591,6 +641,7 @@ export function createStandaloneLearner({
     if (!release) return { started: false, reason };
     queued = false;
     reviewing = executeReviewCycle({
+      splitTruncated: reviewer.kind === 'openai-compatible',
       expectedReviewedUntil,
       plan,
       invokeReview: (input, sig, loc, callOpts) =>
@@ -687,6 +738,7 @@ export function createStandaloneLearner({
 
   async function settleTurn({
     scopeKey,
+    nextSurface,
     principal,
     turn,
     outcome = 'done',
@@ -710,6 +762,7 @@ export function createStandaloneLearner({
     const task = (async () => {
       const result = await learning.settleTurn({
         scopeKey,
+        nextSurface,
         principal,
         turn,
         outcome,
@@ -1086,7 +1139,8 @@ export function installLearner(
     }
     if (!force && !queued) {
       if (state.retryAfter && now() < state.retryAfter) return { started: false, reason: 'retryLater' };
-      if (!learning.reviewDue({ frequency: frequency(), lastRun: state.lastRun, pending: pending.length, now: now() }))
+      if (!pending.some(trace => trace.reviewId === state.continuationId) &&
+          !learning.reviewDue({ frequency: frequency(), lastRun: state.lastRun, pending: pending.length, now: now() }))
         return { started: false, reason: 'notDue' };
     }
     // Asked from the settings page before any turn this run: the next turn

@@ -2392,7 +2392,9 @@ export class BrowserLane {
     const lookup = this.app === 'default' && !this.inWsl ? defaultProgId() : Promise.resolve(null);
     const ready = lookup.then(id => {
       if (this.appReady !== ready) return this.resolveApp();
-      this.progId = id ?? undefined;
+      // An explicit app skips registry discovery. Preserve a known ProgId
+      // for Firefox-family installations until the selection is refreshed.
+      if (id != null) this.progId = id;
       this.resolvedApp = this.app === 'default' ? appForProgId(id) : this.app;
       return this.resolvedApp;
     });

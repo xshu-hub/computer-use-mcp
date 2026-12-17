@@ -288,13 +288,23 @@ test('FIX1 Gemini BLOCKER-1 · health does not report or clear an isolated nativ
 test('FIX1 Gemini BLOCKER-2 · batch recent honors opt-in explicit learning intent', async () => {
   const state = createScopedStateStore();
   let requireExplicitIntent = false;
+  let mode = 'auto';
   const app = createServerConnection({ state, getConfig: () => ({ computerUseEnabled: true,
-    browser: { enabled: true }, learning: { mode: 'explicit', requireExplicitIntent } }) });
+    browser: { enabled: true }, learning: { mode, requireExplicitIntent } }) });
   const protocol = createLegacyProtocol(app);
   try {
     await request(protocol, 'initialize', { protocolVersion: '2025-06-18', capabilities: {} });
-    await state.recordCall(app.createContext({}), { tool: 'click', ok: true }, { learningMode: 'explicit' });
+    await state.recordCall(app.createContext({}), { tool: 'click', ok: true }, { learningMode: 'auto', appendToChannel: false });
     const args = { experience: { operation: 'recent' } };
+    for (mode of ['auto', 'off', 'auto']) {
+      const listed = (await request(protocol, 'tools/list')).result.tools.find(t => t.name === 'batch');
+      const detailed = data(await call(protocol, 'tools', { operation: 'describe', names: ['batch'] }));
+      for (const tool of [listed, detailed]) {
+        assert.equal(Object.hasOwn(tool.inputSchema.properties, 'experience'), mode === 'auto');
+        assert.equal(tool.description.includes('experience'), mode === 'auto');
+      }
+      if (mode === 'off') assert.equal((await call(protocol, 'batch', args)).isError, true);
+    }
     assert.equal(data(await call(protocol, 'batch', args)).count, 1);
     requireExplicitIntent = true;
     assert.equal(data(await call(protocol, 'batch', args)).reason, 'LEARNING_INTENT_REQUIRED');

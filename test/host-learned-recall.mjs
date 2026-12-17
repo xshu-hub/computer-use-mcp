@@ -87,7 +87,7 @@ try {
 
   const promptRes = await handleLearnedRecallPrompt(
     { query: '帮我按流程报销这周差旅费' },
-    { env, learningMode: 'explicit', activeCapabilities: { computerUse: true, browser: true } }
+    { env, learningMode: 'auto', activeCapabilities: { computerUse: true, browser: true } }
   );
   assert.equal(promptRes.messages.length, 1);
   assert.equal(promptRes.messages[0].role, 'user');
@@ -101,14 +101,14 @@ try {
   // Resource with ?query= returns matching pointers; empty query returns static guidance only
   const resourceQuery = await readLearnedRecallResource(
     `${LEARNED_RECALL_RESOURCE_URI}?query=${encodeURIComponent('打开微信发消息')}`,
-    { env, learningMode: 'explicit', activeCapabilities: { computerUse: true, browser: true } }
+    { env, learningMode: 'auto', activeCapabilities: { computerUse: true, browser: true } }
   );
   assert.match(resourceQuery.contents[0].text, /WeChat/);
   assert.equal(resourceQuery.contents[0].text.includes('先点搜索框'), false);
 
   const resourceEmpty = await readLearnedRecallResource(LEARNED_RECALL_RESOURCE_URI, {
     env,
-    learningMode: 'explicit',
+    learningMode: 'auto',
     activeCapabilities: { computerUse: true, browser: true }
   });
   assert.equal(resourceEmpty.contents[0].text, STATIC_RECALL_GUIDANCE);
@@ -124,20 +124,20 @@ try {
   await syncLearnedIndex(env);
   const negatedPrompt = await handleLearnedRecallPrompt(
     { query: '不要用上次的报销流程，也不用微信，帮我打开记事本' },
-    { env, learningMode: 'explicit', activeCapabilities: { computerUse: true, browser: true } }
+    { env, learningMode: 'auto', activeCapabilities: { computerUse: true, browser: true } }
   );
   assert.deepEqual(negatedPrompt.candidates.map((c) => c.appKeys[0]), ['win:notepad']);
   const newAppSess = await recallForAppSession({
     appKey: 'win:notepad',
     env,
-    learningMode: 'explicit',
+    learningMode: 'auto',
     activeCapabilities: { computerUse: true, browser: true }
   });
   assert.deepEqual(newAppSess.candidates.map((c) => c.appKeys[0]), ['win:notepad']);
   const unknownAppSess = await recallForAppSession({
     appKey: 'win:never-seen',
     env,
-    learningMode: 'explicit',
+    learningMode: 'auto',
     activeCapabilities: { computerUse: true, browser: true }
   });
   assert.deepEqual(unknownAppSess.candidates, []);
@@ -153,14 +153,14 @@ try {
   // 3. Capability gating: browser=false hides browser workflow while preserving desktop note; both=false returns nothing
   const noBrowserRes = await handleLearnedRecallPrompt(
     { query: '帮我报销差旅费，或者打开微信发消息' },
-    { env, learningMode: 'explicit', activeCapabilities: { computerUse: true, browser: false } }
+    { env, learningMode: 'auto', activeCapabilities: { computerUse: true, browser: false } }
   );
   assert.equal(noBrowserRes.messages[0].content.text.includes('erp.example.test'), false, 'Browser off must hide browser workflow');
   assert.match(noBrowserRes.messages[0].content.text, /WeChat/, 'Desktop on still recalls desktop note');
 
   const allOffRes = await handleLearnedRecallPrompt(
     { query: '帮我报销并打开微信' },
-    { env, learningMode: 'explicit', activeCapabilities: { computerUse: false, browser: false } }
+    { env, learningMode: 'auto', activeCapabilities: { computerUse: false, browser: false } }
   );
   assert.equal(allOffRes.candidates.length, 0);
   assert.equal(allOffRes.messages[0].content.text.includes('erp.example.test'), false);
@@ -181,7 +181,7 @@ try {
   // Deliberately do NOT sync index; even with stale index, disabled workflow MUST NOT be recalled!
   const staleCheck = await handleLearnedRecallPrompt(
     { query: '帮我按流程报销这周差旅费' },
-    { env, learningMode: 'explicit', activeCapabilities: { computerUse: true, browser: true } }
+    { env, learningMode: 'auto', activeCapabilities: { computerUse: true, browser: true } }
   );
   assert.equal(staleCheck.candidates.length, 0, 'Disabled workflow must never be revived from stale index');
 
@@ -202,7 +202,7 @@ try {
   // 5. Generic pre-step & assembly hooks: turn-1 recall order, non-human & rejected isolation, static system hint
   const asm = await attachLearnedRecallToAssembly(
     { sections: [] },
-    { sessionState: { computerUse: true, browser: true }, globalSettings: { learningMode: 'explicit' }, env }
+    { sessionState: { computerUse: true, browser: true }, globalSettings: { learningMode: 'auto' }, env }
   );
   assert.equal(asm.sections.length, 1);
   assert.equal(asm.sections[0].text, STATIC_RECALL_GUIDANCE);
@@ -214,7 +214,7 @@ try {
     messages: [humanMsg],
     decision: { kind: 'enter', messages: [humanMsg] },
     sessionState: { computerUse: true, browser: true },
-    globalSettings: { learningMode: 'explicit' },
+    globalSettings: { learningMode: 'auto' },
     env
   });
   assert.equal(preEnter.messages.length, 2);
@@ -227,7 +227,7 @@ try {
     messages: [pluginMsg],
     decision: { kind: 'enter', messages: [pluginMsg] },
     sessionState: { computerUse: true, browser: true },
-    globalSettings: { learningMode: 'explicit' },
+    globalSettings: { learningMode: 'auto' },
     env
   });
   assert.equal(prePlugin.messages.length, 1, 'Non-human plugin message must never trigger recall');
@@ -237,22 +237,22 @@ try {
     messages: [humanMsg],
     decision: { kind: 'reject', reason: 'blocked-by-policy' },
     sessionState: { computerUse: true, browser: true },
-    globalSettings: { learningMode: 'explicit' },
+    globalSettings: { learningMode: 'auto' },
     env
   });
   assert.equal(preReject.kind, 'reject');
   assert.equal(preReject.messages, undefined);
 
   // 6. Isolate in-memory recent actions and explicit learning intent by connection.
-  const store = createScopedStateStore();
+  const store = createScopedStateStore({ env: { ...env, WCU_LEARNING_MODE: 'auto' } });
   const conn1 = { connectionId: 'conn-1', principal: 'local', browserSession: 'default' };
   const conn2 = { connectionId: 'conn-2', principal: 'local', browserSession: 'default' };
   const conn1Named = { connectionId: 'conn-1', principal: 'local', browserSession: 'worker-a' };
 
   // Default standalone mode (requireExplicitIntent: false): connection 1 reads its own RAM recent without host events!
-  await store.recordCall({ ...conn1, turnId: 1 }, { tool: 'batch', operation: 'list', ok: true, app: 'web:erp.example.test' });
-  await store.recordCall({ ...conn2, turnId: 1 }, { tool: 'click', ok: true, app: 'win:notepad' });
-  await store.recordCall({ ...conn1Named, turnId: 1 }, { tool: 'set_value', ok: true, app: 'web:subagent.test' });
+  await store.recordCall({ ...conn1, turnId: 1 }, { tool: 'batch', operation: 'list', ok: true, app: 'web:erp.example.test' }, { appendToChannel: false });
+  await store.recordCall({ ...conn2, turnId: 1 }, { tool: 'click', ok: true, app: 'win:notepad' }, { appendToChannel: false });
+  await store.recordCall({ ...conn1Named, turnId: 1 }, { tool: 'set_value', ok: true, app: 'web:subagent.test' }, { appendToChannel: false });
 
   const recentConn1 = store.readRecent({ ...conn1, turnId: 1 }, { requireExplicitIntent: false });
   assert.equal(recentConn1.ok, true);
@@ -273,8 +273,8 @@ try {
   assert.equal(hasExplicitLearningIntent('Remember how we did this workflow'), true);
 
   const intentConn = { connectionId: 'conn-intent', principal: 'local', browserSession: 'default' };
-  await store.recordCall({ ...intentConn, turnId: 1 }, { tool: 'batch', operation: 'list', ok: true });
-  await store.recordCall({ ...intentConn, turnId: 4 }, { tool: 'batch', operation: 'list_drafts', ok: true });
+  await store.recordCall({ ...intentConn, turnId: 1 }, { tool: 'batch', operation: 'list', ok: true }, { appendToChannel: false });
+  await store.recordCall({ ...intentConn, turnId: 4 }, { tool: 'batch', operation: 'list_drafts', ok: true }, { appendToChannel: false });
 
   // Turn 2 & 3 (no trusted grant): denied with LEARNING_INTENT_REQUIRED
   const denied2 = store.readRecent({ ...intentConn, turnId: 2 }, { requireExplicitIntent: true });
@@ -295,8 +295,8 @@ try {
   assert.equal(revoked6.count, 0);
   assert.equal(revoked6.reason, 'LEARNING_INTENT_REQUIRED');
 
-  // Standalone explicit mode wrote ZERO disk trace files!
-  const standaloneLearner = createStandaloneLearner({ env, getSettings: () => ({ learningMode: 'explicit' }) });
+  // Disabled learning must not write traces.
+  const standaloneLearner = createStandaloneLearner({ env, getSettings: () => ({ learningMode: 'off' }) });
   await standaloneLearner.settleTurn({
     scopeKey: 'conn-intent::default',
     turn: 'conn-intent:4',

@@ -19,6 +19,9 @@ process.env.WCU_EXPERIENCE_DIR = path.join(dir, 'store');
 const learning = await import('../mcp/experience.mjs');
 const { installLearner, createExperienceHandler } = await import('../mcp/experience-learner.mjs');
 const report = {};
+assert.deepEqual(learning.LEARNING_MODES, ['off', 'auto']);
+assert.equal(learning.learningMode(), 'off');
+assert.equal(learning.learningMode('explicit'), 'off');
 
 await import('./learning-channel.mjs');
 report.channelRetentionAndConcurrentReview = true;
@@ -230,7 +233,7 @@ const endTurn = (ctx, id, turn, kind = 'done') => {
   for (const handler of ctx.handlers['session/event']) handler(session(id), { type: 'turn/end', data: { turn, reason: { kind } } });
 };
 
-let settings = { learningMode: 'explicit', learningFrequency: 'tasks20' };
+let settings = { learningMode: 'auto', learningFrequency: 'tasks20' };
 const requests = [];
 let answer = JSON.stringify({ notes: [{ app: 'web:fixture.test', kind: 'do', text: '搜索框在页面顶部，用 set_value 填写。' }], retire: [] });
 const llm = {
@@ -264,7 +267,7 @@ endTurn(ctx, 'a', 2);
 await learner.settled();
 after = (await learning.readApp(notepad.key)).notes.find((note) => note.id === first.note.id);
 assert.deepEqual([after.losses, after.streak], [before.losses + 1, 1]);
-// Explicit mode keeps no records.
+// A note impression alone is not an action trace.
 assert.equal((await learning.readTraces()).length, 0);
 
 // Automatic: each turn leaves a record; the twentieth runs a review on the
@@ -389,12 +392,12 @@ const batchSchema = async () => {
 };
 const channel = () => readFile(path.join(dir, 'server-store', 'calls.jsonl'), 'utf8').catch(() => '');
 try {
-  client = await launch('explicit');
+  client = await launch('auto');
   await client.init();
   await setTurn(1);
-  const explicitSchema = await batchSchema();
-  assert.ok(explicitSchema.inputSchema.properties.experience);
-  assert.match(explicitSchema.description, /学一下/);
+  const enabledSchema = await batchSchema();
+  assert.ok(enabledSchema.inputSchema.properties.experience);
+  assert.match(enabledSchema.description, /experience/);
   const tab = (await invoke('set_value', { elementId: 'new-tab', value: url })).opened.id;
   assert.deepEqual((await invoke('batch', { experience: { operation: 'list' } })).apps, []);
   assert.match(await invoke('batch', { experience: { operation: 'save', note: 'no target' } }, true), /INVALID_EXPERIENCE/);
@@ -416,8 +419,8 @@ try {
   assert.deepEqual(shownLines.map((line) => line.turn.split(':').at(-1)), ['3']);
   assert.equal(shownLines[0].scopeKey, previousShown[0].scopeKey);
   assert.deepEqual(shownLines[0].ids, [saved.saved]);
-  // Explicit mode records no calls.
-  assert.ok(!(await channel()).includes('"kind":"call"'));
+  // Enabled learning records actions separately from note impressions.
+  assert.ok((await channel()).includes('"kind":"call"'));
   const listedNotes = await invoke('batch', { browserTab: tab, experience: { operation: 'list' } });
   assert.equal(listedNotes.notes[0].id, saved.saved);
   assert.equal((await invoke('batch', { experience: { operation: 'forget', id: saved.saved } })).forgotten, saved.saved);
@@ -429,7 +432,7 @@ try {
   await client.init();
   const offSchema = await batchSchema();
   assert.equal(offSchema.inputSchema.properties.experience, undefined);
-  assert.doesNotMatch(offSchema.description, /学一下/);
+  assert.doesNotMatch(offSchema.description, /experience/);
   await invoke('batch', { experience: { operation: 'list' } }, true);
   await closeClient();
 

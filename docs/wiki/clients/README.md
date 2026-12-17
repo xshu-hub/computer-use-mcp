@@ -4,7 +4,7 @@
 
 需要自定义路径或手动配置时，用 `node .\mcp\cli.mjs setup` 获取 JSON。OpenCode 和 Codex 分别追加 `opencode`、`codex`。移动项目后需更新客户端中记录的路径。
 
-未指定配置文件时可省略 `--config`，服务将以独立默认模式启动（`workMode: "direct"`、`full` 26 项工具目录、`taskListMode: "auto"`、`WCU_IMAGE_MODE=inline`、`learning.mode: "explicit"`）。使用配置文件且未显式指定工作模式时，默认采用低打扰模式（`workMode: "quiet"`），可在 `args` 中追加 `--config` 与配置文件绝对路径。
+未指定配置文件时可省略 `--config`，服务将以独立默认模式启动（`workMode: "direct"`、`full` 26 项工具目录、`taskListMode: "auto"`、`WCU_IMAGE_MODE=inline`、`learning.mode: "off"`）。使用配置文件且未显式指定工作模式时，默认采用低打扰模式（`workMode: "quiet"`），可在 `args` 中追加 `--config` 与配置文件绝对路径。
 
 ## 只支持 MCP Tools 的客户端
 
@@ -91,7 +91,7 @@
 
 - 界面将日常选项组织为 4 组常用设置（默认首页展示 4 项），并提供可搜索的高级设置视图；
 - 完整配置接口与 schema 保留全部 92 条配置路径，可与 `cu-mcp config show / get / set / validate / reset` 协同使用；
-- 自我学习（`learning.mode`）默认为 `explicit`，仅在用户明确要求时记录经验笔记。
+- 自我学习（`learning.mode`）默认关闭，设为 `auto` 后记录脱敏操作摘要并按条件复盘。
 
 完整工具契约、安全策略与 6 项内置 Wiki 资源说明见 [Home.md](../Home.md)、[mcp-tools.md](../mcp-tools.md) 与 [safety.md](../safety.md)。
 

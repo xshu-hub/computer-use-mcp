@@ -25,7 +25,7 @@ async function form({ tools, call, reject, tabs }, site, name) {
   for (const tool of ['list_windows', 'set_value', 'accessibility_tree', 'click', 'close_window', 'batch']) {
     assert.ok(names.has(tool), tool + ' missing from tools/list');
   }
-  assert.match(tools.find(t => t.name === 'batch').description, /only operation in experience/);
+  assert.match(tools.find(t => t.name === 'batch').description, /only operation inside experience/);
   assert.deepEqual(await tabs(name), []);
   const tab = (await guideCall(0, { value: site.url + '/form/' + name })).meta.opened.id;
   assert.ok(tab);
@@ -110,7 +110,7 @@ const results = await withSite(async site => {
   const checks = [];
   if (process.platform === 'win32') checks.push(await switchBrowser(site));
   for (const transport of ['stdio', 'http']) {
-    checks.push(await withClient({ transport }, agent => form(agent, site, 'form-' + transport)));
+    checks.push(await withClient({ transport, config: { learning: { mode: 'auto' } } }, agent => form(agent, site, 'form-' + transport)));
   }
   checks.push(await withClient({ config: { tools: { preset: 'lite' } } }, async ({ tools, reject }) => {
     assert.ok(!tools.some(t => t.name === 'double_click'));

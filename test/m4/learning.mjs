@@ -8,7 +8,7 @@ const rule = '先核对 Test entry 的回显，看到 Saved 后不要再次提�
 const report = await withSite(async site => {
   const url = site.url + '/form/learn';
   const options = {
-    config: { learning: { mode: 'explicit', requireExplicitIntent: true }, llm: { provider: 'off' } },
+    config: { learning: { mode: 'auto', requireExplicitIntent: true }, llm: { provider: 'off' } },
     prepare: ({ env }) => saveForm(env, url),
   };
   const result = await withClient(options, async ({ open, call }) => {
@@ -18,7 +18,7 @@ const report = await withSite(async site => {
     const observe = async () => (await call('accessibility_tree', session, { browserTab })).page;
     await call('set_value', session, { elementId: element(await observe(), /textbox "Test entry"/), value: 'one-time-alpha' });
     assert.match(await observe(), /one-time-alpha/);
-    assert.deepEqual((await experience({ operation: 'list' })).notes, [], 'no implicit note in explicit mode');
+    assert.deepEqual((await experience({ operation: 'list' })).notes, [], 'no note before review');
     // The user now asks “学一下”. Untrusted tools cannot grant trace access.
     const recent = await experience({ operation: 'recent' });
     assert.equal(recent.reason, 'LEARNING_INTENT_REQUIRED');
@@ -27,7 +27,7 @@ const report = await withSite(async site => {
     assert.equal(new Set(saved.map(item => item.saved)).size, 1);
     assert.equal(saved.filter(item => !item.existed).length, 1);
     await call('close_window', session);
-    return { explicitOnly: true, duplicateSaves: 3 };
+    return { manualSave: true, duplicateSaves: 3 };
   }, async ({ open, call, reject }) => {
     const session = 'next', browserTab = await open(session, url);
     for (const operation of ['list', 'recent']) {

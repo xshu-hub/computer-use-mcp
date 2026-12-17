@@ -239,7 +239,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 ### 7.3 自主学习与召回
 
-- **模式与接口**：`learning.mode` 支持 `off`、`explicit`（默认）与 `auto`；`batch.experience` 提供 `list`、`save`、`forget`、`recent`（[mcp/experience.mjs](../../mcp/experience.mjs)、[mcp/experience-learner.mjs](../../mcp/experience-learner.mjs)）。
+- **模式与接口**：`learning.mode` 支持 `off`（默认）与 `auto`；`batch.experience` 提供 `list`、`save`、`forget`、`recent`（[mcp/experience.mjs](../../mcp/experience.mjs)、[mcp/experience-learner.mjs](../../mcp/experience-learner.mjs)）。
 - **持久化笔记与作用域轨迹**：
   - 经验笔记按 `win:<exe>` / `web:<host>` 归类（上限 300 应用×12 条、每条 ≤200 字、`do`/`avoid`），跨进程文件锁保护并备份损坏文件。
   - 纯内存脱敏轨迹环由 [mcp/scoped-state.mjs](../../mcp/scoped-state.mjs) 按 `(principal, connectionId, browserSession)` 隔离维护（默认 16 桶、具名 64 桶、每桶 40 步、15 分钟 TTL、`recent` 最多 30 条，不含输入文本/选择器/截图/凭据）；默认独立连接可直接读自身 `recent`，也可开启 `learning.requireExplicitIntent=true` 要求本机显式意图。

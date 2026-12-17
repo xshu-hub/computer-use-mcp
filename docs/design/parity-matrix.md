@@ -274,7 +274,7 @@
 | `CFG-048` | `stopShortcut` | `control.stopShortcut` | 快捷键，默认 `""` |
 | `CFG-049` | `updateCheck` | `update.check` | 布尔值，默认 `true` |
 | `CFG-050` | `autoUpdate` | `update.auto` | 布尔值，默认 `false` |
-| `CFG-051` | `learningMode` | `learning.mode` | off / explicit / auto，默认 `"explicit"` |
+| `CFG-051` | `learningMode` | `learning.mode` | off / auto，默认 `"off"` |
 | `CFG-052` | `learningFrequency` | `learning.frequency` | daily / weekly / tasks20，默认 `"weekly"` |
 | `CFG-055` | `previewToken` | 接管横幅预览命令 | 0–9007199254740991，默认 `0` |
 | `CFG-056` | `browserSignInIsolation` | `browser.signInIsolation` | isolated / shared，默认 `"isolated"` |
@@ -375,7 +375,7 @@
 | `ENV-071` | `WCU_TEST_CASE_DIR` | 指定本地工作流和录制草稿目录。 | [data-paths.mjs](../../mcp/data-paths.mjs) |
 | `ENV-072` | `WCU_EXPERIENCE_DIR` | 指定经验笔记与复盘记录目录。 | [data-paths.mjs](../../mcp/data-paths.mjs) |
 | `ENV-073` | `WCU_LEARNED_INDEX_FILE` | 指定工作流和笔记共用的召回索引文件。 | [data-paths.mjs](../../mcp/data-paths.mjs) |
-| `ENV-074` | `WCU_LEARNING_MODE` | 选择关闭、明确请求时学习或自动学习。 | [config.mjs](../../mcp/config.mjs) |
+| `ENV-074` | `WCU_LEARNING_MODE` | 开启或关闭自学习。 | [config.mjs](../../mcp/config.mjs) |
 | `ENV-075` | `WCU_SESSION_TRACE_TTL_MS` | 设置近期动作内存记录的过期时间，单位毫秒。 | [server.mjs](../../mcp/server.mjs) |
 | `ENV-076` | `WCU_VISION_PYTHON` | 指定本地视觉识别使用的 Python。 | [config.mjs](../../mcp/config.mjs) |
 | `ENV-077` | `WCU_VISION_MODELS` | 指定已准备的本地视觉模型目录。 | [data-paths.mjs](../../mcp/data-paths.mjs) |

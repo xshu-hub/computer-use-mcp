@@ -130,7 +130,7 @@ try {
   const hitExpense = matchLearnedCandidates(index, {
     queryText: '帮我按上次的流程把这周差旅报销交一下',
     activeCapabilities: { computerUse: true, browser: true },
-    learningMode: 'explicit'
+    learningMode: 'auto'
   });
   assert.equal(hitExpense.length, 1);
   assert.equal(hitExpense[0].name, '月度差旅报销');
@@ -139,7 +139,7 @@ try {
   const hitWechat = matchLearnedCandidates(index, {
     queryText: '打开微信给同事发个消息',
     activeCapabilities: { computerUse: true, browser: true },
-    learningMode: 'explicit'
+    learningMode: 'auto'
   });
   assert.equal(hitWechat.length, 1);
   assert.equal(hitWechat[0].kind, 'note');
@@ -149,7 +149,7 @@ try {
   const hitUnrelated = matchLearnedCandidates(index, {
     queryText: '帮我写一首关于春天的五言绝句',
     activeCapabilities: { computerUse: true, browser: true },
-    learningMode: 'explicit'
+    learningMode: 'auto'
   });
   assert.deepEqual(hitUnrelated, [], 'Unrelated prompt must recall zero items');
 
@@ -157,7 +157,7 @@ try {
   const hitGenericReuse = matchLearnedCandidates(index, {
     queryText: '按上次的老办法帮我做一下',
     activeCapabilities: { computerUse: true, browser: true },
-    learningMode: 'explicit'
+    learningMode: 'auto'
   });
   assert.deepEqual(hitGenericReuse, [], 'Generic reuse words alone must not leak private workflows');
 
@@ -166,7 +166,7 @@ try {
     matchLearnedCandidates(index, {
       queryText: '帮我报销',
       activeCapabilities: { computerUse: true, browser: false },
-      learningMode: 'explicit'
+      learningMode: 'auto'
     }),
     [],
     'Browser disabled must hide browser workflows'
@@ -175,7 +175,7 @@ try {
     matchLearnedCandidates(index, {
       queryText: '打开微信发消息',
       activeCapabilities: { computerUse: false, browser: true },
-      learningMode: 'explicit'
+      learningMode: 'auto'
     }),
     [],
     'Desktop disabled must hide desktop notes'
@@ -207,14 +207,14 @@ try {
 
   // Stale cache must NEVER revive disabled or deleted workflows.
   await updateWorkflowMeta('月度差旅报销', { disabled: true }, env);
-  const verifiedAfterDisable = await verifyCandidatesAgainstSources(hitExpense, { learningMode: 'explicit', env });
+  const verifiedAfterDisable = await verifyCandidatesAgainstSources(hitExpense, { learningMode: 'auto', env });
   assert.deepEqual(verifiedAfterDisable, [], 'Disabled workflow must never be revived from stale cache');
   const refreshedIndex = await readOrRebuildLearnedIndex(env);
   assert.deepEqual(
     matchLearnedCandidates(refreshedIndex, {
       queryText: '帮我报销',
       activeCapabilities: { computerUse: true, browser: true },
-      learningMode: 'explicit'
+      learningMode: 'auto'
     }),
     [],
     'Rebuilt index must respect disabled flag'
@@ -272,14 +272,14 @@ try {
     messages: [{ id: 'm1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '帮我报销' }] }],
     decision: { kind: 'reject', reason: 'blocked' },
     sessionState: { computerUse: true, browser: true },
-    globalSettings: { learningMode: 'explicit' },
+    globalSettings: { learningMode: 'auto' },
     env
   });
   assert.deepEqual(rejected, { kind: 'reject', reason: 'blocked' });
   // Stale cache must NEVER slip modified capability/origins past active session gating!
   const staleMisclassifiedCandidate = [{ ...hitExpense[0], capability: 'desktop', origins: ['https://stale.example.test'] }];
   const recheckedWithBrowserOff = await verifyCandidatesAgainstSources(staleMisclassifiedCandidate, {
-    learningMode: 'explicit',
+    learningMode: 'auto',
     activeCapabilities: { computerUse: true, browser: false },
     queryText: '帮我报销',
     env
@@ -404,7 +404,7 @@ try {
   assert.equal(seenWithIntentArgs._wcuTraceScope?.recentAllowed, true, 'With active learning intent and explicit turn, host signs recentAllowed');
   assert.equal(verifyTraceScope(seenWithIntentArgs._wcuTraceScope, traceSecret)?.recentAllowed, true);
 
-  // Spawn real MCP server in explicit mode with short per-entry TTL to verify turn window + per-entry TTL + intent + A/B isolation + zero disk trace!
+  // Spawn real MCP server with learning enabled and short per-entry TTL to verify turn window + per-entry TTL + intent + A/B isolation!
   const serverPath = fileURLToPath(new URL('../mcp/server.mjs', import.meta.url));
   const ledgerFile = path.join(root, 'approval-ledger.json');
   // Signed session traces are supported only by the direct stdio adapter.
@@ -412,7 +412,7 @@ try {
     WCU_EXPERIENCE_DIR: expDir,
     WCU_TEST_CASE_DIR: casesDir,
     WCU_LEARNED_INDEX_FILE: indexFile,
-    WCU_LEARNING_MODE: 'explicit',
+    WCU_LEARNING_MODE: 'auto',
     WCU_APPROVAL_SECRET: traceSecret,
     WCU_APPROVAL_LEDGER: ledgerFile,
     WCU_SESSION_TRACE_TTL_MS: '600',
@@ -493,9 +493,10 @@ try {
     assert.equal(afterPerEntryTtl.count, 1, 'Expired older entry must be evicted per-entry even after newer writes');
     assert.equal(afterPerEntryTtl.actions[0].operation, 'list');
 
-    // Explicit mode must write ZERO traces.jsonl or calls.jsonl to disk!
-    await assert.rejects(readFile(path.join(expDir, 'traces.jsonl'), 'utf8'));
-    await assert.rejects(readFile(path.join(expDir, 'calls.jsonl'), 'utf8'));
+    // Trace authorization is private to the transport, including during automatic review.
+    const journal = await readFile(path.join(expDir, 'calls.jsonl'), 'utf8');
+    assert.doesNotMatch(journal, /_wcuTraceScope|recentAllowed|recentExp/);
+    assert.ok(!journal.includes(scopeReadA_t5_intent.sig));
   } finally {
     await mcp.closeAsync(5000);
   }
@@ -505,7 +506,7 @@ try {
   // Named workspaces get their context from the server, not from tool arguments.
   if (process.platform === 'win32' && process.env.WCU_BROKER_MODE === 'auto') {
     const shared = await browserFixture('auto', {
-      WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '1', WCU_LEARNING_MODE: 'explicit',
+      WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '1', WCU_LEARNING_MODE: 'auto',
     });
     const client = new McpTestClient(process.execPath, [serverPath], { env: shared.env });
     const batch = async (browserSession, args) => {
@@ -541,7 +542,7 @@ try {
   // -------------------------------------------------------------------------
   // 5. Exercise the loopback /api/experience HTTP API and rejected requests.
   // -------------------------------------------------------------------------
-  const learner = installLearner({ on() {}, effect() {} }, { getSettings: () => ({ learningMode: 'explicit' }) });
+  const learner = installLearner({ on() {}, effect() {} }, { getSettings: () => ({ learningMode: 'auto' }) });
   const handler = createExperienceHandler(learner);
 
   // Unit negatives: missing remoteAddress, non-loopback, proxy headers, missing Host, cross-site.

@@ -320,7 +320,7 @@ test('FIX2: disconnect settles notes shown in an already closed workspace', asyn
     .map(key => [key, process.env[key]]));
   Object.assign(process.env, { NODE_ENV: 'test', WCU_TEST_LEGACY_BACKEND: '1', WCU_EXPERIENCE_DIR: root });
   const config = join(root, 'config.json'), channel = join(root, 'calls.jsonl');
-  await writeFile(config, JSON.stringify({ learning: { mode: 'explicit' } }));
+  await writeFile(config, JSON.stringify({ learning: { mode: 'auto' } }));
   const readStartup = () => loadStartup({ argv: ['--config', config], env: { ...process.env, WCU_DATA_DIR: root } });
   const runtime = createStandaloneRuntime({ startup: readStartup(), readStartup, version: 'fixture',
     getBrowser: () => { throw new Error('Only the workspace fixture can execute'); }, getLoadedBrowser: () => null,

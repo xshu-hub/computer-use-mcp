@@ -21,7 +21,7 @@ export async function checkLearnedIndexConcurrency(root) {
   const site = i => appForUrl('https://site' + i + '.example.test');
   const seed = i => saveNote(site(i), { text: 'Select menu item ' + i + '.' }, env);
   const read = (source = env) => readOrRebuildLearnedIndex(source, { persist: false });
-  const recall = i => recallForAppSession({ appKey: site(i).key, env, persist: false });
+  const recall = i => recallForAppSession({ learningMode: 'auto', appKey: site(i).key, env, persist: false });
   const sync = () => syncLearnedIndex(env);
   const batch = (n, run) => Promise.all(Array.from({ length: n }, () => run()));
   for (let i = 0; i < size; i++) await seed(i);
@@ -167,7 +167,7 @@ export async function checkLearnedIndexConcurrency(root) {
     assert.ok(!raw.includes(titles[1]) && !raw.includes(titles[2]) && !raw.includes('Private step text'));
     const plain = workflows.find(item => item.name === titles[0]);
     const escaped = workflows.filter(item => item !== plain);
-    const verify = items => verifyCandidatesAgainstSources(items, { env });
+    const verify = items => verifyCandidatesAgainstSources(items, { learningMode: 'auto', env });
     reset();
     assert.deepEqual(await verify([plain]), [plain]);
     assert.equal(stats.cases, 1, 'an unchanged title needs only one source file');

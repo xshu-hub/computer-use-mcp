@@ -97,7 +97,7 @@ export const M3_LLM_SCHEMA = Object.freeze({
     min: 1,
     max: 4096,
     default: 512,
-    description: '外部 LLM 最大输出 token / External LLM max tokens',
+    description: '进度摘要最大输出 token / Progress summary max tokens',
   }),
   'llm.timeoutMs': Object.freeze({
     path: 'llm.timeoutMs',
@@ -148,7 +148,7 @@ const FIELD_OPTION_KEYS = Object.freeze({
   'tools.mode': toolModes,
   'tools.preset': { ...toolModes, auto: 'basicAuto', custom: 'custom' },
   'indicator.position': { top: 'top', bottom: 'bottom' },
-  'learning.mode': { off: 'learning_off', explicit: 'learning_explicit', auto: 'learning_auto' },
+  'learning.mode': { off: 'learning_off', auto: 'learning_auto' },
   'learning.frequency': { daily: 'frequency_daily', weekly: 'frequency_weekly', tasks20: 'frequency_tasks20' },
   imageMode: { inline: 'imageInline', file: 'imageFile' },
   'policy.mode': { standard: 'optionStandard', guarded: 'policyGuarded', strict: 'policyStrict' },
@@ -869,7 +869,7 @@ function learningPanel(host) {
       const last = data.lastRun ? new Date(data.lastRun).toLocaleString(currentLocale === 'zh' ? 'zh-CN' : 'en',
         { dateStyle: 'medium', timeStyle: 'short' }) : t('noReviewYet');
       stats.replaceChildren(stat('noteTotal', data.notes), stat('waitingReview', data.pending), stat('lastReview', last));
-      const help = mode !== 'auto' ? (mode === 'explicit' ? 'learningExample' : 'learningInfo_off')
+      const help = mode !== 'auto' ? 'learningInfo_off'
         : !external ? 'clientReviewOnly' : valueOfField('learning.frequency') === 'tasks20' ? 'reviewAfter20' : 'reviewAfter5';
       hint.textContent = t(help);
       if (mode === 'auto' && data.reviewFailed) hint.append(' ' + t('recentReviewFailed'));
@@ -910,7 +910,7 @@ function simpleHelp(field) {
     'browser.signIn': 'basicSignIn',
     'browser.signInSites': 'basicSiteList',
     'browser.extension': 'browserExtensionHint',
-    'learning.mode': { explicit: 'basicLearning', auto: 'basicAutoLearning', off: 'learningInfo_off' }[value],
+    'learning.mode': { auto: 'basicAutoLearning', off: 'learningInfo_off' }[value],
     'learning.frequency': 'learningFrequencyInfo',
     'tools.preset': { auto: 'toolsInfo', full: 'basicToolFull', lite: 'basicToolLite', lazy: 'basicToolLazy', custom: 'basicToolCustom' }[value],
     'tools.enabledTools': 'basicToolList',
@@ -1031,7 +1031,11 @@ function renderFieldRow(field, simple) {
   errEl.textContent = drafts.get(field.path)?.error ?? '';
 
   let input;
-  if (field.type === 'boolean') {
+  if (field.path === 'learning.mode') {
+    input = document.createElement('cu-switch');
+    input.checked = val === 'auto';
+    input.onchange = () => queueDebouncedSave(field.path, input.checked ? 'auto' : 'off');
+  } else if (field.type === 'boolean') {
     input = document.createElement('cu-switch');
     input.checked = Boolean(val);
     input.onchange = () => queueDebouncedSave(field.path, input.checked);

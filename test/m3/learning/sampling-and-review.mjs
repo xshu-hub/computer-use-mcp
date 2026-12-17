@@ -1095,7 +1095,7 @@ try {
       assert.equal((await learner.status()).pending, 0);
 
       // 4g. Manual entry preserves explicit permission boundary & throws WCU_LLM_CONFIG_INVALID on invalid config
-      schedSettings = { learningMode: 'explicit', learningFrequency: 'weekly' };
+      schedSettings = { learningMode: 'off', learningFrequency: 'weekly' };
       await learning.appendTrace(
         { at: ++schedClock, outcome: 'done', apps: ['win:notepad'], labels: { 'win:notepad': 'Notepad' }, steps: [{ tool: 'find', ok: true }] },
         schedEnv
@@ -1110,7 +1110,8 @@ try {
       assert.equal(deniedManual.started, false);
       assert.equal(deniedManual.reason, 'notAuto');
 
-      const allowedManual = await mgmt.learn.reviewNow({ allowExplicit: true });
+      schedSettings = { ...schedSettings, learningMode: 'auto' };
+      const allowedManual = await mgmt.learn.reviewNow();
       assert.equal(allowedManual.started, true);
       await mgmt.learn.settled();
       assert.equal((await mgmt.learn.status()).pending, 0);
@@ -1120,7 +1121,7 @@ try {
         schedEnv
       );
       await assert.rejects(
-        () => mgmt.learn.reviewNow({ allowExplicit: true, llm: { provider: 'openai-compatible', endpoint: 'http://remote.test/v1', model: 'm' } }),
+        () => mgmt.learn.reviewNow({ llm: { provider: 'openai-compatible', endpoint: 'http://remote.test/v1', model: 'm' } }),
         { code: LLM_ERROR_CODES.CONFIG_INVALID }
       );
 
@@ -1453,13 +1454,13 @@ try {
     const idx = await syncLearnedIndex(recallEnv);
 
     // 6a. New application session recall (recallForAppSession & URI ?appKey / ?origin)
-    const notepadSess = await recallForAppSession({ appKey: 'win:notepad', env: recallEnv });
+    const notepadSess = await recallForAppSession({ appKey: 'win:notepad', learningMode: 'auto', env: recallEnv });
     assert.deepEqual(notepadSess.candidates.map((c) => c.id), ['note-app:win:notepad']);
     assert.match(notepadSess.text, /Notepad/);
     assert.equal(notepadSess.text.includes('Ctrl+S'), false, 'Raw note body must never leak into recall pointers');
 
     // Normalized origin (www. + trailing slash) recalls BOTH workflow and note for erp.example.test
-    const erpSess = await recallForAppSession({ origin: 'https://www.erp.example.test/', env: recallEnv });
+    const erpSess = await recallForAppSession({ origin: 'https://www.erp.example.test/', learningMode: 'auto', env: recallEnv });
     assert.ok(erpSess.candidates.some((c) => c.kind === 'workflow' && c.name === '月度差旅报销'));
     assert.ok(erpSess.candidates.some((c) => c.kind === 'note' && c.appKeys.includes('web:erp.example.test')));
 
@@ -1469,24 +1470,24 @@ try {
     assert.equal(erpSessOff.candidates.some((c) => c.kind === 'note'), false);
 
     // Unknown/fresh app with zero saved records recalls NOTHING (zero cross-app bleed)
-    const freshUnknown = await recallForAppSession({ appKey: 'win:brandnewapp', env: recallEnv });
+    const freshUnknown = await recallForAppSession({ appKey: 'win:brandnewapp', learningMode: 'auto', env: recallEnv });
     assert.deepEqual(freshUnknown.candidates, []);
     assert.equal(freshUnknown.text, '');
 
     // Resource URI supports explicit ?appKey= and ?origin=
-    const uriApp = await readLearnedRecallResource(`${LEARNED_RECALL_RESOURCE_URI}?appKey=win:notepad`, { env: recallEnv });
+    const uriApp = await readLearnedRecallResource(`${LEARNED_RECALL_RESOURCE_URI}?appKey=win:notepad`, { learningMode: 'auto', env: recallEnv });
     assert.equal(uriApp.candidates.length, 1);
     assert.equal(uriApp.candidates[0].appKeys[0], 'win:notepad');
 
     // 6b. Bilingual positive recall (Chinese <-> English, CamelCase, multi-word app, multi-label domain)
-    assert.ok(matchLearnedCandidates(idx, { queryText: 'Submit the monthly expense on erp.example.test' }).some((c) => c.name === '月度差旅报销'));
-    assert.ok(matchLearnedCandidates(idx, { queryText: '打开记事本写一段内容' }).some((c) => c.appKeys.includes('win:notepad')));
-    assert.ok(matchLearnedCandidates(idx, { queryText: 'Open Notepad and edit text' }).some((c) => c.appKeys.includes('win:notepad')));
-    assert.ok(matchLearnedCandidates(idx, { queryText: '在 VS Code 里打开工作区' }).some((c) => c.appKeys.includes('win:code')));
-    assert.ok(matchLearnedCandidates(idx, { queryText: 'Open VS Code settings' }).some((c) => c.appKeys.includes('win:code')));
-    assert.ok(matchLearnedCandidates(idx, { queryText: '打开飞书文档查看计划' }).some((c) => c.appKeys.includes('web:docs.feishu.cn')));
-    assert.ok(matchLearnedCandidates(idx, { queryText: 'Run export crm leads' }).some((c) => c.name === 'ExportCrmLeads'));
-    assert.ok(matchLearnedCandidates(idx, { queryText: 'Open 微信 and check messages' }).some((c) => c.appKeys.includes('win:wechat')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: 'Submit the monthly expense on erp.example.test' }).some((c) => c.name === '月度差旅报销'));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: '打开记事本写一段内容' }).some((c) => c.appKeys.includes('win:notepad')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: 'Open Notepad and edit text' }).some((c) => c.appKeys.includes('win:notepad')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: '在 VS Code 里打开工作区' }).some((c) => c.appKeys.includes('win:code')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: 'Open VS Code settings' }).some((c) => c.appKeys.includes('win:code')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: '打开飞书文档查看计划' }).some((c) => c.appKeys.includes('web:docs.feishu.cn')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: 'Run export crm leads' }).some((c) => c.name === 'ExportCrmLeads'));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: 'Open 微信 and check messages' }).some((c) => c.appKeys.includes('win:wechat')));
 
     // 6c. Negative samples & zero false positives
     for (const negQuery of [
@@ -1506,7 +1507,7 @@ try {
       '按上次的老办法帮我做一下',
       'Same as last time, help me'
     ]) {
-      const hits = matchLearnedCandidates(idx, { queryText: negQuery });
+      const hits = matchLearnedCandidates(idx, { learningMode: 'auto', queryText: negQuery });
       assert.deepEqual(hits, [], `Negative/unrelated query must recall 0 items: "${negQuery}" (got ${JSON.stringify(hits.map((h) => h.name))})`);
     }
 
@@ -1519,17 +1520,17 @@ try {
       'Open Notepad instead of WeChat',
       'Not WeChat, use Notepad'
     ]) {
-      const hits = matchLearnedCandidates(idx, { queryText: contrastive });
+      const hits = matchLearnedCandidates(idx, { learningMode: 'auto', queryText: contrastive });
       assert.ok(hits.some((c) => c.appKeys.includes('win:notepad')), `Contrastive query must recall Notepad: "${contrastive}"`);
       assert.equal(hits.some((c) => c.appKeys.includes('win:wechat')), false, `Contrastive query must NOT recall negated WeChat: "${contrastive}"`);
     }
 
     // Compound words containing "别" (分别/特别/类别) must NOT be misclassified as negation!
-    assert.ok(matchLearnedCandidates(idx, { queryText: '在微信里分别发给同事' }).some((c) => c.appKeys.includes('win:wechat')));
-    assert.ok(matchLearnedCandidates(idx, { queryText: '按类别提交月度差旅报销' }).some((c) => c.name === '月度差旅报销'));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: '在微信里分别发给同事' }).some((c) => c.appKeys.includes('win:wechat')));
+    assert.ok(matchLearnedCandidates(idx, { learningMode: 'auto', queryText: '按类别提交月度差旅报销' }).some((c) => c.name === '月度差旅报销'));
 
     // Refusing workflow reuse on a positively named site suppresses workflow while keeping site note
-    const noWfOnErp = matchLearnedCandidates(idx, { queryText: '打开 erp.example.test，不要用上次的报销流程' });
+    const noWfOnErp = matchLearnedCandidates(idx, { learningMode: 'auto', queryText: '打开 erp.example.test，不要用上次的报销流程' });
     assert.equal(noWfOnErp.some((c) => c.kind === 'workflow'), false, 'Workflow-reuse negation must suppress workflow recall');
     assert.ok(noWfOnErp.some((c) => c.kind === 'note' && c.appKeys.includes('web:erp.example.test')));
 
@@ -1545,7 +1546,7 @@ try {
       },
       recallEnv
     );
-    const promptAfterDisable = await handleLearnedRecallPrompt({ query: 'monthly expense' }, { env: recallEnv });
+    const promptAfterDisable = await handleLearnedRecallPrompt({ query: 'monthly expense' }, { learningMode: 'auto', env: recallEnv });
     assert.equal(promptAfterDisable.candidates.some((c) => c.name === '月度差旅报销'), false);
 
     // 6e. Bilingual learning intent positives & negatives
@@ -1568,10 +1569,10 @@ try {
     }
 
     // Scoped explicit query narrows to requested appKey without bleeding across apps
-    const scopedQuery = await queryLearnedRecall({ queryText: 'open notepad or wechat', appKey: 'win:notepad', env: recallEnv });
+    const scopedQuery = await queryLearnedRecall({ queryText: 'open notepad or wechat', appKey: 'win:notepad', learningMode: 'auto', env: recallEnv });
     assert.deepEqual(scopedQuery.candidates.map((c) => c.appKeys[0]), ['win:notepad']);
 
-    assert.ok(matchLearnedForApp(idx, { appKey: 'win:code' }).length === 1);
+    assert.ok(matchLearnedForApp(idx, { learningMode: 'auto', appKey: 'win:code' }).length === 1);
     checks.bilingualNegativeAndAppSessionRecall = true;
   }
 

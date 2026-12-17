@@ -44,7 +44,7 @@ See [Local visual controls](mcp-tools.md#local-visual-controls) for configuratio
 
 ## Self-learning and saved workflows
 
-- **Self-learning** (`mcp/experience.mjs`, `mcp/experience-learner.mjs`): `learning.mode` defaults to `explicit`, storing short per-app or per-site notes only when the user explicitly requests `batch.experience` (`save` / `list` / `forget` / `recent`). In `auto` mode, sanitized operational turn summaries are recorded locally under `%LOCALAPPDATA%\computer-use-mcp\experience` with file locks and reviewed periodically when a reviewer or external text model (`llm.provider`, default `off`) is configured.
+- **Self-learning** (`mcp/experience.mjs`, `mcp/experience-learner.mjs`): `learning.mode` defaults to `off`. Enabling it exposes `batch.experience` for per-app or per-site notes. In `auto` mode, sanitized operational turn summaries are recorded locally under `%LOCALAPPDATA%\computer-use-mcp\experience` with file locks and reviewed periodically when a reviewer or external text model (`llm.provider`, default `off`) is configured.
 - **Saved workflows** (`mcp/test-cases.mjs`, `mcp/workflow-recorder.mjs`, `mcp/workflow-refs.mjs`): supports version 1 verified flows and version 2 recorded or DevTools-imported browser workflows stored under `%LOCALAPPDATA%\computer-use-mcp\test-cases`. Recording, DevTools import, saving drafts, and supplying runtime values use local single-use, short-lived references (`importRef`, `valuesRef`, `intentRef`) and explicit approval gates.
 
 ## Approval and control state

@@ -145,17 +145,6 @@ test('late completion during drain stays on its original turn when a workspace i
   await checkDrained();
 });
 
-test('explicit learning scores notes without persisting automatic traces', async t => {
-  const { task, onDisconnect, checkDrained } = await fixture(t, { mode: 'explicit' });
-  const a = await task('worker-a', 'alpha'), b = await task('worker-b', 'beta');
-  await b.call(true);
-  await a.call(false);
-  await onDisconnect();
-  await a.check('failed');
-  await b.check('unknown');
-  await checkDrained();
-});
-
 test('disabled learning leaves even previously shown notes unscored', async t => {
   const { task, onDisconnect } = await fixture(t, { mode: 'off' });
   const a = await task('worker', 'alpha');

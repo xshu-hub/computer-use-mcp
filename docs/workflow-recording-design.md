@@ -107,6 +107,6 @@ v2 工作流保存为 `kind: "browser_workflow"`，包含目标来源（origin�
 
 - `batch` 的 `experience` 字段提供 `list`、`save`、`forget` 与 `recent` 操作。
 - `recent` 仅可在可信会话上下文中调用，且只返回服务在有效窗口内实际观察到的动作，不能重构此前未观察的私密操作（若开启 `learning.requireExplicitIntent`，还须显式意图）。
-- 自我学习模式 `learning.mode` 默认为 `explicit`（可选 `off`、`explicit`、`auto`）；可通过 `cu-mcp notes list` 查看已存笔记。跨任务共享、复盘频率和删除说明见[学习指南](learning.md)。[learned-index.mjs](../mcp/learned-index.mjs) 保存检索元数据，可随时重建。
+- 自学习开关 `learning.mode` 默认关闭（`off`），开启时为 `auto`；可通过 `cu-mcp notes list` 查看已存笔记。跨任务共享、复盘频率和删除说明见[学习指南](learning.md)。[learned-index.mjs](../mcp/learned-index.mjs) 保存检索元数据，可随时重建。
 
 有关学习频率、外部文本模型配置与其他浏览器操作契约，参见[设置指南](computer-use-settings.md)和[内置工具契约](wiki/mcp-tools.md)。

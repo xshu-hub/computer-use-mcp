@@ -34,7 +34,7 @@ const startedAt = Date.now();
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-m2-wf-state-'));
 const env = {
   ...process.env,
-  WCU_DATA_DIR: root,
+  WCU_DATA_DIR: root, WCU_LEARNING_MODE: 'auto',
   WCU_EXPERIENCE_DIR: path.join(root, 'experience'),
   WCU_TEST_CASE_DIR: path.join(root, 'cases'),
   WCU_LEARNED_INDEX_FILE: path.join(root, 'learned-index.json')
@@ -255,15 +255,15 @@ try {
     );
     await syncLearnedIndex(idxEnv);
 
-    // learningMode: 'explicit' recalls BOTH note and workflow
-    const recalledExplicit = await queryLearnedRecall({
+    // learningMode: 'auto' recalls BOTH note and workflow
+    const recalledEnabled = await queryLearnedRecall({
       queryText: 'crm.example.test export CRM leads',
       env: idxEnv,
-      learningMode: 'explicit',
+      learningMode: 'auto',
       activeCapabilities: { computerUse: true, browser: true }
     });
-    assert.ok(recalledExplicit.candidates.some((c) => c.kind === 'workflow' && c.name === 'ExportCrmLeads'));
-    assert.ok(recalledExplicit.candidates.some((c) => c.kind === 'note'));
+    assert.ok(recalledEnabled.candidates.some((c) => c.kind === 'workflow' && c.name === 'ExportCrmLeads'));
+    assert.ok(recalledEnabled.candidates.some((c) => c.kind === 'note'));
 
     // learningMode: 'off' suppresses notes while keeping enabled workflows
     const recalledOff = await queryLearnedRecall({

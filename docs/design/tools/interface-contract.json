@@ -958,7 +958,7 @@
     "stopShortcut": {"draft": true, "type": "shortcut", "default": ""},
     "updateCheck": {"draft": true, "type": "boolean", "default": true},
     "autoUpdate": {"draft": true, "type": "boolean", "default": false},
-    "learningMode": {"draft": true, "type": "enum", "values": ["off", "explicit", "auto"], "default": "explicit"},
+    "learningMode": {"draft": true, "type": "enum", "values": ["off", "auto"], "default": "off"},
     "learningFrequency": {"draft": true, "type": "enum", "values": ["daily", "weekly", "tasks20"], "default": "weekly"},
     "previewToken": {"draft": false, "type": "integer", "min": 0, "max": 9007199254740991, "default": 0, "command": true}
   },
@@ -1227,8 +1227,8 @@
       "path": "learning.mode",
       "draft": true,
       "type": "enum",
-      "values": ["off", "explicit", "auto"],
-      "default": "explicit",
+      "values": ["off", "auto"],
+      "default": "off",
       "legacyKey": "learningMode"
     },
     "learning.frequency": {
@@ -1364,7 +1364,7 @@
         ]
       },
       "browser": {"enabled": true, "visible": true, "signInMode": "all", "signInIsolation": "isolated"},
-      "learning": "explicit"
+      "learning": "off"
     },
     "configured": {
       "workMode": "fast",

@@ -51,6 +51,6 @@ OCR text waits use in-memory images. Explicit screenshots, OCR output, and overs
 
 Structured browser reads redact password, one-time-code, card-number, and card-security-code fields (`mcp/page-values.mjs`), returning only their length. This does not redact arbitrary text elsewhere on a page or pixels in a screenshot. Keep observations scoped and let the user enter passwords and verification codes.
 
-Self-learning (`learning.mode`) defaults to `explicit`: notes are saved only when the user asks and never record typed secrets, page content, or screenshots. In `auto` mode, only sanitized operational summaries are stored locally; optional external LLM review (`llm.provider`, default `off`) requires HTTPS or literal loopback HTTP (`127.0.0.1` / `[::1]`) and an explicit credential reference (`llm.credentialRef`).
+Self-learning (`learning.mode`) defaults to `off`. In `auto` mode, only sanitized operational summaries are stored locally; optional external LLM review (`llm.provider`, default `off`) requires HTTPS or literal loopback HTTP (`127.0.0.1` / `[::1]`) and an explicit credential reference (`llm.credentialRef`).
 
 Desktop capture requests temporary exclusion of service overlays and restores visibility afterward, though external screen recorders may vary in how they honor capture exclusion. Window discovery and capture privacy can be tightened with `privacy.discovery` (`native` / `anonymous`) and `privacy.windowCapture` (`standard` / `no-occluded-fallback` / `print-window-only`).

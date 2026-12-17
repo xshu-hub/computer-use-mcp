@@ -16,16 +16,16 @@
     "assets/market/market.html": "23e8001886a3fba3f32b1577f8a644a5257c73ad0e88400aa9620fb5a1908ccf",
     "assets/market/render.mjs": "de6d52c15533c1c9c320f71254e2ee18e8f754d4e59be26d8d100ce8b4836714",
     "assets/render.mjs": "a279f982dd0edf394ff86c00b06f1da71649c36055aa17fee0b04d3c13d8302a",
-    "assets/ui/render.mjs": "592ae91fb9d016f02e8c1fa9ae4244aeaf47194dbff4138bbf6c1f7bd18a1faf",
-    "client/strings/en.json": "b6d1a7aa0a52cfbc23656195d6f22dcb2f9fdfe0ccf9e2bf3ab063977e957700",
-    "client/strings/zh.json": "f73fb0c62768dc8f3c868f2797d3a7e7559a22811b03696f76f54fda11644849",
+    "assets/ui/render.mjs": "ef9a5764b6ff07e9e82ee6d155a59622dff4d17e4da5546a85fbe90ab387e451",
+    "client/strings/en.json": "25bf00ffe522ee3ddcb042ec0f3eac42a3981a51b7069582888b8112473cb8e6",
+    "client/strings/zh.json": "93464477e9cc47a8f0abe8269f7378601247b9455654e50e9d1e1e38ddf1d661",
     "mcp/management-controls.mjs": "beb430171a5b7d59957c5b7a1d7833d2af6d62255ddd3581ceaee97945d571c1",
     "mcp/management-library.mjs": "8d7661479764d462d50559aac6910403d4aa18d9aa82f4a3a5a2ceb1fbba9c3d",
     "mcp/management-theme.mjs": "7f089b0eb049ec1e3a4981691b1dc08180deb56b79d92116e48f2188f3e16e9c",
-    "mcp/management-ui.mjs": "9efc4ce2372dac17308b7672bf9afdc3f1b549ccec9f9dc614577658dd17d57f",
+    "mcp/management-ui.mjs": "860943990e49bead5de010508d75ff22ac28e5fa42c3164857e67ed933e8d823",
     "mcp/overlay-strings.mjs": "53451a175817e11bba316659d832d469710c536020286bdbf2c52e67a16256c5",
-    "mcp/settings-schema.mjs": "6efde271f72afd55ed9dd6ec11ccb2bb02f0697860caa954a21bac79abc54117",
-    "mcp/settings.mjs": "ee63dad4a6546d1366975052be8f6cee21a225a4effe989ee6da1bebd9303b67",
+    "mcp/settings-schema.mjs": "9b01baec000ea5d45d2258855b0995fa820b7447a2ad3073d5f318c4913d9a00",
+    "mcp/settings.mjs": "b8c1e73132dee054f57fd869afa9fda6ff2360c60057bc8a1b6e4e4779464ed6",
     "screenshots.json": "725f8c9a2ca8ad57d1ff38fd16f823982e15cc4c9f2580dabd89e26675f51ad4"
   },
   "outputs": {
@@ -182,7 +182,7 @@
     "assets/market/market-6.png": {
       "width": 1500,
       "height": 1000,
-      "sha256": "020b2c088460f00db7cde22686580a69cc81027086afbbe6a2a3a734534bf98b"
+      "sha256": "08a5f3ce6ae8d40d0b641ffce4d3415c85d2dafeb9dcbf91cdb583f762801798"
     },
     "assets/ui/browser-en.png": {
       "width": 2360,
@@ -236,13 +236,13 @@
     },
     "assets/ui/tools-en.png": {
       "width": 2360,
-      "height": 1662,
-      "sha256": "fb93a70f9deea58f7aa377416ffdb7b4518d5daac71b567db566b5e465f54acb"
+      "height": 1620,
+      "sha256": "2f460be5b0d6c70963e98a579bc1d78d3da6b6c8f859595cabaad52a8befd897"
     },
     "assets/ui/tools-zh.png": {
       "width": 2360,
       "height": 1620,
-      "sha256": "765df50695867dd098547edb9bf5294c477d86409aee8a5bb25148c92ab36bb8"
+      "sha256": "b06ee0133676ec1370cdccbe944d18c9ba4f523f4a68836729a1e4af306a794c"
     },
     "extension/icons/icon-128.png": {
       "width": 128,

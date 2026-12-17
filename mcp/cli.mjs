@@ -861,7 +861,7 @@ export function createManagementService({
       if (reviewer || llm.provider !== 'off') {
         const { reviewerFromModule } = await import('./experience-learner.mjs');
         const { learn } = await management();
-        const result = await learn.reviewNow({ allowExplicit: true, llm, signal,
+        const result = await learn.reviewNow({ llm, signal,
           ...(reviewer && { review: reviewerFromModule(reviewer) }) });
         await learn.settled();
         return { ok: true, ...result, status: await learn.status() };

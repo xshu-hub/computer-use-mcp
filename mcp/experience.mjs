@@ -1,9 +1,7 @@
 // Self-learning (自我学习): short notes about what works in one application
 // or web site, kept on this computer only.
 //
-// Two ways in. With "you say it" (explicit, the default) the user asks the
-// agent to learn from a task ("学一下", "记住这次的做法") and the model saves
-// one or two sentences through batch.experience. With automatic learning the
+// Learning starts only when enabled. At the end of each task the
 // server/learner records each computer-use turn (which app, which tools, how
 // actions were dispatched, errors, how the turn ended; never typed text, page
 // text, screenshots or passwords) and periodically reviews the records into notes.
@@ -23,7 +21,7 @@ import { pluginDataRoot } from './data-paths.mjs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const LEARNING_MODES = Object.freeze(['off', 'explicit', 'auto']);
+export const LEARNING_MODES = Object.freeze(['off', 'auto']);
 export const LEARNING_FREQUENCIES = Object.freeze(['daily', 'weekly', 'tasks20']);
 export const NOTE_MAX_CHARS = 200;
 // Kept per app, shown per app and turn, and apps kept at most.
@@ -55,7 +53,7 @@ const stateFile = (env = process.env) => path.join(experienceDir(env), 'learning
 const settlementLedgerFile = (env = process.env) => path.join(experienceDir(env), 'settlement-ledger.json');
 export const learningStateFile = (env = process.env) => stateFile(env);
 
-export const learningMode = (value) => (LEARNING_MODES.includes(value) ? value : 'explicit');
+export const learningMode = (value) => (LEARNING_MODES.includes(value) ? value : 'off');
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const invalid = (message) => {
   throw Error('INVALID_EXPERIENCE: ' + message);
@@ -1387,7 +1385,7 @@ const pendingSettlements = new Map();
 // A stdio host can kill its process tree without giving stdin time to drain.
 // Recover only dead writers. A live, inaccessible or reused PID is left alone.
 export async function recoverInterruptedTurns(env, mode) {
-  if (!['auto', 'explicit'].includes(mode)) return 0;
+  if (mode !== 'auto') return 0;
   let text;
   try { text = await readFile(channelFile(env), 'utf8'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }

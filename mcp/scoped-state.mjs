@@ -465,9 +465,9 @@ export class ScopedStateStore {
 
   readRecent(
     context = {},
-    { appKey = null, now = Date.now(), requireExplicitIntent = false, learningMode: modeOpt = 'explicit', env = this.env } = {}
+    { appKey = null, now = Date.now(), requireExplicitIntent = false, learningMode: modeOpt, env = this.env } = {}
   ) {
-    const mode = learning.learningMode(modeOpt);
+    const mode = learning.learningMode(modeOpt ?? env?.WCU_LEARNING_MODE);
     if (mode === 'off') {
       return { ok: false, memoryOnly: true, count: 0, actions: [], reason: 'WCU_LEARNING_OFF' };
     }

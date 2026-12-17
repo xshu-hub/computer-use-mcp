@@ -21,7 +21,7 @@ const scale = 2;
 // stylesheet or settings to prepare a screenshot.
 async function openSection(name, basic) {
   const tab = basic ? name : 'advanced';
-  const button = [...document.querySelectorAll('#wizard-nav button')].find(b => b.dataset.tab === tab);
+  const button = [...document.querySelectorAll('#wizard-nav cu-button')].find(b => b.dataset.tab === tab);
   if (!button) throw new Error('Missing settings tab ' + tab);
   if (!button.classList.contains('active')) button.click();
   await new Promise(requestAnimationFrame);
@@ -35,6 +35,14 @@ async function openSection(name, basic) {
       picker.dispatchEvent(new Event('change', { bubbles: true }));
     }
   }
+  const panel = document.querySelector('.learning-panel');
+  if (panel) {
+    const deadline = performance.now() + 5000;
+    while (!panel.querySelector('.stat-bar').childElementCount) {
+      if (performance.now() > deadline) throw Error('Missing learning status');
+      await new Promise(requestAnimationFrame);
+    }
+  }
   await document.fonts.ready;
   await new Promise(requestAnimationFrame);
   const bounds = [...document.querySelectorAll('#wizard-nav, #wizard-main')].map(el => el.getBoundingClientRect());
@@ -45,23 +53,23 @@ async function inspectSection() {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const visible = el => !!el && el.getClientRects().length > 0;
   const boxes = document.querySelectorAll('header, #wizard-nav, #wizard-main .card, #advanced-section, .field-row, .preview-box');
-  const tools = document.querySelector('.tool-list textarea');
+  const tools = document.querySelector('.tool-list cu-editor');
   const picker = document.getElementById('advanced-section');
   const main = document.getElementById('wizard-main');
-  const controls = [...document.querySelectorAll('button, input, select, textarea')].filter(visible);
+  const controls = [...document.querySelectorAll('cu-button,cu-switch,cu-editor,cu-picker')].filter(visible);
   const fields = [...main.querySelectorAll('.field-row')].filter(visible).map(row => {
-    const control = row.querySelector('input, select, textarea');
+    const control = row.querySelector('cu-switch,cu-editor,cu-picker');
     return [
       row.dataset.path, row.querySelector('strong').textContent.trim(),
-      control.type === 'checkbox' ? control.checked : control.value,
+      control.matches('cu-switch') ? control.checked : control.value,
     ];
   });
   const panelText = main.innerText;
   return {
     language: document.documentElement.lang,
     title: document.querySelector('#ui-title').textContent,
-    tabs: [...document.querySelectorAll('#wizard-nav button')].filter(visible).map(b => b.dataset.tab),
-    active: document.querySelector('#wizard-nav button.active')?.dataset.tab,
+    tabs: [...document.querySelectorAll('#wizard-nav cu-button')].filter(visible).map(b => b.dataset.tab),
+    active: document.querySelector('#wizard-nav cu-button.active')?.dataset.tab,
     section: picker && visible(picker) ? picker.value : null,
     options: picker ? [...picker.options].map(option => option.value) : [],
     heading: main.querySelector('h2')?.textContent.trim(),
@@ -71,7 +79,7 @@ async function inspectSection() {
       const r = el.getBoundingClientRect();
       return !r.width || !r.height || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
     }),
-    clippedText: controls.filter(el => el.matches('input[type=text], textarea') && el.scrollWidth > el.clientWidth + 1)
+    clippedText: controls.filter(el => el.matches('cu-editor') && el.scrollWidth > el.clientWidth + 1)
       .map(el => el.id),
     blocked: controls.filter(el => {
       const r = el.getBoundingClientRect();
@@ -113,7 +121,7 @@ async function visitPage({ send, once }, root, locale, managementService, visit)
         await delay(25);
       }
     }
-    await waitFor('#wizard-nav button.active');
+    await waitFor('#wizard-nav cu-button.active');
     const inspect = () => evaluate('(' + inspectSection + ')()');
     async function open(name, { basic = false, pageWidth = width } = {}) {
       if (viewportWidth !== pageWidth) {
@@ -148,6 +156,7 @@ async function renderLocale(visit, locale, images) {
   await visit(locale, {
     principal: 'local-user:documentation',
     async invoke({ command }) {
+      if (command === 'learn.status') return { ok: true, notes: 0, pending: 0, lastRun: null };
       assert.equal(command, 'config.show', 'Only configuration reads are allowed');
       return { ok: true, config };
     },
@@ -175,7 +184,7 @@ async function renderLocale(visit, locale, images) {
         assert.equal(displayed, shown, 'Unexpected default for ' + key);
       }
       // Present the resting state of the active tab without a keyboard focus ring.
-      await evaluate("document.querySelector('#wizard-nav button:focus')?.blur()");
+      await evaluate("document.querySelector('#wizard-nav cu-button:focus')?.blur()");
       const shot = await page('Page.captureScreenshot', { format: 'png', fromSurface: true });
       const png = Buffer.from(shot.data, 'base64');
       assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');

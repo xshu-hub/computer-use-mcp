@@ -43,7 +43,7 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
     if (!root.isConnected || busy) return;
     busy = true;
     root.setAttribute('aria-busy', 'true');
-    const locked = [...root.querySelectorAll('button:enabled,input:enabled,select:enabled,textarea:enabled')];
+    const locked = [...root.querySelectorAll(':is(cu-button,cu-editor,cu-picker):not([disabled])')];
     for (const field of locked) field.disabled = true;
     status('libraryBusy');
     try {
@@ -56,14 +56,14 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
     }
   }
   function button(action, key, handler, cls) {
-    const btn = element('button', t(key), cls);
-    btn.type = 'button';
+    const btn = element('cu-button', t(key), cls);
     btn.dataset.action = action;
     btn.onclick = () => run(handler);
     return btn;
   }
   const field = (key, control) => {
-    const label = element('label', t(key), 'library-field');
+    const label = element('div', t(key), 'library-field');
+    control.setAttribute('aria-label', t(key));
     label.append(control);
     return label;
   };
@@ -82,13 +82,13 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
     return { card, head, actions, detail };
   };
   function confirmChange(prompt, target, confirmKey) {
-    const dialog = element('dialog', undefined, 'library-dialog');
+    const dialog = element('cu-dialog', undefined, 'library-dialog');
     const question = element('h3', prompt);
     dialog.setAttribute('aria-labelledby', 'library-question');
     question.id = 'library-question';
     const actions = element('div', undefined, 'row-actions');
-    const cancel = element('button', t('workflowAliasCancel'));
-    const confirm = element('button', t(confirmKey), 'danger');
+    const cancel = element('cu-button', t('workflowAliasCancel'));
+    const confirm = element('cu-button', t(confirmKey), 'danger');
     cancel.dataset.action = 'cancel';
     cancel.autofocus = true;
     confirm.dataset.action = 'confirm';
@@ -134,7 +134,7 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
         detail.replaceChildren(editor);
         edit.textContent = t('libraryHide');
         edit.setAttribute('aria-expanded', 'true');
-        editor.querySelector('input,textarea')?.focus();
+        editor.querySelector('cu-editor')?.focus();
       }
       status('');
     });
@@ -147,16 +147,16 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
     if (ref.revision !== record.revision || (isWorkflow && ref.digest !== record.digest)) {
       throw Object.assign(new Error(), { status: 409 });
     }
-    const form = element('form');
-    const text = element('textarea');
+    const form = element('div');
+    const text = element('cu-editor');
+    text.multiline = true;
     text.name = isWorkflow ? 'description' : 'text';
     text.maxLength = isWorkflow ? 500 : 200;
-    text.required = !isWorkflow;
+    text.setAttribute('aria-required', String(!isWorkflow));
     text.value = isWorkflow ? record.description ?? '' : record.text;
     form.append(field(isWorkflow ? 'libraryDescription' : 'libraryNoteText', text));
-    const input = element(isWorkflow ? 'input' : 'select');
+    const input = element(isWorkflow ? 'cu-editor' : 'cu-picker');
     if (isWorkflow) {
-      input.type = 'text';
       input.name = 'aliases';
       input.value = record.aliases.join(', ');
       input.placeholder = t('workflowAliasPlaceholder');
@@ -174,21 +174,19 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
         const summary = t(label) === label ? operation : t(label);
         steps.append(element('li', [summary, target].filter(Boolean).join(' · ')));
       }
-      const details = element('details');
-      details.append(element('summary', t('libraryStepDetails')), element('pre', JSON.stringify(record.steps, null, 2)));
+      const details = element('cu-details');
+      details.append(element('cu-button', t('libraryStepDetails')), element('pre', JSON.stringify(record.steps, null, 2)));
       form.append(element('strong', t('libraryStepList')), steps, details);
     } else {
       input.name = 'kind';
-      input.add(new Option(t('libraryNoteDo'), 'do'));
-      input.add(new Option(t('noteAvoid'), 'avoid'));
+      input.add(t('libraryNoteDo'), 'do');
+      input.add(t('noteAvoid'), 'avoid');
       input.value = record.kind;
       form.append(field('libraryNoteKind', input));
     }
-    const save = element('button', t('workflowAliasSave'), 'primary');
-    save.type = 'submit';
+    const save = element('cu-button', t('workflowAliasSave'), 'primary');
     save.dataset.action = 'save';
-    form.onsubmit = event => {
-      event.preventDefault();
+    save.onclick = () => {
       run(async () => {
         const patch = isWorkflow ? { description: text.value.trim(),
           aliases: input.value.split(/[,，]/).map(v => v.trim()).filter(Boolean) }
@@ -226,9 +224,9 @@ export function renderLibrary({ main, tab, title, api, t, locale }) {
     }
   }
   function renderNotes({ apps }) {
-    const selector = element('select');
+    const selector = element('cu-picker');
     selector.name = 'appKey';
-    for (const app of apps) selector.add(new Option((app.label || app.key) + ' (' + app.notes.length + ')', app.key));
+    for (const app of apps) selector.add((app.label || app.key) + ' (' + app.notes.length + ')', app.key);
     if (!apps.some(app => app.key === appKey)) appKey = apps[0]?.key;
     if (apps.length) {
       selector.value = appKey;

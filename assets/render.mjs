@@ -77,7 +77,8 @@ assert.deepEqual(pngs, [...sizes.keys()].sort(), 'Missing or unexpected image');
 const sources = [
   ...files.filter(name => /\.(?:svg|css|html|m?js)$/.test(name)),
   'screenshots.json', 'client/strings/en.json', 'client/strings/zh.json',
-  'mcp/management-ui.mjs', 'mcp/management-library.mjs', 'mcp/overlay-strings.mjs', 'mcp/settings-schema.mjs', 'mcp/settings.mjs',
+  'mcp/management-ui.mjs', 'mcp/management-library.mjs', 'mcp/management-controls.mjs', 'mcp/management-theme.mjs',
+  'mcp/overlay-strings.mjs', 'mcp/settings-schema.mjs', 'mcp/settings.mjs',
 ].sort();
 // The isolated page and management UI must work without external assets.
 const mark = read('assets/icon.svg').toString('utf8').match(/<(?:rect|path) [^>]+\/>/g);

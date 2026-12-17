@@ -13,7 +13,7 @@ const load = name => import(pathToFileURL(path.join(packageRoot, 'mcp', name + '
 const { createLocalUiServer, loadUiStrings } = await load('management-ui');
 const { createManagementService } = await load('cli');
 const { loadStartup } = await load('config');
-const { appForUrl, saveNote, showAppNotesManagement } = await load('experience');
+const { appForUrl, saveNote, showAppNotesManagement, writeLearningState } = await load('experience');
 const { updateWorkflowMeta, saveDraftAsWorkflow, showWorkflowManagement } = await load('test-cases');
 const { createDraftObject, writeDraft } = await load('workflow-recorder');
 const { inspectKeptProfiles } = await load('browser-signin-store');
@@ -77,7 +77,7 @@ async function check(locale) {
   };
   const confirmation = async (name, confirm, expectFailure = false) => {
     await click(action(name));
-    await wait('dialog[open]');
+    await wait('cu-dialog[open]');
     await click(action(confirm ? 'confirm' : 'cancel'));
     await wait(idle);
     assert.equal(await evaluate('Boolean(document.querySelector(".library-status.err"))'), expectFailure);
@@ -93,6 +93,81 @@ async function check(locale) {
   try {
     await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, mobile: false, deviceScaleFactor: 1 });
     await wait(tab('workflows'));
+    const key = async (key, code = key) => {
+      for (const type of ['keyDown', 'keyUp']) await page.cdp('Input.dispatchKeyEvent', { type, key, code });
+    };
+    const noNative = async () => assert.equal(await evaluate(
+      'document.querySelectorAll("button,select,input,textarea,dialog,details,summary,option").length'), 0);
+    await noNative();
+    await click(tab('browser'));
+    const browserApp = '[data-path="browser.app"] cu-picker';
+    await wait(browserApp);
+    await evaluate(query(browserApp) + '.focus()');
+    await key('Enter');
+    await wait('.choices:popover-open');
+    await key('Home');
+    await key('ArrowDown');
+    await key('Enter');
+    await wait('#save-status.ok');
+    assert.equal(await evaluate(query(browserApp) + '.value'), 'edge');
+    assert.equal(loadStartup({ env, argv: [] }).config.browser.app, 'edge');
+    await click(tab('tools'));
+    await wait('.stat-bar strong');
+    const mode = '[data-path="learning.mode"] cu-picker';
+    const frequency = '[data-path="learning.frequency"] cu-picker';
+    const summary = await evaluate("(async () => (await api('/api/learn?summary=1')).data)()");
+    assert.deepEqual(summary, { ok: true, notes: 0, pending: 0, lastRun: null, reviewFailed: false });
+    await evaluate(query(mode) + '.focus()');
+    await key('Enter');
+    await wait('.choices:popover-open');
+    await key('End');
+    await key('Escape');
+    assert.equal(await evaluate(query(mode) + '.value'), 'explicit');
+    assert.equal(await evaluate('document.querySelector(".choices:popover-open")'), null);
+    await key('End');
+    await key('Enter');
+    await wait(frequency);
+    await wait('#save-status.ok');
+    await expectText('.learning-hint', strings.clientReviewOnly);
+    assert.equal(await evaluate('document.activeElement.id'), 'setting-learning.mode');
+    assert.equal(loadStartup({ env, argv: [] }).config.learning.mode, 'auto');
+    await click('.learning-panel .row-actions .link');
+    await wait('[data-path="llm.model"]');
+    await noNative();
+    await fill('[data-path="llm.provider"] cu-picker', 'openai-compatible');
+    await wait('#save-status.err');
+    await fill('[data-path="llm.endpoint"] cu-editor', 'http://127.0.0.1:8888/v1/chat/completions');
+    await fill('[data-path="llm.model"] cu-editor', 'local-fixture');
+    await wait('#save-status.ok');
+    assert.equal(loadStartup({ env, argv: [] }).config.llm.provider, 'openai-compatible');
+    await click(tab('tools'));
+    await wait('.stat-bar strong');
+    await expectText('.learning-hint', strings.reviewAfter5);
+    await click(frequency);
+    await wait('.choices:popover-open');
+    const point = await evaluate('(() => { const r = document.querySelector(".choices:popover-open [role=option]:last-child").getBoundingClientRect(); return {x:r.x+15,y:r.y+12}; })()');
+    for (const type of ['mousePressed','mouseReleased']) {
+      await page.cdp('Input.dispatchMouseEvent', { type, ...point, button:'left', clickCount:1 });
+    }
+    await wait('#save-status.ok');
+    await expectText('.learning-hint', strings.reviewAfter20);
+    const failedAt = Date.now();
+    await writeLearningState({ lastResult: { at: failedAt, error: 'PRIVATE_TEST_ERROR' } }, env);
+    await click('.learning-lead .link');
+    await until(query('.learning-hint') + '.textContent.includes(' + JSON.stringify(strings.recentReviewFailed) + ')');
+    const failed = await evaluate("(async () => (await api('/api/learn?summary=1')).data)()");
+    assert.deepEqual(failed, { ok: true, notes: 0, pending: 0, lastRun: failedAt, reviewFailed: true });
+    await writeLearningState({}, env);
+    await click(tab('advanced'));
+    await evaluate(query('#btn-reset-all') + '.focus()');
+    await key('Enter');
+    await wait('cu-dialog[open]');
+    await key('Escape');
+    assert.equal(await evaluate('document.activeElement.id'), 'btn-reset-all');
+    await click('#btn-reset-all');
+    await click('#reset-confirm');
+    await until('document.querySelector("#save-status").textContent === ' + JSON.stringify(strings.resetDone));
+    await click(tab('general'));
     await click(tab('advanced'));
     await fill('#advanced-section', 'overlay');
     await wait('.preview-box');
@@ -100,22 +175,25 @@ async function check(locale) {
     const row = key => '[data-path="' + key + '"]';
     const width = row('overlay.progressWidth');
     const opacity = row('overlay.progressOpacity');
-    const field = selector => selector + ' input';
+    const field = selector => selector + ' cu-editor';
     const resetDone = () => until('document.querySelector("#save-status").textContent === ' + JSON.stringify(strings.resetDone));
     const defaults = readConfig();
-    await fill(field(width), 480);
+    await fill(field(width), 479);
+    await evaluate(query(field(width)) + '.focus()');
+    await key('ArrowUp');
+    assert.equal(await evaluate(query(field(width)) + '.getAttribute("aria-valuenow")'), '480');
     await wait('#save-status.ok');
     assert.equal(readConfig().progressWidth, 480);
     await expectText('.preview-box', '480');
     refuseReset = true;
     await fill(field(width), 500);
-    await click(width + ' button');
+    await click(width + ' cu-button');
     await wait('#save-status.err');
     await expectText('#save-status', 'FIXTURE_RESET_REFUSED');
     assert.equal(await evaluate(query(field(width)) + '.value'), '480', 'refused reset shows the committed value');
     refuseReset = false;
     await fill(field(width), 512);
-    await click(width + ' button');
+    await click(width + ' cu-button');
     await resetDone();
     await delay(500);
     assert.equal(readConfig().progressWidth, defaults.progressWidth, 'debounced edit must never undo Reset key');
@@ -139,7 +217,7 @@ async function check(locale) {
     await expectText('.preview-box', '70%');
     await fill(field(opacity), 75);
     await fill(field(width), 510);
-    await click(width + ' button');
+    await click(width + ' cu-button');
     await wait('#save-status.ok');
     assert.equal(readConfig().progressWidth, defaults.progressWidth);
     assert.equal(readConfig().progressOpacity, 75, 'reset preserves an unrelated edit');
@@ -150,7 +228,7 @@ async function check(locale) {
     try {
       await fill(field(width), 520);
       await Promise.race([pause.started.promise, delay(10000, null, { ref: false }).then(() => { throw Error('write did not start'); })]);
-      await click(width + ' button');
+      await click(width + ' cu-button');
     } finally {
       pause.resume.resolve();
       pause = null;
@@ -162,9 +240,9 @@ async function check(locale) {
     // The preview callback observes the saved layout, without displaying a
     // native overlay or sending control messages to any local instance.
     await fill(field(width), 540);
-    await click('#wizard-main .row-actions button.primary');
+    await click('#wizard-main .row-actions cu-button.primary');
     await until('document.querySelector("#wizard-main pre").textContent.includes("true")');
-    await click('#wizard-main .row-actions button:not(.primary)');
+    await click('#wizard-main .row-actions cu-button:not(.primary)');
     await until('document.querySelector("#wizard-main pre").textContent.includes("false")');
     assert.deepEqual(previews, [[true, 540], [false, 540]]);
     await click('#btn-reset-all');
@@ -245,9 +323,12 @@ async function check(locale) {
     await show('notes');
     await fill('[name="appKey"]', app.key);
     await expectText('article', text);
+    const totals = await evaluate("(async () => (await api('/api/learn?summary=1')).data)()");
+    assert.deepEqual(totals, { ok: true, notes: 2, pending: 0, lastRun: null, reviewFailed: false });
     assert.equal(await evaluate('document.querySelectorAll("article i").length'), 0);
     await act('show');
     await fill('[name="text"]', 'Use the account filter first');
+    await noNative();
     await fill('[name="kind"]', 'avoid');
     await act('save');
     assert.equal((await notes()).notes[0].kind, 'avoid');
@@ -281,7 +362,7 @@ async function check(locale) {
     await confirmation('clear', false);
     assert.equal(listed().length, 2);
     await click(action('clear-all'));
-    await wait('dialog[open]');
+    await wait('cu-dialog[open]');
     await mkdir(path.join(profiles, 'kept-site-edge-' + 'a'.repeat(24)));
     assert.equal(listed().length, 3);
     await click(action('confirm'));

@@ -54,12 +54,12 @@ async function check(locale) {
     page = await browser.page(ui.launchUrl);
     await page.click('[data-tab="advanced"]');
     await page.fill('#advanced-section', 'overlay');
-    await page.fill('[data-path="overlay.progressWidth"] input', 480);
+    await page.fill('[data-path="overlay.progressWidth"] cu-editor', 480);
     await page.wait('#save-status.ok');
     assert.equal(loadSettings().config.overlay.progressWidth, 480);
     const saved = await readFile(env.WCU_CONFIG_FILE, 'utf8');
     const preview = async (progress, duration) => {
-      const button = progress ? 'button.primary' : 'button:not(.primary)';
+      const button = progress ? 'cu-button.primary' : 'cu-button:not(.primary)';
       await page.click('#wizard-main .row-actions ' + button);
       await page.until('document.querySelector("#wizard-main pre").textContent.includes(' + JSON.stringify('"progress": ' + progress) + ')');
       const active = state => progress ? state.progressVisible : state.armed && state.windows > 0;

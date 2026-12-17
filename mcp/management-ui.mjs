@@ -1,3 +1,5 @@
+import { defineControls } from './management-controls.mjs';
+import { managementStyles, workspaceArt } from './management-theme.mjs';
 import { renderLibrary } from './management-library.mjs';
 // Loopback Management UI Server for computer-use-mcp (M2/M3 D2, contracts-m2 §1/§5/§8, C-188).
 // Runs on a dedicated loopback listener and routes management operations through
@@ -644,161 +646,62 @@ function renderUiHtml({ sessionToken, locale, version, strings }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · v${safeVersion}</title>
-<style>
-  :root{--bg:#f5f9fe;--card:#fff;--fg:#102f53;--muted:#496481;--line:#d5e3f0;--accent:#1265a5;--danger:#b83232;--ok:#066c61;--soft:#d9eeff}
-  *{box-sizing:border-box}
-  [hidden]{display:none!important}
-  body{margin:0;font:15px/1.55 'Segoe UI','Microsoft YaHei UI',system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-  h1,h2,h3,p{margin:0}
-  header{background:#dcefff;color:#0b2c56;border-bottom:1px solid #b4d6f5}
-  header .brand p,header .status-bar{color:#395e83}
-  header .status-bar.ok{color:#146752}
-  header .status-bar.err{color:#a12327}
-  header button{background:#ffffffba;color:#123f70;border-color:#85b5e1}
-  header button.danger{color:#a12327}
-  header button:hover{border-color:#1473bc}
-  .header-wrap,.layout{max-width:1140px;margin:auto;padding-inline:28px}
-  .header-wrap,.brand,.hdr-actions,nav button,.advanced-bar,.row-actions{display:flex;align-items:center}
-  .header-wrap{justify-content:space-between;gap:12px;min-height:76px;padding-block:12px}
-  .brand{gap:11px}
-  .brand svg{width:38px;height:38px}
-  .brand h1{font-size:18px;line-height:1.35;letter-spacing:-.02em}
-  .brand p{font-size:12px;color:var(--muted)}
-  .hdr-actions,.row-actions{gap:10px;flex-wrap:wrap}
-  .hdr-actions{justify-content:flex-end}
-  button,select,input,textarea{font:inherit;color:var(--fg)}
-  button,input:not([type=checkbox]),select,textarea{background:white;border:1px solid #c8d3de;border-radius:8px;padding:8px 12px;font-size:14px;min-width:0;max-width:100%}
-  select,input:not([type=checkbox]),textarea{width:100%}
-  select,button,input[type=checkbox]{cursor:pointer}
-  button:hover,select:hover{border-color:var(--accent)}
-  :focus-visible{outline:3px solid #419ce5;outline-offset:2px}
-  :disabled{opacity:.63;cursor:not-allowed}
-  button.primary{background:var(--accent);border-color:var(--accent);color:white}
-  button.danger{color:var(--danger)}
-  .status-bar{font-size:13px;color:var(--muted);max-width:38vw;overflow-wrap:anywhere}
-  .status-bar.ok{color:var(--ok)}
-  .status-bar.err,.field-err{color:var(--danger)}
-  .layout{display:grid;grid-template-columns:224px minmax(0,1fr);gap:44px;padding-block:36px 48px}
-  nav{position:sticky;top:24px;align-self:start;display:grid;gap:5px}
-  nav button{width:100%;text-align:left;gap:12px;padding:12px 14px;border:none;border-radius:9px;background:transparent;font-size:15px;font-weight:500}
-  nav button:hover{background:#e9edf3}
-  nav button.active{background:var(--soft);color:#0e508a;font-weight:650}
-  nav svg{width:20px;height:20px;flex-shrink:0}
-  nav button[data-tab=advanced]{margin-top:16px}
-  main{min-width:0}
-  h2{font-size:25px;letter-spacing:-.02em}
-  h3{font-size:16px;margin:22px 0 10px}
-  .section-note{color:var(--muted);margin:5px 0 20px;font-size:14px}
-  .advanced-bar{flex-wrap:wrap;gap:12px;margin-bottom:22px}
-  .advanced-bar input{flex:1 1 260px}
-  .advanced-bar select{flex:0 1 230px}
-  .card{background:white;border:1px solid var(--line);border-radius:14px;padding:0 24px;margin-bottom:16px;box-shadow:0 2px 4px #101e3004}
-  .extra{padding-block:18px;font-size:14px}
-  .extra h3{margin-top:0}
-  .field-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(160px,1fr) auto;column-gap:14px;align-items:center;padding:16px 0;border-bottom:1px solid #e8edf2}
-  .simple .field-row{grid-template-columns:minmax(0,1fr) minmax(132px,30%);padding-block:22px}
-  .field-row:last-child{border-bottom:none}
-  .field-row strong{font-size:15px;font-weight:600;overflow-wrap:anywhere}
-  .simple .field-row strong{font-size:16px}
-  .field-key{font:12px/1.55 ui-monospace,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
-  .field-help{font-size:13px;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
-  .simple .field-help{font-size:14px;max-width:510px}
-  .field-err{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere;margin-top:7px}
-  .field-err:empty,pre:empty{display:none}
-  .field-row[data-path="indicator.text"]{grid-template-columns:minmax(150px,1fr) minmax(0,2fr) auto}
-  .field-row.tool-list{grid-template-columns:minmax(0,1fr) auto}
-  .tool-list textarea{grid-column:1/-1;grid-row:2;margin-top:12px;min-height:6em;field-sizing:content;resize:vertical;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,Consolas,monospace}
-  input[type=checkbox]{appearance:none;position:relative;margin:0;justify-self:end;width:44px;height:25px;background:#8e9aaa;border-radius:999px}
-  input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 3px #11233f33}
-  input[type=checkbox]:checked{background:var(--accent)}
-  input[type=checkbox]:checked::after{left:22px}
-  @media (forced-colors:active){input[type=checkbox]{appearance:auto}input[type=checkbox]::after{display:none}}
-  .preview-stage{position:relative;height:180px;border:1px dashed #a8b6c6;border-radius:8px;background:#eef2f7;overflow:hidden;margin:12px 0}
-  .preview-box{position:absolute;border:2px solid var(--accent);background:var(--soft);border-radius:6px;padding:8px;font-size:12px;max-width:90%}
-  pre{background:#f4f6f9;padding:12px;border-radius:8px;overflow:auto;font-size:12px;max-height:260px}
-  .row-actions{margin-top:10px}
-  .extra .row-actions:first-child{margin:0}
-  @media(max-width:900px){
-    .header-wrap,.layout{padding-inline:18px}
-    .layout{grid-template-columns:1fr;padding-block:18px 32px;gap:22px}
-    nav{position:static;display:flex;flex-wrap:wrap}
-    nav button,nav button[data-tab=advanced]{width:auto;gap:7px;padding:9px 12px;margin:0}
-    .status-bar{max-width:100%}
-  }
-  @media(max-width:590px){
-    .header-wrap{flex-wrap:wrap}
-    .hdr-actions{display:contents}
-    #save-status:not(:empty){order:3;flex-basis:100%}
-    #btn-reset-all{order:4}
-    #btn-locale{margin-left:auto}
-    nav svg{display:none}
-    nav button{font-size:14px;padding:8px 10px}
-    h2{font-size:22px}
-    .card{padding-inline:17px}
-    .field-row,.simple .field-row,.field-row.tool-list,.field-row[data-path="indicator.text"]{grid-template-columns:minmax(0,1fr);padding-block:16px;gap:9px}
-    .field-row:has(input[type=checkbox]){grid-template-columns:minmax(0,1fr) auto}
-    .field-row button{justify-self:start;grid-column:1/-1}
-    .tool-list textarea{margin-top:0}
-    .advanced-bar select{flex-grow:1}
-  }
-  .library,.library-dialog{overflow-wrap:anywhere}
-  .library h2,.library h3{margin:0;font-size:18px}
-  .library h3{font-size:16px;flex:1 1 160px}
-  .library p{margin:8px 0;line-height:1.6}
-  .library-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
-  .library-meta{color:var(--muted);font-size:13px;margin:6px 0}
-  .library-status{min-height:1.4em;font-size:14px;scroll-margin-top:110px}
-  .library-status.err{color:var(--danger)}
-  .library-status.ok{color:var(--ok)}
-  .library-item{padding:16px 0 10px;border-top:1px solid var(--line)}
-  .library .pill.on{background:#e7f6ee;color:#15603a}
-  .library .pill.warn{background:#fff2db;color:#85480c}
-  .library-field{display:grid;gap:6px;margin:12px 0;font-size:14px}
-  .library textarea{resize:vertical;min-height:76px}
-  .library-detail:not(:empty){padding:2px 14px 8px;background:var(--bg);border-radius:8px}
-  .library pre{white-space:pre-wrap;background:var(--card)}
-  .library summary{font-size:13px;color:var(--accent);cursor:pointer}
-  .library ol{padding-left:22px;line-height:1.6;font-size:14px;margin:8px 0}
-  .library li::marker{color:var(--muted)}
-  .library-dialog{width:min(420px,92vw);border:1px solid var(--line);border-radius:12px;padding:22px}
-  .library-dialog::backdrop{background:#15223866}
-  .library-dialog .row-actions{justify-content:flex-end;margin-top:20px}
-  .library .pill{display:inline-block;border-radius:8px;padding:3px 8px;font-size:13px;background:var(--bg)}
-  .library .library-meta{font-size:13px}
-  .library pre{overflow-wrap:anywhere}
-  @media (min-width:821px){nav{max-height:calc(100vh - 48px);overflow:auto}}
-</style>
+<style>${managementStyles}</style>
 </head>
 <body>
-<header>
-  <div class="header-wrap">
-    <div class="brand">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <rect width="64" height="64" rx="14" fill="#bce2ff"/>
-        <path d="M50 18v4H26l-5 5v10l5 5h24v4l-6 6H22L10 40V24l12-12h22Z" fill="#0b2e62"/>
-        <rect x="42" y="26" width="12" height="12" rx="1.5" fill="#008fed"/>
-      </svg>
-      <div><h1 id="ui-title">${title}</h1><p id="ui-intro" title="${intro}">v${safeVersion}</p></div>
-    </div>
-    <div class="hdr-actions">
-      <span id="save-status" class="status-bar" role="status" aria-live="polite"></span>
-      <button id="btn-locale" type="button"></button>
-      <button id="btn-reset-all" type="button" class="danger" hidden></button>
-    </div>
+<template id="workspace-art">${workspaceArt}</template>
+<aside class="sidebar">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#bce2ff"/>
+      <path d="M50 18v4H26l-5 5v10l5 5h24v4l-6 6H22L10 40V24l12-12h22Z" fill="#0b2e62"/>
+      <rect x="42" y="26" width="12" height="12" rx="1.5" fill="#008fed"/>
+    </svg>
+    <div><h1 id="ui-title">${title}</h1><p id="ui-intro" title="${intro}">v${safeVersion}</p></div>
   </div>
-</header>
-<dialog id="reset-dialog" class="library-dialog" aria-labelledby="reset-question">
+  <nav id="wizard-nav" aria-label="Settings"></nav>
+  <div class="edition">
+    <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+      <rect x="1.5" y="3" width="17" height="14" rx="3"/><path d="m5 7 3 3-3 3m5 0h5"/>
+    </svg>
+    <span>cu-mcp</span>
+  </div>
+</aside>
+<cu-dialog id="reset-dialog" aria-labelledby="reset-question">
   <h3 id="reset-question"></h3>
   <div class="row-actions">
-    <button id="reset-cancel" type="button" autofocus></button>
-    <button id="reset-confirm" type="button" class="danger"></button>
+    <cu-button id="reset-cancel"></cu-button>
+    <cu-button id="reset-confirm" class="danger"></cu-button>
   </div>
-</dialog>
+</cu-dialog>
 <div class="layout">
-  <nav id="wizard-nav" aria-label="Settings"></nav>
+  <header>
+    <div class="page-id">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M3 7h5m5 0h8M3 17h9m5 0h4" stroke-linecap="round"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+      </svg>
+      <span id="settings-label"></span>
+    </div>
+    <div class="hdr-actions">
+      <div class="status-wrap">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/><path d="m9 15 3 3 5-6"/>
+        </svg>
+        <span id="save-status" class="status-bar" role="status" aria-live="polite"></span>
+      </div>
+      <cu-button id="btn-locale">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7">
+          <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+        </svg>
+        <span></span>
+      </cu-button>
+      <cu-button id="btn-reset-all" class="danger" hidden></cu-button>
+    </div>
+  </header>
   <main id="wizard-main"></main>
 </div>
 <script>
+(${defineControls.toString()})();
 const TOKEN = ${safeToken};
 let currentLocale = ${safeLocale};
 let STRINGS = ${safeStrings};
@@ -827,7 +730,7 @@ function getByPath(obj, dotPath) {
 function setStatus(text, kind = '') {
   const el = document.getElementById('save-status');
   el.textContent = text;
-  el.className = 'status-bar ' + kind;
+  el.className = 'status-bar ' + (kind || 'busy');
 }
 
 let advancedSection = 'general';
@@ -849,6 +752,97 @@ const basicFields = {
   tools: ['tools.preset', 'tools.enabledTools', 'learning.mode', 'learning.frequency'],
   failsafe: ['policy.approvalMode', 'indicator.enabled', 'failsafe.cornerEnabled', 'control.stopShortcut'],
 };
+const icons = {
+  computerUseEnabled: 'M4 4h16a2 2 0 0 1 2 2v10H2V6a2 2 0 0 1 2-2ZM12 16v4m-5 0h10',
+  desktopTarget: 'm4 3 16 8-7 2-2 7Z M15 15l6 6',
+  'browser.enabled': 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18Z',
+  'overlay.progressEnabled': 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM3 9h18m-6 5h3m-9 0h2',
+  'browser.visible': 'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  'browser.signIn': pages.find(p => p[0] === 'signins')[2],
+  'browser.extension': 'M4 4h5a3 3 0 1 1 6 0h5v5a3 3 0 0 0 0 6v5h-5a3 3 0 0 0-6 0H4v-5a3 3 0 1 0 0-6Z',
+  'tools.preset': pages[0][2],
+  'learning.mode': 'M12 3c0 6-3 9-9 9 6 0 9 3 9 9 0-6 3-9 9-9-6 0-9-3-9-9Zm7 0v4m-2-2h4',
+  'learning.frequency': 'M20.8 10a9 9 0 1 0-1 7M21 4v6h-6M12 7v5l3 2',
+  'control.stopShortcut': 'M2 5h20v14H2zM6 9h.1m4 0h.1m4 0h.1m4 0h.1M7 14h10',
+  'failsafe.cornerEnabled': 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6M9 9h6v6H9z',
+};
+function node(tag, cls, value) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (value != null) el.textContent = value;
+  return el;
+}
+function glyph(path) {
+  const wrap = node('span', 'glyph');
+  const iconPath = icons[path] || pages.find(p => p[0] === ACTIVE_TAB)[2];
+  wrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + iconPath + '"/></svg>';
+  return wrap;
+}
+function navigate(id, section) {
+  if (section) advancedSection = section;
+  searchText = '';
+  ACTIVE_TAB = id;
+  sessionStorage.setItem('wcu-tab', id);
+  renderApp();
+  document.querySelector('#wizard-nav .active').focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+function learningPanel(host) {
+  const panel = node('section', 'card extra learning-panel');
+  const header = node('div', 'learning-lead');
+  const refresh = node('cu-button', 'link', t('signInStoredRefresh'));
+  const stats = node('div', 'stat-bar');
+  const hint = node('p', 'learning-hint');
+  const actions = node('div', 'row-actions');
+  const notes = node('cu-button', '', t('openNotes'));
+  notes.onclick = () => navigate('notes');
+  actions.append(notes);
+  const mode = valueOfField('learning.mode');
+
+  if (mode === 'auto') {
+    const model = node('cu-button', 'link', t('reviewModelSettings'));
+    model.onclick = () => navigate('advanced', 'llm');
+    actions.append(model);
+  }
+  header.append(node('h3', 'section-heading', t('learningState')), refresh);
+  stats.setAttribute('role', 'status');
+  panel.append(header, stats, hint, actions);
+  host.append(panel);
+  function stat(key, value) {
+    const item = node('div');
+    item.append(node('span', '', t(key)), node('strong', '', value));
+    return item;
+  }
+  let revision = 0;
+  const update = async () => {
+    const requested = ++revision;
+    refresh.disabled = true;
+    try {
+      const { status, data } = await api('/api/learn?summary=1');
+      if (revision !== requested || !panel.isConnected) return;
+      if (status !== 200 || !data.ok) throw Error();
+      const external = CONFIG_DATA.llm?.provider === 'openai-compatible';
+      const last = data.lastRun ? new Date(data.lastRun).toLocaleString(currentLocale === 'zh' ? 'zh-CN' : 'en',
+        { dateStyle: 'medium', timeStyle: 'short' }) : t('noReviewYet');
+      stats.replaceChildren(stat('noteTotal', data.notes), stat('waitingReview', data.pending), stat('lastReview', last));
+      const help = mode !== 'auto' ? (mode === 'explicit' ? 'learningExample' : 'learningInfo_off')
+        : !external ? 'clientReviewOnly' : valueOfField('learning.frequency') === 'tasks20' ? 'reviewAfter20' : 'reviewAfter5';
+      hint.textContent = t(help);
+      if (mode === 'auto' && data.reviewFailed) hint.append(' ' + t('recentReviewFailed'));
+      hint.classList.toggle('warn', mode === 'auto' && (!external || data.reviewFailed));
+    } catch {
+      if (revision !== requested) return;
+      stats.replaceChildren(node('span', 'field-err', t('learningReadError')));
+    } finally {
+      if (requested === revision) refresh.disabled = false;
+    }
+  };
+  panel.refresh = update;
+  refresh.onclick = update;
+  void update();
+}
+
 const displayOptions = {
   desktopTarget: { quiet: 'modeQuiet', fast: 'modeFast', direct: 'basicDirect' },
   'browser.signInMode': { all: 'signInModeAll', allowlist: 'signInModeAllowlist' },
@@ -909,7 +903,9 @@ function enqueueConfig(operation) {
 
 function showSaveState(done) {
   for (const row of document.querySelectorAll('.field-row')) {
-    row.querySelector('.field-err').textContent = drafts.get(row.dataset.path)?.error || '';
+    const error = drafts.get(row.dataset.path)?.error;
+    row.querySelector('.field-err').textContent = error || '';
+    row.querySelector('cu-editor,cu-picker,cu-switch').setAttribute('aria-invalid', String(Boolean(error)));
   }
   const error = [...drafts.values()].find(draft => draft.error)?.error;
   if (error) setStatus(t('schemaValidationError', { error }), 'err');
@@ -931,6 +927,9 @@ function flushDrafts() {
       CONFIG_DATA = data.config;
       for (const [path, draft] of current) if (drafts.get(path) === draft) drafts.delete(path);
       updateOverlayLayout(document.querySelector('.preview-box'));
+      if (current.some(([path]) => path.startsWith('llm.'))) {
+        document.querySelector('.learning-panel')?.refresh();
+      }
     } else {
       // Validation rejects the whole batch. Keep valid siblings for resubmission.
       for (const [path, draft] of current) {
@@ -948,8 +947,9 @@ function queueDebouncedSave(path, value) {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(flushDrafts, 350);
   // Only redraw for controls that govern other fields or their explanations.
-  if (ACTIVE_TAB !== 'advanced' && ['computerUseEnabled', 'desktopTarget', 'browser.app', 'browser.signIn',
-    'browser.signInMode', 'tools.preset', 'learning.mode'].includes(path)) {
+  if ((ACTIVE_TAB === 'advanced' && !searchText && advancedSection === 'learning') ||
+      (ACTIVE_TAB !== 'advanced' && ['computerUseEnabled', 'desktopTarget', 'browser.app', 'browser.signIn',
+      'browser.signInMode', 'tools.preset', 'learning.mode', 'learning.frequency'].includes(path))) {
     renderFields();
     document.getElementById('setting-' + path)?.focus({ preventScroll: true });
   }
@@ -1001,36 +1001,38 @@ function renderFieldRow(field, simple) {
 
   let input;
   if (field.type === 'boolean') {
-    input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('role', 'switch');
+    input = document.createElement('cu-switch');
     input.checked = Boolean(val);
     input.onchange = () => queueDebouncedSave(field.path, input.checked);
   } else if (field.type === 'enum') {
-    input = document.createElement('select');
+    input = document.createElement('cu-picker');
     for (const opt of field.values || []) {
-      const o = document.createElement('option');
-      o.value = opt;
-      o.textContent = simple ? basicOption(field.path, opt) : (opt === '' ? t('basicDefault') : opt);
-      if (opt === val) o.selected = true;
-      input.appendChild(o);
+      input.add(simple ? basicOption(field.path, opt) : (opt === '' ? t('basicDefault') : opt), opt);
     }
+    input.value = val;
     input.onchange = () => queueDebouncedSave(field.path, input.value);
   } else if (field.type === 'integer' || field.type === 'nullableInteger') {
-    input = document.createElement('input');
-    input.type = 'number';
-    if (field.min !== undefined) input.min = String(field.min);
-    if (field.max !== undefined) input.max = String(field.max);
+    input = document.createElement('cu-editor');
+    input.inputMode = 'numeric';
+    input.setAttribute('role', 'spinbutton');
+    input.minimum = field.min;
+    input.maximum = field.max;
+    if (field.min != null) input.setAttribute('aria-valuemin', field.min);
+    if (field.max != null) input.setAttribute('aria-valuemax', field.max);
     input.value = val ?? '';
+    if (val != null) input.setAttribute('aria-valuenow', val);
     input.oninput = () => {
       const raw = input.value.trim();
-      const parsed = raw === '' && field.type === 'nullableInteger' ? null : Number(raw);
+      const parsed = raw === '' && field.type === 'nullableInteger' ? null
+        : /^-?[0-9]+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : raw;
+      if (typeof parsed === 'number') input.setAttribute('aria-valuenow', parsed);
+      else input.removeAttribute('aria-valuenow');
       queueDebouncedSave(field.path, parsed);
     };
   } else if (field.type === 'tools') {
     row.classList.add('tool-list');
-    input = document.createElement('textarea');
-    input.rows = 5;
+    input = document.createElement('cu-editor');
+    input.multiline = true;
     input.spellcheck = false;
     input.value = Array.isArray(val) ? val.join(', ') : '';
     input.onchange = () => {
@@ -1038,30 +1040,29 @@ function renderFieldRow(field, simple) {
       queueDebouncedSave(field.path, list);
     };
   } else if (field.type === 'stringArray' || field.type === 'domains') {
-    input = document.createElement('input');
-    input.type = 'text';
+    input = document.createElement('cu-editor');
     input.value = Array.isArray(val) ? val.join(', ') : '';
     input.onchange = () => {
       const list = input.value.split(',').map(s => s.trim()).filter(Boolean);
       queueDebouncedSave(field.path, list);
     };
   } else {
-    input = document.createElement('input');
-    input.type = 'text';
+    input = document.createElement('cu-editor');
     input.value = val ?? '';
     input.oninput = () => queueDebouncedSave(field.path, input.value);
   }
   input.setAttribute('aria-label', field.label);
   input.id = 'setting-' + field.path;
-  if (help) input.setAttribute('aria-describedby', 'help-' + field.path);
+  input.setAttribute('aria-invalid', String(Boolean(errEl.textContent)));
+  input.setAttribute('aria-describedby', (help ? 'help-' + field.path + ' ' : '') + errEl.id);
   input.disabled = !!locked;
   if (simple) {
-    row.append(info, input, errEl);
+    row.append(glyph(field.path), info, input, errEl);
     return row;
   }
 
-  const resetBtn = document.createElement('button');
-  resetBtn.type = 'button';
+  const resetBtn = document.createElement('cu-button');
+  resetBtn.setAttribute('aria-label', t('schemaResetKeyBtn') + ' · ' + field.label);
   resetBtn.textContent = t('schemaResetKeyBtn');
   resetBtn.disabled = !!locked;
   resetBtn.onclick = () => resetConfig(field.path);
@@ -1098,12 +1099,12 @@ function renderWizardExtra(container, tab) {
     actions.className = 'row-actions';
     const guidance = document.createElement('p');
     guidance.setAttribute('role', 'status');
-    const details = document.createElement('details');
-    const summary = document.createElement('summary');
+    const details = document.createElement('cu-details');
+    const summary = document.createElement('cu-button');
     summary.textContent = t('libraryStepDetails');
     details.append(summary, out);
     async function checkExtension(action) {
-      const buttons = actions.querySelectorAll('button');
+      const buttons = actions.querySelectorAll('cu-button');
       for (const btn of buttons) btn.disabled = true;
       guidance.textContent = t('extensionChecking');
       try {
@@ -1121,7 +1122,7 @@ function renderWizardExtra(container, tab) {
       }
     }
     for (const [label, action] of [[t('extensionWizardStatusBtn'), 'status'], [t('extensionWizardInstallBtn'), 'install'], [t('extensionWizardUninstallBtn'), 'uninstall']]) {
-      const btn = document.createElement('button');
+      const btn = document.createElement('cu-button');
       btn.textContent = label;
       btn.onclick = () => checkExtension(action);
       actions.append(btn);
@@ -1132,7 +1133,7 @@ function renderWizardExtra(container, tab) {
   } else if (tab === 'vision') {
     const actions = document.createElement('div');
     actions.className = 'row-actions';
-    const chk = document.createElement('button');
+    const chk = document.createElement('cu-button');
     chk.textContent = t('visionWizardCheckBtn');
     chk.onclick = async () => {
       const res = await api('/api/vision', { method: 'POST', body: JSON.stringify({ op: 'check' }) });
@@ -1144,12 +1145,14 @@ function renderWizardExtra(container, tab) {
   } else if (tab === 'llm') {
     const note = document.createElement('p');
     note.textContent = t('llmLoopbackHttpNote');
-    const btn = document.createElement('button');
+    const btn = document.createElement('cu-button');
     btn.className = 'primary';
     btn.textContent = t('llmValidateBtn');
     btn.onclick = async () => {
+      await flushDrafts();
+      if (drafts.size) return;
       const res = await api('/api/wizards/llm', { method: 'POST', body: JSON.stringify({ op: 'validate', llm: CONFIG_DATA?.llm ?? {} }) });
-      out.textContent = JSON.stringify(res.data, null, 2);
+      out.textContent = res.data.valid ? t('modelValidationOk') : res.data.message || t('failed');
     };
     card.append(note, btn, out);
     container.append(card);
@@ -1166,10 +1169,10 @@ function renderWizardExtra(container, tab) {
     stage.append(box);
     const actions = document.createElement('div');
     actions.className = 'row-actions';
-    const b1 = document.createElement('button');
+    const b1 = document.createElement('cu-button');
     b1.textContent = t('overlayLayoutPreviewBtn');
     b1.onclick = () => preview(false);
-    const b2 = document.createElement('button');
+    const b2 = document.createElement('cu-button');
     b2.className = 'primary';
     b2.textContent = t('overlayProgressPreviewBtn');
     b2.onclick = () => preview(true);
@@ -1188,7 +1191,7 @@ function renderWizardExtra(container, tab) {
     const actions = document.createElement('div');
     actions.className = 'row-actions';
     for (const [label, op] of [[t('updateStatusBtn'), 'status'], [t('updateCheck'), 'check'], [t('updateStageBtn'), 'stage'], [t('updateApplyBtn'), 'apply'], [t('updateRollbackBtn'), 'rollback']]) {
-      const btn = document.createElement('button');
+      const btn = document.createElement('cu-button');
       btn.textContent = label;
       btn.onclick = async () => {
         const res = await api('/api/update', { method: 'POST', body: JSON.stringify({ op }) });
@@ -1215,16 +1218,46 @@ function renderFields() {
   desc.className = 'section-note';
   desc.textContent = simple ? t(page[1] + 'Intro') : t('basicAdvancedIntro');
   if (ACTIVE_TAB === 'browser' && !valueOfField('browser.enabled')) desc.textContent = t('basicBrowserOff');
-  host.append(h2, desc);
+  if (simple) {
+    const heading = node('div', 'page-heading');
+    const caption = node('div');
+    caption.append(h2, desc);
+    heading.dataset.page = ACTIVE_TAB;
+    heading.append(caption, document.getElementById('workspace-art').content.cloneNode(true));
+    host.append(heading);
+  } else host.append(h2, desc);
   const fields = simple
     ? basicFields[ACTIVE_TAB].filter(showField).map(key => SCHEMA.fields.find(field => field.path === key))
     : query ? SCHEMA.fields.filter(field => [field.label, field.path, field.description, field.help].some(
         text => text && text.toLowerCase().includes(query))) : section.fields;
-  const card = document.createElement('div');
-  card.className = 'card';
-  for (const field of fields) card.append(renderFieldRow(field, simple));
-  if (fields.length) host.append(card);
-  else desc.textContent = t('basicNoResults');
+  const groups = {
+    general: { computerUseEnabled: 'groupDesktop', 'browser.enabled': 'groupWeb', 'overlay.progressEnabled': 'groupOverlay' },
+    browser: { 'browser.app': 'groupDedicated', 'browser.signIn': 'groupSessions', 'browser.extension': 'groupPersonal' },
+    tools: { 'tools.preset': 'groupTools', 'learning.mode': 'groupMemory' },
+    failsafe: { 'policy.approvalMode': 'groupApproval', 'failsafe.cornerEnabled': 'sectionFailsafe' },
+  };
+  let card;
+  for (const field of fields) {
+    const group = groups[ACTIVE_TAB]?.[field.path];
+    if (!card || group) {
+      if (group) {
+        const heading = node('h3', 'section-heading', t(group));
+        const jump = { groupWeb: ['browser', null, 'browserOptions'], groupOverlay: ['advanced', 'overlay', 'appearanceOptions'],
+          groupPersonal: ['advanced', 'extension', 'extensionOptions'] }[group];
+        if (jump) {
+          const shortcut = node('cu-button', 'link', t(jump[2]) + '  ›');
+          shortcut.onclick = () => navigate(jump[0], jump[1]);
+          heading.append(shortcut);
+        }
+        host.append(heading);
+      }
+      card = node('section', 'card');
+      host.append(card);
+    }
+    card.append(renderFieldRow(field, simple));
+  }
+  if (!fields.length) desc.textContent = t('basicNoResults');
+  if (ACTIVE_TAB === 'tools' || (!simple && !query && section.id === 'learning')) learningPanel(host);
   if (!simple && !query) renderWizardExtra(host, section.id);
 }
 
@@ -1232,7 +1265,8 @@ function renderApp() {
   document.documentElement.lang = currentLocale === 'zh' ? 'zh-CN' : 'en';
   document.getElementById('ui-title').textContent = t('title');
   document.getElementById('ui-intro').title = t('intro');
-  document.getElementById('btn-locale').textContent = currentLocale === 'zh' ? 'English' : '中文';
+  document.getElementById('settings-label').textContent = t('settingsHome');
+  document.querySelector('#btn-locale span').textContent = currentLocale === 'zh' ? 'English' : '中文';
   const reset = document.getElementById('btn-reset-all');
   reset.hidden = ACTIVE_TAB !== 'advanced';
   reset.textContent = t('resetDefaults');
@@ -1244,8 +1278,9 @@ function renderApp() {
   nav.setAttribute('aria-label', t('wizardNavLabel'));
   nav.replaceChildren();
   for (const [id, title, path] of pages) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
+    const group = { general: 'navConfig', workflows: 'navLibrary', advanced: 'navMore' }[id];
+    if (group) nav.append(node('div', 'nav-group', t(group)));
+    const btn = document.createElement('cu-button');
     btn.dataset.tab = id;
     btn.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="' + path + '"/></svg>';
     btn.append(t(title));
@@ -1253,14 +1288,7 @@ function renderApp() {
       btn.className = 'active';
       btn.setAttribute('aria-current', 'page');
     }
-    btn.onclick = () => {
-      searchText = '';
-      ACTIVE_TAB = id;
-      sessionStorage.setItem('wcu-tab', id);
-      renderApp();
-      nav.querySelector('.active').focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    };
+    btn.onclick = () => navigate(id);
     nav.append(btn);
   }
 
@@ -1274,18 +1302,18 @@ function renderApp() {
   if (ACTIVE_TAB === 'advanced') {
     const bar = document.createElement('div');
     bar.className = 'advanced-bar';
-    const select = document.createElement('select');
+    const select = document.createElement('cu-picker');
     select.id = 'advanced-section';
     select.setAttribute('aria-label', t('wizardNavLabel'));
     for (const section of SCHEMA.sections) {
-      if (section.fieldCount) select.add(new Option(section.title, section.id));
+      if (section.fieldCount) select.add(section.title, section.id);
     }
     select.value = advancedSection;
-    const search = document.createElement('input');
-    search.type = 'search';
+    const search = document.createElement('cu-editor');
+    search.inputMode = 'search';
     search.id = 'settings-search';
     search.placeholder = t('basicSearch');
-    search.setAttribute('aria-label', search.placeholder);
+    search.setAttribute('aria-label', t('basicSearch'));
     search.value = searchText;
     select.onchange = () => {
       searchText = search.value = '';
@@ -1332,7 +1360,7 @@ document.getElementById('reset-confirm').onclick = () => {
   resetConfig();
 };
 
-enqueueConfig(loadAll);
+enqueueConfig(async () => { await loadAll(); showSaveState(t('autoSave')); });
 </script>
 </body>
 </html>`;
@@ -2166,7 +2194,16 @@ export async function createLocalUiServer({
         }
 
         if (pathname === '/api/learn') {
-          if (req.method === 'GET') return sendJson(res, 200, await invoke('learn.status', {}));
+          if (req.method === 'GET') {
+            const data = await invoke('learn.status', {});
+            if (parsedUrl.searchParams.get('summary') === '1' && data.ok) {
+              // No note bodies, application labels, URLs or workflow data on the overview.
+              const { notes, pending, lastRun, lastResult } = data;
+              return sendJson(res, 200, { ok: true, notes, pending, lastRun: lastResult?.at ?? lastRun,
+                reviewFailed: Boolean(lastResult?.error) });
+            }
+            return sendJson(res, 200, data);
+          }
           if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
           const body = await readJsonBody(req);
           if (body.op === 'review') return sendJson(res, 200, await invoke('learn.reviewNow', { reviewer: body.reviewer }));

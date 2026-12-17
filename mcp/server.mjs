@@ -678,7 +678,7 @@ for (const tool of tools) {
 // shortened. The discovery tool returns the original definition on demand.
 const expectExample = ' Check a page with steps:[{"action":"expect","arguments":{"target":{"text":"Saved","controlType":"heading"},"count":1}}].';
 const conciseDescriptions = {
-  batch: 'Pass browserSession here once. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + expectExample,
+  batch: 'For browser steps pass browserTab and browserSession at the batch level. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + expectExample,
   launch_app: 'Launch an executable, shortcut (.lnk), or installed app (persists after exit); Low disruption opens executables on a hidden desktop. Args and shortcuts need approval.',
   health: 'Check Windows backend (physical pixel coordinate space, dpiScale, monitors) and browser lane status.',
   snapshot: 'Screenshot and bounded UIA tree (use OCR if UIA is sparse). browserTab: page outline and viewport.',
@@ -725,7 +725,7 @@ const browserOnlyDescriptions = {
   screenshot: ['Capture a browser tab viewport image using browserTab.', 'Capture browserTab viewport pixels.'],
   wait_for: ['Wait for an element or literal text to appear or disappear in a browser tab (with browserTab).', 'Wait for a page element or text in browserTab.'],
   close_window: ['Close a browser tab (with browserTab).', 'Close a tab. A browserSession alone releases the whole named workspace.'],
-  batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Pass browserSession here once.' + expectExample, 'Pass browserSession here once. Run browser actions by id or target, or manage workflows (固定工作流) with testCase.' + expectExample]
+  batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Pass browserSession here once.' + expectExample, 'For browser steps including expect, pass browserTab (opened.id) and browserSession at the batch level. Run browser actions by id or target, or manage workflows (固定工作流) with testCase.' + expectExample]
 };
 const desktopOnlyDescriptions = {
   health: ['Check that the Windows UI Automation backend, screenshot capture, and input stack are available. Returns coordinateSpace:"physical-pixels", physical virtualScreen, primary dpiScale, per-monitor monitors[], and virtualScreenLogical when DPI is uniform.', 'Check Windows backend status (physical pixel space, dpiScale, monitors).'],
@@ -2147,6 +2147,10 @@ async function callTool(name, args, request) {
     }
     if ([args.steps, args.testCase, args.experience].filter(branch => branch !== undefined).length !== 1) {
       throw new Error('INVALID_ARGUMENTS: choose steps, testCase or experience. Supply exactly one.');
+    }
+    if (callBrowser && steps.length && !args.browserTab && !nativeTargetKeys.some(key => args[key] !== undefined) &&
+        (!callComputerUse || args.browserSession || steps.some(step => step.action === 'expect' && step.arguments?.target))) {
+      throw new Error('INVALID_ARGUMENTS: browser steps require browserTab on batch. Use opened.id or a tab ID from list_windows in the same browserSession.');
     }
     if (args.browserTab && !allowedTools.has('find')) {
       const index = steps.findIndex(step => step?.action === 'expect' || step?.arguments?.target !== undefined);

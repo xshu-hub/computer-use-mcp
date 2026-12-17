@@ -143,6 +143,17 @@ test('C-002–C-025 named browser routes, precedence, trusted binding and worksp
   rejects(await call(p, 'snapshot', { browserTab: id }, 'Explicit'), /^BROWSER_TAB_NOT_FOUND(?:\n|$)/);
 });
 
+test('browser-only batch expect identifies a missing tab without trying desktop actions', async () => {
+  const f = fixture();
+  const p = f.open({ getBinding: () => ({ computerUse: false, browser: true }) });
+  try {
+    rejects(await call(p, 'batch', { browserSession: 'worker', steps: [
+      { action: 'expect', arguments: { target: { text: 'Saved', controlType: 'heading' } } }
+    ] }), /^INVALID_ARGUMENTS: .*browserTab.*opened\.id/);
+    assert.equal(f.native.length + f.browserRuns.length, 0);
+  } finally { await p.close(); }
+});
+
 test('C-004/C-018/C-025 native busy discovery, independent timer and batch target lease', async () => {
   const f = fixture();
   const p = f.open();

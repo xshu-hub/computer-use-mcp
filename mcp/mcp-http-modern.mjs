@@ -6,6 +6,7 @@
 // the parent request remains active.
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { MAX_SAMPLING_TOKENS } from './protocol.mjs';
 import {
   DEFAULT_HTTP_IDLE_MS,
   MAX_HTTP_BODY_BYTES,
@@ -15,7 +16,6 @@ import {
 
 export const MODERN_HTTP_PROTOCOL_VERSION = '2026-07-28';
 const DEFAULT_SSE_KEEPALIVE_MS = 15_000;
-const MAX_SAMPLING_TOKENS = 65536;
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -29,7 +29,7 @@ function isTimeoutReason(reason) {
   return /\b(?:WCU_SAMPLING_TIMEOUT|timed?\s*out)\b/i.test(String(reason?.message ?? reason));
 }
 
-function normalizeSamplingInput({ systemPrompt, messages, maxTokens } = {}) {
+function normalizeSamplingInput({ systemPrompt, messages, maxTokens = MAX_SAMPLING_TOKENS } = {}) {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw samplingError('INVALID_ARGUMENTS', 'messages must be a non-empty array.');
   }

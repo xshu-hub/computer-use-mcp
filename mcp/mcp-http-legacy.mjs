@@ -11,7 +11,7 @@ import {
   readHttpBody,
   sendHttpJsonError,
 } from './mcp-http.mjs';
-import { createLegacyProtocol } from './protocol.mjs';
+import { createLegacyProtocol, MAX_SAMPLING_TOKENS } from './protocol.mjs';
 
 export const LEGACY_HTTP_PROTOCOL_VERSIONS = Object.freeze([
   '2025-03-26',
@@ -25,7 +25,6 @@ export const DEFAULT_SSE_KEEPALIVE_MS = 15_000;
 const SESSION_ID_RE = /^[\x21-\x7e]{1,256}$/;
 const EVENT_ID_RE = /^(standalone|s-[0-9a-f]{16}):(\d+)$/;
 const MAX_STREAMS_PER_SESSION = 256;
-const MAX_SAMPLING_TOKENS = 65536;
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isRpcId = id => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
@@ -41,7 +40,7 @@ function isTimeoutReason(reason) {
   return /\b(?:WCU_SAMPLING_TIMEOUT|timed?\s*out)\b/i.test(String(reason?.message ?? reason));
 }
 
-function normalizeSamplingInput({ systemPrompt, messages, maxTokens } = {}) {
+function normalizeSamplingInput({ systemPrompt, messages, maxTokens = MAX_SAMPLING_TOKENS } = {}) {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw samplingError('INVALID_ARGUMENTS', 'messages must be a non-empty array.');
   }

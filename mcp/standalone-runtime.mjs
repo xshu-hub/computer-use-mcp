@@ -9,7 +9,7 @@ import { createControlChannelServer, createPreAuthStore, createHostPortRegistry,
 import { createControlDirectoryManager } from './control-directory.mjs';
 import { createDesktopArbiter } from './desktop-arbiter.mjs';
 import { createStandaloneLearner, reviewerFromModule } from './experience-learner.mjs';
-import { targetScope } from './experience.mjs';
+import { recoverInterruptedTurns, targetScope } from './experience.mjs';
 import { createPolicyGate, withBrowserPolicyTabs } from './policy.mjs';
 import { createScopedStateStore, normalizeContext } from './scoped-state.mjs';
 import { nestedToFlatSettings } from './settings.mjs';
@@ -337,6 +337,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
     }
     // Activity still finishes once per turn. Only learning has a per-scope outcome.
     if (current.activityOutcome !== 'stopped') current.activityOutcome = outcome;
+    context.learningOutcome = scope.outcome;
     if (context.turnId !== implicitTurn || closing) return;
     scheduleSettlement(context.turnId);
   }
@@ -418,6 +419,8 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       learner.startScheduler();
       controlReady = (async () => {
         directory = await createControlDirectoryManager({ dir: directoryPath });
+        await recoverInterruptedTurns(env, config.learning.mode).catch(error =>
+          process.stderr.write('Learning recovery: ' + error.message + '\n'));
         if (http) return;
         directory.startSelfHealing();
         const configDir = path.dirname(startup.source.watchPath ?? startup.source.path ?? startup.source.defaultPath);

@@ -285,18 +285,20 @@ export class ScopedStateStore {
     map.set(appKey, { turnKey: this.effectiveTurnKey(norm, bucket), at: now });
   }
 
-  async recordShownNotes(context, appKey, ids, { env = this.env, now = Date.now(), revisions } = {}) {
+  async recordShownNotes(context, appKey, ids, { env = this.env, now = Date.now(), revisions, recallKey = appKey, requireUse = false } = {}) {
     if (!appKey || !Array.isArray(ids) || !ids.length) return null;
     const norm = normalizeContext(context);
     const bucket = this.scopedState(norm, { now });
     const turn = this.effectiveTurnKey(norm, bucket);
-    bucket.shownNotes.set(appKey, { turnKey: turn, at: now });
+    bucket.shownNotes.set(recallKey, { turnKey: turn, at: now, revisions });
+    while (bucket.shownNotes.size > 256) bucket.shownNotes.delete(bucket.shownNotes.keys().next().value);
     const record = {
       v: 2,
       eventId: randomUUID(),
       at: now,
       kind: 'shown',
-      scopeKey: norm.scopeKey,
+      requireUse,
+      scopeKey: learning.targetScope(norm.scopeKey, context.learningTarget),
       principal: norm.principal,
       connectionId: norm.connectionId,
       browserSession: norm.browserSession,
@@ -308,6 +310,21 @@ export class ScopedStateStore {
     };
     await learning.appendChannel(record, env);
     return record;
+  }
+
+  async acknowledgeNote(context, app, id, recallKey) {
+    const norm = normalizeContext(context);
+    const bucket = this.scopedState(norm);
+    const turn = this.effectiveTurnKey(norm, bucket);
+    const seen = bucket.shownNotes.get(recallKey);
+    const revision = seen?.revisions?.[id];
+    if (!revision || seen.turnKey !== turn) return false;
+    const note = (await learning.readApp(app.key, this.env))?.notes.find(n => n.id === id);
+    if (!note || note.off || learning.computeNoteRevision(note) !== revision) return false;
+    await learning.appendChannel({ v: 2, eventId: randomUUID(), at: Date.now(), kind: 'used',
+      scopeKey: learning.targetScope(norm.scopeKey, context.learningTarget), principal: norm.principal,
+      connectionId: norm.connectionId, turn, app: app.key, id, revision }, this.env);
+    return true;
   }
 
   sweepExpiredTraces(now = Date.now(), env = this.env) {
@@ -420,14 +437,14 @@ export class ScopedStateStore {
         eventId: randomUUID(),
         at: traceEntry.at,
         kind: 'call',
-        scopeKey: norm.scopeKey,
+        scopeKey: learning.targetScope(norm.scopeKey, context.learningTarget),
         principal: norm.principal,
         connectionId: norm.connectionId,
         browserSession: norm.browserSession,
         turn: turnKey,
         ...(norm.trustedTurn ? { trustedTurn: true } : {}),
         ...(appObj ? { app: appObj.key, label: String(appObj.label ?? appObj.key.slice(4)).slice(0, 120) } : {}),
-        tool: traceEntry.tool,
+        tool: entry.navigation ? 'navigate' : traceEntry.tool,
         ...(traceEntry.operation ? { operation: traceEntry.operation } : {}),
         ...(typeof entry.control === 'string' && entry.control ? { control: entry.control.slice(0, 90) } : {}),
         ...(traceEntry.method ? { method: traceEntry.method } : {}),

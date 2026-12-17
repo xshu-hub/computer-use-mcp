@@ -542,7 +542,7 @@ const tools = [
       additionalProperties: false,
       required: ["elementId", "value"],
       properties: {
-        elementId: { type: "string", description: "Use agent:new-tab for a new dedicated page, <tab>:address to navigate, or a freshly observed field ID to fill it." },
+        elementId: { type: "string", description: "Use agent:new-tab for a new dedicated page, <tab>:address to navigate, or a freshly observed field ID to fill it. For UIA repeat the observed nativeWindowHandle alongside elementId." },
         ...windowTargetProperties,
         ...browserTabProperty,
         ...treeViewProperties,
@@ -675,9 +675,10 @@ for (const tool of tools) {
 // Keep execution/validation schemas intact; only the model-facing prose is
 // shortened. The discovery tool returns the original definition on demand.
 const noteHint = scope => learningMode === 'off' ? '' :
-  ' When asked to learn (学一下), save ' + scope + ' notes via experience. For list or recent, put only operation in experience.';
+  ' When asked to learn (学一下), save ' + scope + ' notes via experience. For save or use, include browserTab or nativeWindowHandle on batch. For list or recent, put only operation in experience.';
+const expectExample = ' Check a page with steps:[{"action":"expect","arguments":{"target":{"text":"Saved","controlType":"heading"},"count":1}}].';
 const conciseDescriptions = {
-  batch: 'Pass browserSession here once. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + noteHint('app'),
+  batch: 'Pass browserSession here once. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + expectExample + noteHint('app'),
   launch_app: 'Launch an executable, shortcut (.lnk), or installed app (persists after exit); Low disruption opens executables on a hidden desktop. Args and shortcuts need approval.',
   health: 'Check Windows backend (physical pixel coordinate space, dpiScale, monitors) and browser lane status.',
   snapshot: 'Screenshot and bounded UIA tree (use OCR if UIA is sparse). browserTab: page outline and viewport.',
@@ -724,7 +725,7 @@ const browserOnlyDescriptions = {
   screenshot: ['Capture a browser tab viewport image using browserTab.', 'Capture browserTab viewport pixels.'],
   wait_for: ['Wait for an element or literal text to appear or disappear in a browser tab (with browserTab).', 'Wait for a page element or text in browserTab.'],
   close_window: ['Close a browser tab (with browserTab).', 'Close a tab. A browserSession alone releases the whole named workspace.'],
-  batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Pass browserSession here once.' + noteHint('site'), 'Pass browserSession here once. Run browser actions by id or target, check with expect, or manage workflows (固定工作流) with testCase.' + noteHint('site')]
+  batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Pass browserSession here once.' + expectExample + noteHint('site'), 'Pass browserSession here once. Run browser actions by id or target, or manage workflows (固定工作流) with testCase.' + expectExample + noteHint('site')]
 };
 const desktopOnlyDescriptions = {
   health: ['Check that the Windows UI Automation backend, screenshot capture, and input stack are available. Returns coordinateSpace:"physical-pixels", physical virtualScreen, primary dpiScale, per-monitor monitors[], and virtualScreenLogical when DPI is uniform.', 'Check Windows backend status (physical pixel space, dpiScale, monitors).'],
@@ -742,7 +743,7 @@ const desktopOnlyDescriptions = {
   keypress: ['Press a key or key chord, such as Ctrl+L, Enter, Alt+F4, or Shift+Tab. The Windows key is blocked by design. The keys go to the target window, else the window Computer Use last worked in this turn, else the window in front.', 'Send a key chord (e.g. ["ctrl","a"]); thenKeys adds chords in the same foreground lease (Excel Ribbon). Win key blocked; background: 1 printable char.'],
   focus: ['Set keyboard focus to a UI Automation element.', 'Focus a UIA element.'],
   invoke: ['Invoke a UI Automation element in the background: BM_CLICK on a Win32 button, else its Invoke, Toggle, SelectionItem, or ExpandCollapse pattern, with click fallback. action expands, collapses or scrolls the element into view instead.', 'Invoke/toggle/select/expand a UIA element in background (optional click fallback).'],
-  set_value: ['Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automation ValuePattern), or focus and type as fallback. When a key must follow in that field, call focus on the element first.', 'Set UIA element value in background (focus first if Enter must follow).'],
+  set_value: ['Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automation ValuePattern), or focus and type as fallback. Repeat nativeWindowHandle with elementId. When a key must follow in that field, call focus on the element first.', 'Set UIA value in background. Repeat nativeWindowHandle with elementId. Focus first if Enter must follow.'],
   activate_window: ['Bring a top-level window to the foreground by title substring, process id, or native HWND. A minimized window is restored first; the result then says restored:true.', 'Bring target window to foreground; restores a minimized one (restored:true).'],
   screenshot: ['Capture a window or desktop without querying UIA. Returns an image plus physical bounds and imageScale for mapping image pixels to physical SCREEN coordinates: screen = bounds origin + image / imageScale (downscaled captures have imageScale < 1).', 'Capture window/screen; physical SCREEN = bounds origin + px / imageScale.'],
   wait_for: ['Wait for a window, a UIA element, or literal visible OCR text to appear/disappear. condition:\'window\' uses native window enumeration; \'element\' uses a bounded UIA query; \'text\' uses OCR without UIA.', 'Wait for window, UIA element, or literal OCR text.'],
@@ -2637,11 +2638,13 @@ async function programOf(window, request) {
     if (cache.size > 128) cache.delete(cache.keys().next().value);
   }
   const app = cache.get(pid);
+  if (window.hwnd != null) request.learningTarget = 'window:' + window.hwnd;
   if (app && window.hwnd !== undefined) (request.state?.windowPrograms ?? windowPrograms).set(String(window.hwnd), app);
   return app;
 }
 function siteOf(meta, request) {
   const tab = meta?.tab ?? meta?.opened;
+  if (tab?.id) request.learningTarget = 'tab:' + tab.id;
   const app = learning.appForUrl(tab?.url);
   if (!app) return null;
   let origin = '';
@@ -2663,7 +2666,8 @@ function setObservationField(target, field, value) {
   return true;
 }
 async function attachExperience(target, resolveApp, request) {
-  if (request?.cancelled) return;
+  // Only the frontend owns the workspace, revisions and settlement journal.
+  if (request?.cancelled || request?.internalCall?.broker) return;
   try {
     const app = await resolveApp();
     if (!app) return;
@@ -2672,9 +2676,11 @@ async function attachExperience(target, resolveApp, request) {
     const turn = request.turnId ?? (state ? null : activityTurn());
     if (store?.rememberApp) store.rememberApp(request, app);
     else lastLearningApp = { app, turn };
+    const recallKey = learning.targetScope(app.route ? app.key + '#' + app.route : app.key, request.learningTarget);
     const shouldAttach = (kind, fallback) => {
-      if (store?.shouldAttachRecall) return store.shouldAttachRecall(request, kind, app.key);
-      const seen = fallback.get(app.key);
+      const key = kind === 'notes' ? recallKey : app.key;
+      if (store?.shouldAttachRecall) return store.shouldAttachRecall(request, kind, key);
+      const seen = fallback.get(key);
       return !seen || (turn ? seen.turn !== turn : Date.now() - seen.at >= 15 * 60000);
     };
 
@@ -2710,14 +2716,14 @@ async function attachExperience(target, resolveApp, request) {
     }
 
     if (!includeNotes || !candidates.some(item => item.kind === 'note' && item.appKeys?.includes(app.key))) return;
-    const { notes, block } = learning.notesForModel(await learning.readApp(app.key, env));
+    const { notes, block } = learning.notesForModel(await learning.readApp(app.key, env), 3, app.route);
     if (!block) return;
     if (!shouldAttach('notes', shownNotes) || !setObservationField(target, 'experience', block)) return;
     const ids = notes.map(note => note.id);
     const revisions = Object.fromEntries(notes.map(note => [note.id, learning.computeNoteRevision(note)]));
-    if (store?.recordShownNotes) await store.recordShownNotes(request, app.key, ids, { revisions });
+    if (store?.recordShownNotes) await store.recordShownNotes(request, app.key, ids, { revisions, recallKey, requireUse: true });
     else {
-      shownNotes.set(app.key, { turn, at: Date.now() });
+      shownNotes.set(recallKey, { turn, at: Date.now() });
       await learning.appendChannel({ at: Date.now(), kind: 'shown', turn, app: app.key, ids, revisions }, env);
     }
   } catch {}
@@ -2773,6 +2779,9 @@ function waitLearningFlush(promise, ms, request) {
     Promise.resolve(promise).then(done, done);
   });
 }
+function isLearningNavigation(tool, args) {
+  return tool === 'set_value' && (NEW_TAB.test(args?.elementId ?? '') || args?.elementId?.endsWith?.(':address'));
+}
 function recordCall(tool, args, result, error, request) {
   if (learningMode === 'off' || !TOOL_NAMES.includes(tool)) return;
   const plain = args && typeof args === 'object' ? args : {};
@@ -2784,7 +2793,7 @@ function recordCall(tool, args, result, error, request) {
     let app = tab ? tabSites.get(tab) : plain.nativeWindowHandle !== undefined ? windowPrograms.get(String(plain.nativeWindowHandle)) : undefined;
     if (!app && plain.processId !== undefined) app = programs.get(Number(plain.processId));
     if (!app && lastLearningApp.turn === turn) app = lastLearningApp.app;
-    const base = { at: Date.now(), kind: 'call', turn, ...(app ? { app: app.key, label: app.label } : {}) };
+    const base = { at: Date.now(), kind: 'call', turn, ...(app ? { app: app.key, label: app.label, route: app.route } : {}) };
     const records = [];
     if (tool === 'batch' && (data?.action === 'testCase' || plain.testCase)) {
       const op = typeof plain.testCase?.operation === 'string' ? plain.testCase.operation.slice(0, 32) : undefined;
@@ -2800,7 +2809,7 @@ function recordCall(tool, args, result, error, request) {
     else if (tool === 'batch' && Array.isArray(data?.steps)) for (const step of data.steps) records.push({ ...base, tool: String(step.action ?? 'batch').slice(0, 40), ok: step.ok === true, ...(step.ok === true ? {} : { error: learning.errorCode(step.error) }) });
     else {
       const ok = !error && result?.isError !== true;
-      const record = { ...base, tool, ok };
+      const record = { ...base, tool: isLearningNavigation(tool, plain) ? 'navigate' : tool, ok };
       const control = ['find', 'wait_for', 'ocr'].includes(tool) ? learning.controlLabel(plain) : undefined;
       if (control) record.control = control;
       if (typeof data?.method === 'string') record.method = data.method;
@@ -2849,7 +2858,7 @@ async function appForTarget(target, request) {
   if (matches.length !== 1) throw new Error('BATCH_TARGET_UNAVAILABLE: target is missing or ambiguous; specify its nativeWindowHandle.');
   return programOf({ processId: matches[0].processId, hwnd: matches[0].nativeWindowHandle }, request);
 }
-const noteView = note => ({ id: note.id, note: note.text, kind: note.kind, source: note.source, shownIn: note.shown, wentWell: note.wins, ...(note.off ? { off: true } : {}) });
+const noteView = note => ({ id: note.id, note: note.text, kind: note.kind, source: note.source, shownIn: note.shown, used: note.used, wentWell: note.wins, ...(note.off ? { off: true } : {}) });
 async function experienceRequest(args, request) {
   const mode = request.adapters.getConfig?.().learning.mode ?? learningMode;
   const input = args.experience;
@@ -2867,6 +2876,13 @@ async function experienceRequest(args, request) {
   }
   const app = hasTarget ? await appForTarget(target, request) : null;
   if (hasTarget && !app) return response({ ok: false, reason: 'unknownApplication', hint: 'Notes belong to a program window or an http(s) page.' });
+  if (input.operation === 'use') {
+    if (target.browserTab) request.learningTarget = 'tab:' + target.browserTab;
+    else if (target.nativeWindowHandle != null) request.learningTarget = 'window:' + target.nativeWindowHandle;
+    const key = learning.targetScope(app.route ? app.key + '#' + app.route : app.key, request.learningTarget);
+    const used = await request.adapters.state?.acknowledgeNote?.(request, app, input.id, key);
+    return response(used ? { ok: true, used: input.id } : { ok: false, reason: 'NOTE_NOT_SHOWN_OR_CHANGED' });
+  }
   if (input.operation === 'recent') {
     if (request.adapters.state?.readRecent) {
       return response(await request.adapters.state.readRecent(request, { appKey: app?.key, requireExplicitIntent: request.adapters.getConfig?.()?.learning?.requireExplicitIntent === true, learningMode: mode }));
@@ -2907,8 +2923,11 @@ async function experienceRequest(args, request) {
     });
   }
   if (input.operation === 'list') {
-    if (app) return response({ ok: true, app: app.label, notes: ((await learning.readApp(app.key))?.notes ?? []).map(noteView) });
-    return response({ ok: true, apps: (await learning.listApps()).map(item => ({ app: item.label, kind: item.kind, notes: item.notes.map(noteView) })) });
+    if (app) return response({ ok: true, app: app.label, notes: ((await learning.readApp(app.key))?.notes ?? [])
+      .filter(note => note.source === 'user' || note.route === app.route).map(noteView) });
+    return response({ ok: true, apps: (await learning.listApps())
+      .filter(item => !/~[a-f0-9]{24}$/.test(item.key))
+      .map(item => ({ app: item.label, kind: item.kind, notes: item.notes.map(noteView) })) });
   }
   const saved = await learning.saveNote(app, { text: input.note, kind: input.kind ?? 'do', source: 'user' });
   await syncLearnedIndex().catch(() => {});
@@ -3855,6 +3874,9 @@ export function createServerConnection({
       onCompletedCall?.({ name, result, error, context });
       if (name === discoveryName) return;
       const outcome = result ? textData(result) : null;
+      if (context.state?.isNamed && (outcome?.opened?.id || outcome?.tab?.id) && !result.isError) {
+        setObservationField(result, 'browserSession', context.browserSession);
+      }
       const tabKey = args && typeof args === 'object' ? browserTargetKey(args) : undefined;
       const entry = {
         tool: typeof name === 'string' && TOOL_NAMES.includes(name) ? name : undefined,
@@ -3870,7 +3892,16 @@ export function createServerConnection({
         } else if (entry.error === 'BROWSER_HUMAN_VERIFICATION_REQUIRED') {
           context.browserObservation = { blocked: true };
         }
-        adapters.onImplicitCall?.(context, entry);
+        const targetTab = tabKey ?? outcome?.opened?.id ?? outcome?.tab?.id;
+        if (targetTab) context.learningTarget = 'tab:' + targetTab;
+        else if (args?.nativeWindowHandle != null) context.learningTarget = 'window:' + args.nativeWindowHandle;
+        const finalStep = Array.isArray(outcome?.steps) ? outcome.steps.at(-1) : null;
+        const verified = name === 'batch' && entry.ok && outcome?.ok === true &&
+          ((finalStep?.action === 'expect' && finalStep.ok === true && finalStep.actionStatus === 'verified') ||
+            (args?.testCase?.operation === 'run' && outcome.action === 'testCase' && outcome.verification === 'observed'));
+        adapters.onImplicitCall?.(context, { ...entry, verified, target: targetTab ?? args?.nativeWindowHandle,
+          passive: LEARNING_QUIET.has(name) || name === 'close_window' || name === 'find' || name === 'wait_for' ||
+            (name === 'batch' && (Boolean(args?.experience) || ['list', 'show'].includes(args?.testCase?.operation))) });
         if (adapters.state && !context.workspaceClosed && !(entry.tool === 'batch' && args?.experience)) {
           const method = typeof outcome?.method === 'string' ? outcome.method : undefined;
           const hwnd = Number.isSafeInteger(args?.nativeWindowHandle) ? args.nativeWindowHandle : undefined;
@@ -3883,7 +3914,9 @@ export function createServerConnection({
           })) : [entry.tool === 'batch' && args?.testCase ? { ...entry, tool: 'testCase', operation: args.testCase.operation } : entry];
           write = track(async () => {
             for (const call of calls) {
-              await adapters.state.recordCall(context, { ...call, method, tabKey, hwnd, actualApp, control, found }, { learningMode: mode });
+              await adapters.state.recordCall(context, { ...call, method, tabKey, hwnd, actualApp, control, found,
+                verdict: call === calls.at(-1) ? context.learningOutcome : 'unknown',
+                navigation: isLearningNavigation(name, args) }, { learningMode: mode });
             }
           }, warnLearningWrite);
         }
@@ -4370,6 +4403,10 @@ export function createApplication({ startup, identity, createDomainAdapter, llmE
                 await attachExperience(data, () => siteOf(data, request), request);
                 result.content[0].text = safeJson(data);
               }
+            } else if (!browserCall && ['accessibility_tree', 'snapshot', 'find'].includes(action) &&
+                !result.isError && args.scope !== 'desktop') {
+              const window = textData(result)?.windowObservation;
+              if (window?.processId) await attachExperience(result, () => programOf(window, request), request);
             }
             const opened = browserCall && request.localWslBrowser ? textData(result)?.opened?.id : null;
             if (opened) {

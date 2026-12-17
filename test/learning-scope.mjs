@@ -51,8 +51,8 @@ async function fixture(t, { host = false, mode = 'auto', drainTurn = async () =>
     const { note } = await saveNote({ key, label: name }, { text: 'Select the search box.' }, env);
     await state.recordShownNotes(context, key, [note.id]);
     return {
-      async call(ok, error) {
-        const entry = { tool: 'click', app: key, ok, error };
+      async call(ok, error, extra = {}) {
+        const entry = { tool: 'click', app: key, ok, error, ...extra };
         onImplicitCall(context, entry);
         return state.recordCall(context, entry);
       },
@@ -62,7 +62,8 @@ async function fixture(t, { host = false, mode = 'auto', drainTurn = async () =>
           mode === 'auto' && outcome ? [[outcome, steps]] : [], key);
         const { shown, wins, losses, streak } = (await readApp(key, env)).notes.find(item => item.id === note.id);
         assert.deepEqual([shown, wins, losses, streak],
-          !outcome ? [0, 0, 0, 0] : outcome === 'done' ? [1, 1, 0, 0] : [1, 0, 1, Number(outcome === 'failed')], key);
+          !outcome ? [0, 0, 0, 0] : outcome === 'unknown' ? [1, 0, 0, 0] :
+            outcome === 'done' ? [1, 1, 0, 0] : [1, 0, 1, Number(outcome === 'failed')], key);
       },
     };
   }
@@ -103,7 +104,7 @@ test('implicit learning settles each browser session independently of completion
   await b.call(true);
   await onDisconnect();
   await a.check('failed', [false]);
-  await b.check('done', [true]);
+  await b.check('unknown', [true]);
   await checkDrained();
 });
 
@@ -118,7 +119,7 @@ test('implicit learning keeps retries and sticky stops local to their original s
   await c.call(false);
   await onDisconnect();
   await onDisconnect();
-  await a.check('done', [false, true]);
+  await a.check('unknown', [false, true]);
   await b.check('stopped', [false, true]);
   await c.check('failed', [false]);
   await checkDrained();
@@ -140,7 +141,7 @@ test('late completion during drain stays on its original turn when a workspace i
   await previous.check('failed', [false]);
   await next.check(null);
   await onDisconnect();
-  await next.check('done', [true]);
+  await next.check('unknown', [true]);
   await checkDrained();
 });
 
@@ -151,7 +152,7 @@ test('explicit learning scores notes without persisting automatic traces', async
   await a.call(false);
   await onDisconnect();
   await a.check('failed');
-  await b.check('done');
+  await b.check('unknown');
   await checkDrained();
 });
 
@@ -173,8 +174,23 @@ test('an explicit host outcome overrides individual calls for its turn only', as
   await b.call(true);
   await command('session.end', { turn: 1, reason: 'failed' });
   await onDisconnect();
-  await earlier.check('done', [true]);
+  await earlier.check('unknown', [true]);
   await a.check('failed', [false]);
   await b.check('failed', [true]);
   await checkDrained();
+});
+
+test('verified actions, passive cleanup and multiple targets have separate learning semantics', async t => {
+  const { task, onDisconnect } = await fixture(t);
+  const a = await task('a', 'alpha'), b = await task('b', 'beta'), c = await task('c', 'gamma');
+  await a.call(true, undefined, { verified: true });
+  await a.call(true, undefined, { passive: true });
+  await b.call(false);
+  await b.call(true, undefined, { passive: true });
+  await c.call(true, undefined, { target: 'first' });
+  await c.call(true, undefined, { target: 'second', verified: true });
+  await onDisconnect();
+  await a.check('done', [true, true]);
+  await b.check('failed', [false, true]);
+  await c.check('unknown', [true, true]);
 });

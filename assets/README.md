@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [English overview](../README.en.md) · [设置指南](../docs/computer-use-settings.md) · [介绍图](market/README.md) · [透明底主标志](logo.png) · [矢量标志](icon.svg) · [PNG 图标](market/icon-180.png)
 
-![常用设置首页，只显示桌面操控、操作方式、浏览器和进度提示](ui/general-zh.png)
+![常用设置首页，只显示桌面和浏览器操控开关](ui/general-zh.png)
 
 [项目封面](cover.png) · [专用浏览器的操作提示](../docs/browser-setup.md#识别正在操作的窗口和标签页)
 

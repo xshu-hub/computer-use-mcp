@@ -287,10 +287,10 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 - **安全隔离**：仅绑定回环地址，URL fragment 传递一次性引导令牌并经 `POST /ui/session` 换取 `x-wcu-session`，强制校验精确 `Host`、无代理头、同源 `Origin` / `Sec-Fetch-Site` 与 `x-wcu-request`；`/mcp` 返回 404，携带 `Authorization: Bearer` 立即拒绝（403 `WCU_CROSS_TOKEN_REJECTED`），与 MCP HTTP 端口及令牌完全隔离。
 - **双层设置布局**：
   - **常用设置（4 组）**：面向日常高频配置的精简视图，隐藏底层配置路径并按开关联动显隐依赖项：
-    1. `general`（常用设置）：桌面操控开关、工作方式、浏览器开关、进度浮窗；
+    1. `general`（常用设置）：桌面操控开关和浏览器开关；
     2. `browser`（浏览器）：专用浏览器选择、窗口可见性、保留登录及按站隔离、浏览器扩展；
-    3. `tools`（工具与学习）：工具加载预设与自定义列表、自我学习模式与频率；
-    4. `failsafe`（权限与急停）：审批模式、接管提示、角落急停、自定义停止快捷键。
+    3. `tools`（工具与学习）：自学习开关、开启后的复盘频率和工具预设入口；
+    4. `failsafe`（权限与急停）：审批模式、角落急停和浮窗与快捷键入口。
   - **高级页（14 分区）**：按 `SECTION_ORDER` 完整覆盖 92 个注册表路径并提供全路径实时搜索、逐项校验、防抖批量保存、单项重置与交互向导：
     `general`、`browser`、`extension`、`vision`、`llm`、`overlay`、`update`、`tools`、`policy`、`privacy`、`concurrency`、`learning`、`failsafe`、`guard`。
 

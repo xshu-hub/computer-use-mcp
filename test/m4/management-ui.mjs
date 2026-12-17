@@ -112,7 +112,7 @@ async function check(locale) {
     assert.equal(await evaluate(query(browserApp) + '.value'), 'edge');
     assert.equal(loadStartup({ env, argv: [] }).config.browser.app, 'edge');
     await click(tab('tools'));
-    await wait('.stat-bar strong');
+    assert.equal(await evaluate(query('.learning-panel')), null);
     const mode = '[data-path="learning.mode"] cu-switch';
     const frequency = '[data-path="learning.frequency"] cu-picker';
     const summary = await evaluate("(async () => (await api('/api/learn?summary=1')).data)()");
@@ -159,6 +159,9 @@ async function check(locale) {
     assert.equal(await evaluate(query(frequency)), null);
     assert.equal(loadStartup({ env, argv: [] }).config.learning.mode, 'off');
     await click(tab('advanced'));
+    assert.equal(await evaluate(query('#advanced-section') + '.value'), 'changed');
+    await wait('[data-path="browser.app"]');
+    assert.equal(await evaluate(query('[data-path="learning.mode"]')), null);
     await evaluate(query('#btn-reset-all') + '.focus()');
     await key('Enter');
     await wait('cu-dialog[open]');

@@ -2,7 +2,7 @@
 
 Clients start `mcp/server.mjs` with Node.js 22 or later. The default transport is stdio with zero third-party runtime dependencies, supporting both NDJSON and `Content-Length` framing. Optional flags enable the modern stdio transport (`--protocol=modern`) or Streamable HTTP (`cu-mcp http`). The server validates arguments against its advertised schemas (`full` 26 tools by default, `lite` 12, `lazy` 1, or `custom`) and routes each request to the desktop, browser, or local vision backend.
 
-The CLI (`cu-mcp` / `mcp/cli.mjs`) and loopback management interface (`cu-mcp ui`) share configuration and diagnostics. The management UI presents 4 groups of common settings (with 4 default home items) plus searchable advanced settings, while the complete configuration API and schema (`mcp/settings-schema.mjs`) retain all 92 configuration paths.
+The CLI (`cu-mcp` / `mcp/cli.mjs`) and loopback management interface (`cu-mcp ui`) share configuration and diagnostics. The management UI presents 4 groups of common settings (with two home switches for desktop and browser access) plus searchable advanced settings, while the complete configuration API and schema (`mcp/settings-schema.mjs`) retain all 92 configuration paths.
 
 On Windows, `concurrency.brokerMode` defaults to `auto`. A shared broker coordinates the interactive Windows session across clients. With `off`, the server handles calls directly. Desktop physical input always coordinates around the same Windows session resources, while independent browser targets can proceed concurrently in both modes.
 

@@ -111,10 +111,10 @@ for (const locale of ['en', 'zh_CN']) {
 }
 
 const basicFields = {
-  general: ['computerUseEnabled', 'desktopTarget', 'browser.enabled', 'overlay.progressEnabled'],
+  general: ['computerUseEnabled', 'browser.enabled'],
   browser: ['browser.app', 'browser.visible', 'browser.signIn', 'browser.extension'],
-  tools: ['tools.preset', 'learning.mode'],
-  failsafe: ['policy.approvalMode', 'indicator.enabled', 'failsafe.cornerEnabled', 'control.stopShortcut'],
+  tools: ['learning.mode'],
+  failsafe: ['policy.approvalMode', 'failsafe.cornerEnabled'],
 };
 const fieldPaths = view => view.fields.map(([key]) => key);
 
@@ -137,6 +137,7 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
   assert.deepEqual(fieldPaths(initial), basicFields.general);
   assert.equal(initial.hasVisiblePaths, false);
   const ids = schema.sections.map(s => s.id);
+  assert.deepEqual(fieldPaths((await open('changed')).actual), []);
   assert.equal(ids.length, 14);
   for (const pageWidth of [390, 1180]) {
     for (const [tab, fields] of Object.entries(basicFields)) {
@@ -154,14 +155,14 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
       const { section, actual } = await open(id, { pageWidth });
       assert.equal(actual.heading, section.title);
       assert.equal(actual.resetVisible, true);
-      assert.deepEqual(actual.options, ids);
+      assert.deepEqual(actual.options, ['changed', ...ids]);
       assert.deepEqual(fieldPaths(actual), section.fields.map(field => field.path));
       const menus = await evaluate(`[...document.querySelectorAll('.field-row cu-picker')].map(picker => ({
         path: picker.closest('.field-row').dataset.path,
         choices: picker.options.map(({ value, node }) => [value, node.textContent]),
         value: picker.value, caption: picker.caption.textContent
       }))`);
-      const enums = section.fields.filter(field => field.type === 'enum');
+      const enums = section.fields.filter(field => field.type === 'enum' && field.path !== 'learning.mode');
       assert.deepEqual(menus.map(menu => menu.path), enums.map(field => field.path));
       for (const [index, field] of enums.entries()) {
         const menu = menus[index];
@@ -201,7 +202,7 @@ async function checkDependencies({ open, inspect, waitFor }, set) {
   const saved = () => waitFor('#save-status.ok');
   await basic('general');
   await change('computerUseEnabled', false);
-  assert.ok(!fieldPaths(await inspect()).includes('desktopTarget'));
+  assert.deepEqual(fieldPaths(await inspect()), basicFields.general);
   await basic('browser');
   const { actual } = await basic('general');
   assert.equal(actual.fields.find(([key]) => key === 'computerUseEnabled')[2], false, 'A pending edit must survive navigation');
@@ -225,12 +226,16 @@ async function checkDependencies({ open, inspect, waitFor }, set) {
   assert.deepEqual(fieldPaths(await inspect()), basicFields.browser);
   await saved();
 
-  await basic('tools');
+  await open('tools');
   await change('tools.preset', 'custom');
   assert.ok((await inspect()).toolsVisible);
-  await change('learning.mode', 'auto');
+  await basic('tools');
+  await change('learning.mode', true);
   assert.ok(fieldPaths(await inspect()).includes('learning.frequency'));
   await saved();
+  const changed = fieldPaths((await open('changed')).actual);
+  assert.ok(changed.includes('learning.mode') && changed.includes('tools.preset'));
+  assert.ok(!changed.includes('browser.signIn') && !changed.includes('computerUseEnabled'));
 }
 
 // Opt in with --browser to exercise the actual management page and save path

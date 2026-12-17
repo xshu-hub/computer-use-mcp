@@ -894,7 +894,7 @@
     "taskListMode": {"draft": true, "type": "enum", "values": ["plan", "auto"], "default": "auto"},
     "progressOverlayEnabled": {"draft": true, "type": "boolean", "default": true},
     "progressOverlayMode": {"draft": true, "type": "enum", "values": ["source", "summary"], "default": "source"},
-    "progressOverlayOpacity": {"draft": true, "type": "integer", "min": 20, "max": 100, "default": 60},
+    "progressOverlayOpacity": {"draft": true, "type": "integer", "min": 20, "max": 100, "default": 98},
     "progressOverlayWidth": {"draft": true, "type": "integer", "min": 240, "max": 1600, "default": 360},
     "progressOverlayHeight": {"draft": true, "type": "integer", "min": 160, "max": 1600, "default": 240},
     "progressOverlayPosition": {
@@ -1085,7 +1085,7 @@
       "type": "integer",
       "min": 20,
       "max": 100,
-      "default": 60,
+      "default": 98,
       "legacyKey": "progressOverlayOpacity"
     },
     "overlay.progressWidth": {

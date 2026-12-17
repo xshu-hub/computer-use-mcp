@@ -31,6 +31,7 @@ const names = async client => (await client.request('tools/list')).tools.map(too
 // Keep this expected wire response independent of the server implementation.
 const planRequiredText = "PLAN_REQUIRED: Nothing was done. The first Computer Use MCP call of each turn must include plan, the turn's 3–6 main tasks, short, in the user's language, and task, the 1-based plan task it serves. Repeat this call with plan and task.";
 const planRequired = { isError: true, content: [{ type: 'text', text: 'Error: ' + planRequiredText }],
+  _meta: { 'computer-use-mcp/actionStatus': 'failed' },
   error: { message: planRequiredText } };
 
 try {

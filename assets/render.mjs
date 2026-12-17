@@ -25,7 +25,8 @@ for (const lang of ['en', 'zh']) {
     // Height is adjusted to show the entire form with the installed fonts.
     sizes.set('assets/ui/' + section + '-' + lang + '.png', [2360, null]);
   }
-  for (const page of ['orders', 'form']) sizes.set('assets/browser/' + page + '-' + lang + '.png', [1264, 805]);
+  // The 1600 × 900 dedicated window includes the browser frame.
+  for (const page of ['orders', 'form']) sizes.set('assets/browser/' + page + '-' + lang + '.png', [1584, 805]);
   for (const theme of ['dark', 'light']) {
     const suffix = '-' + lang + '-' + theme + '.png';
     sizes.set('assets/diagrams/architecture' + suffix, [1920, 1288]);

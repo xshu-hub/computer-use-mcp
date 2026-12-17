@@ -127,7 +127,8 @@ async function check(locale) {
     assert.equal(await evaluate('document.activeElement.id'), 'setting-learning.mode');
     assert.equal(loadStartup({ env, argv: [] }).config.learning.mode, 'auto');
     await click('.learning-panel .row-actions .link');
-    await wait('[data-path="llm.model"]');
+    await wait('[data-path="llm.provider"]');
+    assert.equal(await evaluate(query('[data-path="llm.model"]')), null);
     await noNative();
     await fill('[data-path="llm.provider"] cu-picker', 'openai-compatible');
     await wait('#save-status.err');
@@ -176,6 +177,13 @@ async function check(locale) {
     await wait('.preview-box');
     await expectText('#wizard-main h3', strings.overlayLayoutTitle);
     const row = key => '[data-path="' + key + '"]';
+    assert.equal(await evaluate(query(row('overlay.progressX'))), null);
+    await fill(row('overlay.progressPosition') + ' cu-picker', 'custom');
+    await wait(row('overlay.progressX'));
+    await wait('#save-status.ok');
+    await fill(row('overlay.progressPosition') + ' cu-picker', 'top-right');
+    await wait('#save-status.ok');
+    assert.equal(await evaluate(query(row('overlay.progressX'))), null);
     const width = row('overlay.progressWidth');
     const opacity = row('overlay.progressOpacity');
     const field = selector => selector + ' cu-editor';

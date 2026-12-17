@@ -16,7 +16,7 @@
 | 浏览器 / Browser | [查看](ui/browser-zh.png) | [View](ui/browser-en.png) |
 | 工具与学习 / Tools & learning | [查看](ui/tools-zh.png) | [View](ui/tools-en.png) |
 | 权限与急停 / Permissions & stop | [查看](ui/failsafe-zh.png) | [View](ui/failsafe-en.png) |
-| 高级设置中的并发限制 / Concurrency limits | [查看](ui/concurrency-zh.png) | [View](ui/concurrency-en.png) |
+| 并行任务 / Parallel tasks | [查看](ui/concurrency-zh.png) | [View](ui/concurrency-en.png) |
 | 高级设置中的浮窗 / Overlays | [查看](ui/overlay-zh.png) | [View](ui/overlay-en.png) |
 
 ## 浏览器任务 · Browser tasks

@@ -128,7 +128,7 @@ async function visitPage({ send, once }, root, locale, managementService, visit)
         viewportWidth = pageWidth;
         await resize(800);
       }
-      const section = schema.sections.find(s => s.id === name);
+      const section = schema.advanced.find(s => s.id === name);
       const height = await evaluate('(' + openSection + ')(' + JSON.stringify(name) + ',' + basic + ')');
       await resize(height);
       const actual = await inspect();
@@ -176,7 +176,8 @@ async function renderLocale(visit, locale, images) {
       assert.equal(actual.resetVisible, !basic);
       if (name === 'overlay') assert.ok(actual.preview, 'Missing overlay preview');
       if (basic) assert.equal(actual.hasVisiblePaths, false, 'Basic pages must omit configuration paths');
-      else assert.deepEqual(actual.fields.map(([key]) => key), section.fields.map(field => field.path));
+      else assert.deepEqual(actual.fields.map(([key]) => key),
+        section.paths.filter(key => !['overlay.progressX', 'overlay.progressY'].includes(key)));
       for (const [key, label, displayed] of actual.fields) {
         assert.equal(label, byPath.get(key)?.label, 'Unexpected or untranslated label for ' + key);
         const value = getConfigByPath(config, key);

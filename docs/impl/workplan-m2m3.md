@@ -50,7 +50,7 @@
 | 能力领域 | 内部编号索引 | 当前实现入口与行为要点 |
 | --- | --- | --- |
 | 双时代回环 Streamable HTTP | `C-176`、`C-183`、`C-185`、`CFG-003` | `mcp/mcp-http.mjs`、`mcp/mcp-http-legacy.mjs`、`mcp/mcp-http-modern.mjs` 与 `mcp/cli-commands/http.mjs` 实现回环专用 legacy（`2025-03-26`/`2025-06-18`/`2025-11-25` + SSE 断线重放）与 modern（`@modelcontextprotocol/server@2.5.0` / `2026-07-28`）监听器、Bearer 配对账本、跨进程撤销级联与兜底复读、边界防护及与管理 UI 的强令牌隔离。 |
-| 双语本地管理控制台 | `C-188` | `mcp/management-ui.mjs`、`mcp/cli-commands/ui.mjs` 与 `client/strings/{en,zh}.json` 提供独立回环中英文设置页：顶部呈现 **4 组常用设置**，并配套 **可搜索的 14 组高级选项**（覆盖全部 92 条配置路径），支持逐键校验、防抖批量保存、单项与全局重置、浏览器/扩展/视觉/LLM/浮窗预览/更新向导。 |
+| 双语本地管理控制台 | `C-188` | `mcp/management-ui.mjs`、`mcp/cli-commands/ui.mjs` 与 `client/strings/{en,zh}.json` 提供独立回环中英文设置页：顶部呈现 **4 组常用设置**，并配套 **可搜索的 7 组高级选项**（支持按完整路径定位 92 条配置），支持逐键校验、防抖批量保存、单项与全局重置、浏览器/扩展/视觉/LLM/浮窗预览/更新向导。 |
 | 多实例脱敏诊断与受管自更新 | `C-186`、`C-189`、`CFG-049`、`CFG-050` | `mcp/diagnostics.mjs`、`mcp/cli-commands/doctor.mjs`、`mcp/npm-update.mjs`、`mcp/update-guard.mjs` 与 `mcp/cli-commands/update.mjs` 实现跨同用户存活实例归并最近 30 条脱敏调用与 200 行日志，以及官方/腾讯/淘宝多镜像版本检查、隔离暂存、占用锁检测与失败回滚（默认 `update.check=true`、`update.auto=false`）。 |
 
 ## 2. 扩展子系统模块与文件归属
@@ -109,7 +109,7 @@ M2 与 M3 门禁编排器（`test/m2-gates.mjs`、`test/m3-gates.mjs`）统一�
 | `M2-LIVE-{DESKTOP,BROWSER,VISION,CLIENTS,COEXIST}` | M2 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的桌面、浏览器、视觉、六客户端与多实例共存实机项。 |
 | `M3-M2-INHERITED` | M3 / `OFFLINE-ALL-OS` | 同候选完整执行 W0 与 M2 的全部适用离线门禁（13 项，要求 `failed=0, pendingWiring=0`）。 |
 | `M3-BIDI` | M3 / `OFFLINE-ALL-OS` | 回环 BiDi 服务端验证双标签通过屏障真实并发重叠、同标签串行、BrowserContext 存储隔离、局部取消、输入状态成对释放、外部端点降级与旧版回退。 |
-| `M3-PROD-ENTRY` | M3 / `OFFLINE-ALL-OS` | 零注入生产入口验证关联请求 MCP Sampling 与回环外部 LLM 提供者（进度摘要、取消、错作用域与 `source` 回退）、双进程学习复盘调度幂等、双语管理控制台（4 组常用设置 + 可搜索 14 组高级选项与 92 条配置路径校验）及受管多镜像更新/占锁/回滚。 |
+| `M3-PROD-ENTRY` | M3 / `OFFLINE-ALL-OS` | 零注入生产入口验证关联请求 MCP Sampling 与回环外部 LLM 提供者（进度摘要、取消、错作用域与 `source` 回退）、双进程学习复盘调度幂等、双语管理控制台（4 组常用设置 + 可搜索 7 组高级选项与 92 条配置路径校验）及受管多镜像更新/占锁/回滚。 |
 | `M3-NATIVE-HOOKS` | M3 / `OFFLINE-WIN32-NATIVE` | 4 个原生 DLL 与两个辅助程序检查点、PS7→5.1 模拟 OCR 桥接、1.8s/60s 浮窗预览与多屏切换，以及逐项验证 `ENV-087`–`ENV-092` 生产态忽略、测试态生效。 |
 | `M3-PARITY-PACK` | M3 / `OFFLINE-ALL-OS` | 全量包审计（`scripts/check-build.mjs --pack`）、16/16 模块插槽闭环、独立扩展身份零违规、非 Wiki 文档排除与敏感路径零泄漏。 |
 | `M3-LIVE-{NATIVE,BIDI,OPS,LEARNING}` | M3 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的原生 OCR/浮窗、真实 Firefox BiDi、管理界面与更新、真实客户端 Sampling/LLM 实机项。 |

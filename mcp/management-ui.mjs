@@ -341,9 +341,24 @@ export function buildUiSchemaDescriptor(locale = 'en') {
     fields: bySection[id] ?? [],
   }));
 
+  // Keep the complete schema for validation and integrations. The settings
+  // picker groups user decisions separately from transport and tuning knobs.
+  const advanced = [
+    ['tools', strings.advancedWork, ['desktopTarget', 'tools.preset', 'tools.enabledTools', 'vision.enabled']],
+    ['extension', strings.advancedFiles, ['browser.downloadsDir', 'browser.allowedFileRoots', 'browser.allowedUploadRoots']],
+    ['concurrency', strings.advancedTasks, ['concurrency.maxBrowserSessions', 'concurrency.namedBrowserVisibility', 'concurrency.signInPolicy']],
+    ['overlay', strings.stopOptions, ['control.stopShortcut', 'indicator.enabled', 'overlay.progressEnabled',
+      'overlay.progressMode', 'overlay.progressPosition', 'overlay.progressX', 'overlay.progressY',
+      'overlay.progressWidth', 'overlay.progressHeight', 'overlay.progressOpacity']],
+    ['policy', strings.advancedPrivacy, ['policy.allowedApps', 'policy.blockedHotkeys', 'policy.allowTemporaryPaste',
+      'privacy.discovery', 'privacy.windowCapture']],
+    ['llm', strings.advancedModel, ['llm.provider', 'llm.endpoint', 'llm.model', 'llm.credentialRef']],
+    ['update', strings.advancedUpdates, ['update.check', 'update.auto']],
+  ].map(([id, title, paths]) => ({ id, title, paths }));
   return {
     locale: lang,
     count: fields.length,
+    advanced,
     sections,
     fields,
   };
@@ -888,6 +903,17 @@ function learningPanel(host) {
 
 function showField(path) {
   switch (path) {
+    case 'tools.enabledTools': return valueOfField('tools.preset') === 'custom';
+    case 'llm.endpoint':
+    case 'llm.model':
+    case 'llm.credentialRef': return valueOfField('llm.provider') !== 'off';
+    case 'overlay.progressX':
+    case 'overlay.progressY': return valueOfField('overlay.progressEnabled') && valueOfField('overlay.progressPosition') === 'custom';
+    case 'overlay.progressMode':
+    case 'overlay.progressWidth':
+    case 'overlay.progressHeight':
+    case 'overlay.progressPosition':
+    case 'overlay.progressOpacity': return valueOfField('overlay.progressEnabled');
     case 'browser.path': return valueOfField('browser.app') === 'custom';
     case 'browser.signInMode': return valueOfField('browser.signIn');
     case 'browser.signInSites':
@@ -971,7 +997,8 @@ function queueDebouncedSave(path, value) {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(flushDrafts, 350);
   // Only redraw for controls that govern other fields or their explanations.
-  if ((ACTIVE_TAB === 'advanced' && !searchText && advancedSection === 'learning') ||
+  if ((ACTIVE_TAB === 'advanced' && !searchText && advancedSection !== 'changed' &&
+      ['tools.preset', 'llm.provider', 'vision.enabled', 'overlay.progressEnabled', 'overlay.progressPosition'].includes(path)) ||
       (ACTIVE_TAB !== 'advanced' && ['browser.app', 'browser.signIn',
       'browser.signInMode', 'learning.mode', 'learning.frequency'].includes(path))) {
     renderFields();
@@ -1004,12 +1031,7 @@ function renderFieldRow(field, simple) {
   const label = document.createElement('strong');
   label.textContent = field.label;
   info.append(label);
-  if (!simple) {
-    const key = document.createElement('div');
-    key.className = 'field-key';
-    key.textContent = field.path;
-    info.append(key);
-  }
+  if (!simple) label.title = field.path;
   if (help) {
     const hint = document.createElement('p');
     hint.id = 'help-' + field.path;
@@ -1246,7 +1268,7 @@ function renderFields() {
   const page = pages.find(entry => entry[0] === ACTIVE_TAB);
   const changed = !simple && advancedSection === 'changed';
   const section = changed ? { id: 'changed', title: t('nonDefaultSettings') }
-    : SCHEMA.sections.find(item => item.id === advancedSection);
+    : SCHEMA.advanced.find(item => item.id === advancedSection);
   const query = simple ? '' : searchText.trim().toLowerCase();
   const h2 = document.createElement('h2');
   h2.textContent = simple ? t(page[1]) : query ? t('basicSearchResult') : section.title;
@@ -1262,10 +1284,17 @@ function renderFields() {
     heading.append(caption, document.getElementById('workspace-art').content.cloneNode(true));
     host.append(heading);
   } else host.append(h2, desc);
-  const fields = simple
-    ? basicFields[ACTIVE_TAB].filter(showField).map(key => SCHEMA.fields.find(field => field.path === key))
-    : query ? SCHEMA.fields.filter(field => [field.label, field.path, field.description, field.help, ...Object.values(field.valueLabels ?? {})].some(
-        text => text && text.toLowerCase().includes(query))) : changed ? SCHEMA.fields.filter(differsFromDefault) : section.fields;
+  const byPath = new Map(SCHEMA.fields.map(field => [field.path, field]));
+  let fields;
+  if (simple) fields = basicFields[ACTIVE_TAB].filter(showField).map(key => byPath.get(key));
+  else if (query) {
+    // An exact config path remains a direct route for troubleshooting.
+    const available = new Set([...SCHEMA.advanced.flatMap(group => group.paths), ...Object.values(basicFields).flat()]);
+    fields = SCHEMA.fields.filter(field => field.path.toLowerCase() === query ||
+      (available.has(field.path) && [field.label, field.path, field.description, field.help, ...Object.values(field.valueLabels ?? {})]
+        .some(text => text && text.toLowerCase().includes(query))));
+  } else if (changed) fields = SCHEMA.fields.filter(differsFromDefault);
+  else fields = section.paths.filter(key => showField(key) || drafts.has(key)).map(key => byPath.get(key));
   const groups = {
     general: { computerUseEnabled: 'groupDesktop', 'browser.enabled': 'groupWeb' },
     browser: { 'browser.app': 'groupDedicated', 'browser.signIn': 'groupSessions', 'browser.extension': 'groupPersonal' },
@@ -1278,7 +1307,7 @@ function renderFields() {
     if (!card || group) {
       if (group) {
         const heading = node('h3', 'section-heading', t(group));
-        const jump = { groupWeb: ['browser', null, 'browserOptions'], groupDesktop: ['advanced', 'general', 'desktopOptions'],
+        const jump = { groupWeb: ['browser', null, 'browserOptions'], groupDesktop: ['advanced', 'tools', 'desktopOptions'],
           groupMemory: ['advanced', 'tools', 'toolOptions'], sectionFailsafe: ['advanced', 'overlay', 'stopOptions'],
           groupPersonal: ['advanced', 'extension', 'extensionOptions'] }[group];
         if (jump) {
@@ -1294,8 +1323,11 @@ function renderFields() {
     card.append(renderFieldRow(field, simple));
   }
   if (!fields.length) desc.textContent = t(changed && !query ? 'noChanges' : 'basicNoResults');
-  if (valueOfField('learning.mode') === 'auto' && (ACTIVE_TAB === 'tools' || (!simple && !query && section.id === 'learning'))) learningPanel(host);
-  if (!simple && !query) renderWizardExtra(host, section.id);
+  if (ACTIVE_TAB === 'tools' && valueOfField('learning.mode') === 'auto') learningPanel(host);
+  if (!simple && !query && !changed) {
+    if (section.id === 'tools' && valueOfField('vision.enabled')) renderWizardExtra(host, 'vision');
+    if (section.id !== 'llm' || valueOfField('llm.provider') !== 'off') renderWizardExtra(host, section.id);
+  }
 }
 
 function renderApp() {
@@ -1343,9 +1375,7 @@ function renderApp() {
     select.id = 'advanced-section';
     select.setAttribute('aria-label', t('wizardNavLabel'));
     select.add(t('nonDefaultSettings'), 'changed');
-    for (const section of SCHEMA.sections) {
-      if (section.fieldCount) select.add(section.title, section.id);
-    }
+    for (const section of SCHEMA.advanced) select.add(section.title, section.id);
     select.value = advancedSection;
     const search = document.createElement('cu-editor');
     search.inputMode = 'search';

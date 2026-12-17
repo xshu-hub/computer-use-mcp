@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { detectLegacyDataRoots } from '../mcp/data-paths.mjs';
 import { loadStartup, migrateLegacyData } from '../mcp/config.mjs';
-import { enabledToolsForSettings, STANDALONE_INDICATOR_DEFAULTS } from '../mcp/settings.mjs';
+import { enabledToolsForSettings } from '../mcp/settings.mjs';
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'wcu-legacy-settings-host-'));
 try {
@@ -27,7 +27,7 @@ try {
     compactWindowEnabled: true,
     communityNote: 'link',
     resumeToken: 7,
-    indicatorText: STANDALONE_INDICATOR_DEFAULTS.en,
+    indicatorText: 'Computer Use MCP is using your computer',
   }), 'utf8');
 
   const env = { WCU_DATA_DIR: targetRoot, WCU_LEGACY_DATA_DIR: legacyRoot };
@@ -46,7 +46,7 @@ try {
   assert.equal(saved.tools.preset, 'custom');
   assert.deepEqual(saved.tools.enabledTools, ['wait']);
   assert.deepEqual(saved.browser.signInSites, ['github.com']);
-  assert.equal(saved.indicator.text, STANDALONE_INDICATOR_DEFAULTS.zh);
+  assert.equal(saved.indicator.text, undefined);
 
   // Loading standalone startup from the migrated data root honors every mapped setting.
   const startup = loadStartup({ argv: [], env: { WCU_DATA_DIR: targetRoot } });

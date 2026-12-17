@@ -48,7 +48,7 @@ export async function fixture(task, run) {
     const config = path.join(root, 'config.json');
     const manifest = path.join(root, 'target.json');
     const native = task === 'desktop';
-    const settings = { WCU_CONFIG_FILE: config, WCU_BROKER_MODE: 'auto', WCU_BROWSER_LANE: native ? 'off' : 'on',
+    const settings = { WCU_CONFIG_FILE: config, WCU_TEST_DIRECT_ADAPTER: '0', WCU_BROWSER_LANE: native ? 'off' : 'on',
       WCU_BROWSER_HEADLESS: '1', WCU_BROWSER_SIGNIN: '0', WCU_BROWSER_APP: process.env.WCU_TEST_CHROMIUM_APP || 'chrome',
       WCU_TEST_NATIVE_FIXTURE: randomBytes(16).toString('hex'), WCU_RUN_LIVE_DESKTOP: native ? '1' : '0' };
     const env = buildZeroInjectionEnv(root, settings);

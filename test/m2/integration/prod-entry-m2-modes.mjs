@@ -33,7 +33,7 @@ async function verifyPackage(pkg, label, mode) {
     learning: { mode: 'auto' },
     policy: { approvalMode: 'full-access' },
   }));
-  const env = buildZeroInjectionEnv(data, { WCU_CONFIG_FILE: configFile, WCU_BROKER_MODE: mode, WCU_BROWSER_LANE: 'on' });
+  const env = buildZeroInjectionEnv(data, { WCU_CONFIG_FILE: configFile, WCU_TEST_DIRECT_ADAPTER: mode === 'off' ? '1' : '0', WCU_BROWSER_LANE: 'on' });
   const broker = mode === 'auto' ? await brokerFixture(env, data) : null;
   const server = path.join(pkg, 'mcp', 'server.mjs');
   const cli = path.join(pkg, 'mcp', 'cli.mjs');

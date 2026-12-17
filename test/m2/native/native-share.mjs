@@ -20,8 +20,7 @@ const shell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell',
 const env = { ...process.env, NODE_ENV: 'test', WCU_RUN_LIVE_DESKTOP: '0', WCU_DATA_DIR: root,
   WCU_TEST_NATIVE_FIXTURE: fixture(), WCU_TEST_STOP_GROUP: 'wcu-m2-share-' + randomUUID(),
   WCU_TEST_NO_TAKEOVER: '1', LOCALAPPDATA: root, TEMP: root, TMP: root,
-  WCU_COMPUTER_USE_ENABLED: '1', WCU_BROWSER_ENABLED: '0', WCU_DESKTOP_MAX_WAITERS: '25',
-  WCU_DESKTOP_QUEUE_TIMEOUT_MS: '3000' };
+  WCU_COMPUTER_USE_ENABLED: '1', WCU_BROWSER_ENABLED: '0', };
 for (const name of ['WINDOWS_CU_POWERSHELL', 'WCU_SETTINGS_JSON', 'WCU_CONFIG_FILE', 'WCU_BACKGROUND_FILE', 'WCU_BROKER_LAUNCHER_PATH',
   'WCU_BROKER_PREFERRED_NODE', 'WCU_STATE_FILE', 'WCU_LAYOUT_FILE', 'WCU_ACTIVITY_FILE']) delete env[name];
 const startupFor = values => loadStartup({ argv: [], env: values });

@@ -33,14 +33,13 @@ export async function withClient({ transport = 'stdio', keep = false, config = {
       policy: { approvalMode: 'full-access' }, ...config,
     }));
     const env = buildZeroInjectionEnv(root, {
-      WCU_CONFIG_FILE: file, WCU_BROKER_MODE: 'auto', WCU_BROWSER_LANE: 'on',
+      WCU_CONFIG_FILE: file, WCU_TEST_DIRECT_ADAPTER: '0', WCU_BROWSER_LANE: 'on',
       WCU_BROWSER_HEADLESS: '1', WCU_BROWSER_SIGNIN: keep ? '1' : '0',
       WCU_BROWSER_APP: process.env.WCU_TEST_CHROMIUM_APP || 'chrome',
     });
     await prepare?.({ env, root });
     broker = await brokerFixture(env, root);
-    report.broker = broker.startup.config.concurrency.brokerMode;
-    assert.equal(report.broker, 'auto');
+    assert.ok(!Object.hasOwn(broker.startup.config.concurrency, 'brokerMode'));
     const server = path.join(packageRoot, 'mcp/server.mjs');
     const cli = path.join(packageRoot, 'mcp/cli.mjs');
     const stdio = transport === 'stdio';
@@ -95,6 +94,7 @@ export async function withClient({ transport = 'stdio', keep = false, config = {
     };
     const agent = { call, open, tabs, reject, list, tools, pending, instructions: init.instructions };
     Object.assign(report, await task(agent, { downloads }));
+    report.broker = existsSync(broker.files.descriptor) ? 'attached' : 'idle';
     if (stdio) {
       if (nextSession) {
         await client.closeAsync(8000);

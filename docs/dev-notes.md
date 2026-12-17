@@ -16,7 +16,7 @@
 | 原生 UIA 观察、截图、键鼠与剪贴板 | [windows-uia.ps1](../scripts/windows-uia.ps1)、[takeover.mjs](../mcp/takeover.mjs) |
 | 安全策略、审批与工作流录制重放 | [policy.mjs](../mcp/policy.mjs)、[approval.mjs](../mcp/approval.mjs)、[workflow-recorder.mjs](../mcp/workflow-recorder.mjs)、[工作流指南](workflow-recording-design.md) |
 
-服务默认通过 stdio 传输 MCP JSON-RPC 消息（同时兼容 NDJSON 与 `Content-Length` 帧），诊断日志仅写入 stderr，避免污染 stdout。Windows 上默认 `concurrency.brokerMode="auto"`，用于协调同一交互会话内的多个客户端。提交故障复现时，请记录客户端连接数、工作区名称、浏览器引擎、是否开启保留登录以及代理模式。
+服务默认通过 stdio 传输 MCP JSON-RPC 消息（同时兼容 NDJSON 与 `Content-Length` 帧），诊断日志仅写入 stderr，避免污染 stdout。Windows 上自动通过本机代理协调同一交互会话内的多个客户端。提交故障复现时，请记录客户端连接数、工作区名称、浏览器引擎、是否开启保留登录以及代理模式。
 
 ### Windows 原生组件
 
@@ -29,7 +29,7 @@
 - **工作区与标签页**：为每个并行任务分配独立 `browserSession`，用 `agent:new-tab` 创建专用标签页并复用返回的 `opened.id`。复用同一持久化登录配置时，工作区隔离的是标签页引用，不隔离网站账号；测试应同时覆盖页内结果、工作区可见性与登录隔离范围。
 - **目标队列**：不同标签页可并行读写，同一标签页上的操作按序排队。独立 `wait_for` 在两次轮询之间释放目标队列，允许同页其他请求触发预期变化；单页 `batch` 在执行期间持续持有目标，争用时返回 `COMPUTER_USE_BUSY`。请求取消或超时后，排队项必须立即退出且不再操作页面。
 - **桌面与浏览器协同**：桌面事务需要浏览器目标时，先检查队列可用性再尝试立即获取；观察者不能向同一队列注入会阻塞其他观察者的读取请求。涉及前台键鼠时同时遵守桌面调度规则。
-- **截图并发配额**：命名工作区中的 `screenshot` 与带图 `snapshot` 共用每个浏览器的 `concurrency.maxConcurrentScreenshots` 配额（默认 4）。调用方取消后，底层尚未结束的捕获或缩放操作仍占用槽位直至完成或超时；性能统计需区分客户端返回、底层完成与配额释放。
+- **截图并发配额**：命名工作区中的 `screenshot` 与带图 `snapshot` 共用每个浏览器的 并发配额（每个浏览器最多同时处理 4 个请求）。调用方取消后，底层尚未结束的捕获或缩放操作仍占用槽位直至完成或超时；性能统计需区分客户端返回、底层完成与配额释放。
 - **失效与断线恢复**：浏览器退出、标签页关闭或文档导航后，旧元素 ID 立即失效（`BROWSER_ELEMENT_STALE` / `BROWSER_TAB_NOT_FOUND`）。测试应覆盖多框架导航、后台标签页截图、断线重连、进程崩溃退出、旧引用失效与迟到响应。
 - **引擎差异**：Chromium 使用 CDP；Firefox 系浏览器使用 WebDriver BiDi（实验性），启动时探测按标签页并发能力（Gecko ≥ 128 且通过并发探针）与 `userContext` 隔离能力，输入动作（`input.performActions` / `input.releaseActions`）始终在会话级串行队列执行，截图在服务端本地按 `maxWidth` 缩放（见 [browser-bidi.md](browser-bidi.md)）。个人标签页通过 Computer Use MCP 扩展 `0.1.5` 连接，需同时校验四种授权范围、录制单独授权与能力协商。
 

@@ -20,7 +20,7 @@
 | `npm run test:win32-native` | Windows 原生窗口/浮窗/钩子分档（`test/run-tests.mjs --tier=win32-native`，51 套原生套件，缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `npm run check:docs` 与 `npm run check:assets` | 校验仓库内的文档、示例和配图，仅读取文件与套件清单。 |
 | `npm run check:pack` | 4 个原生 DLL 与两个辅助程序的源码和产物哈希、`package.json:files` 无通配检查、`wcuPackaging` 16 插槽与锁定版本审计、静态导入图、许可与署名（详见 [LICENSE](../../LICENSE)）及扩展独立身份审计。 |
-| `npm run test:parity` | 校验 26 项工具定义与注解、20 项可选 `browserSession`、配置注册表（92 条路径、45 个可持久化客户端设置与 2 个临时命令令牌）、15 项并发环境变量及功能清单覆盖。 |
+| `npm run test:parity` | 校验 26 项工具定义与注解、20 项可选 `browserSession`、配置注册表（77 条路径、43 个可持久化客户端设置与 2 个临时命令令牌）、6 项并发环境变量及功能清单覆盖。 |
 | `npm run test:parity:negatives` | 运行 18 项契约与行为负例突变拦截自检。 |
 | `npm run test:m1:strict` | M1 基础运行层全部严格门禁（要求 `failed=0, pendingWiring=0`）。 |
 | `npm run test:m2:strict` | M2 三档门禁编排器（`test/m2-gates.mjs --strict`；支持 `--json`、`--tap`、`--tier=`、`--gate=`、`--out=`）。 |
@@ -35,9 +35,9 @@
 | `W0-ENTRY` | W0 | `OFFLINE-ALL-OS` | `test/m2/w0/{entry,notes,vision,e2e-helpers}.mjs`、`test/m2/integration/frameworks-selftest.mjs` | 双起点配置、扁平/嵌套覆盖、笔记修订竞态、视觉优先级与 E2E 辅助 |
 | `W0-PRIVACY-NATIVE` | W0 | `OFFLINE-WIN32-NATIVE` | `test/m2/w0/native.mjs`、`test/window-capture-contract.ps1` | 合成像素三档隐私策略、浮窗预览载荷、引号边界与原生缓存路径 |
 | `M2-M1-REGRESSION` | M2 | `OFFLINE-ALL-OS` | `test/m1-gates.mjs --strict --skip-bench --skip-pack-smoke` | 同候选 M1 离线全量回归（8 工作区并发、原子认领与双时代 stdio） |
-| `M2-PARITY-PACK` | M2 | `OFFLINE-ALL-OS` | `test:parity`、`test:parity:negatives`、`scripts/check-build.mjs --pack`、tarball 解包与 `stdio-smoke` | 26 项工具、92 项配置、16 插槽、独立扩展身份与零 `node_modules` 冒烟 |
+| `M2-PARITY-PACK` | M2 | `OFFLINE-ALL-OS` | `test:parity`、`test:parity:negatives`、`scripts/check-build.mjs --pack`、tarball 解包与 `stdio-smoke` | 26 项工具、77 项配置、16 插槽、独立扩展身份与零 `node_modules` 冒烟 |
 | `M2-BROKER-4` | M2 | `OFFLINE-ALL-OS` | `test/m2/integration/broker-pid-framework.mjs`、`test/m2/{browser,vision}/broker-domain.mjs` | 4 前端零注入共享同 `brokerPid`、强杀容错与多域共享所有权 |
-| `M2-NATIVE-SHARE` | M2 | `OFFLINE-WIN32-NATIVE` | `test/m2/broker/contracts.mjs`、`test/m2/native/native-share.mjs`、`test/m2/browser/broker-domain.mjs`、`test/m2/transport/http-legacy.mjs` | Win32 管道 ACL、100 票 FIFO、共享 `ProgressFrame` helper 与 WSL2 桥协议 |
+| `M2-NATIVE-SHARE` | M2 | `OFFLINE-WIN32-NATIVE` | `test/m2/broker/contracts.mjs`、`test/m2/native/native-share.mjs`、`test/m2/browser/broker-domain.mjs`、`test/m2/transport/http-legacy.mjs` | Win32 管道 ACL、104 票 FIFO、共享 `ProgressFrame` helper 与 WSL2 桥协议 |
 | `M2-LEAK-60S` | M2 | `OFFLINE-ALL-OS` | `test/m2/broker/contracts.mjs --leak-60s`、`test/m2/integration/leak-60s-framework.mjs` | 60 秒真实子进程与 HTTP 抖动/取消/强杀压测及 ≤10s 零残留回收 |
 | `M2-VISION-WORKFLOW` | M2 | `OFFLINE-ALL-OS` | `test/m2/{vision,workflow,browser}/*`（不含 `b5-coexistence`） | 视觉有界 FIFO 队列、模型校验与浏览器工作流独占回放租约 |
 | `M2-HTTP` | M2 | `OFFLINE-ALL-OS` | `test/m2/transport/{pairing-store,http-legacy,http-modern,diagnostics-ops}.mjs` | 双时代回环 HTTP、配对撤销级联、SSE 重放、多实例诊断（`--strict` 要求 SDK `2.5.0` 实包通过） |
@@ -97,7 +97,7 @@ powershell.exe -NoProfile -Command {
 | Candidate Git SHA | `<40-hex>` |
 | Tarball 文件名与 SHA-256 | `xshu-computer-use-mcp-<version>.tgz` / `<64-hex>` |
 | 验证环境与依赖版本 | OS Build、Node.js、npm、PowerShell 5.1 / 7、Python、可选 SDK `@modelcontextprotocol/server@2.5.0` |
-| 配置与界面基线核对 | 注册表 92 条路径（45 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 7 组高级选项 |
+| 配置与界面基线核对 | 注册表 77 条路径（43 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 7 组高级选项 |
 | `OFFLINE-ALL-OS` 汇总 | `passed / failed / pendingWiring`（签收要求 `failed=0, pendingWiring=0`） |
 | `OFFLINE-WIN32-NATIVE` 汇总 | `passed / failed / skipped(platform)`（Win32 签收要求 `failed=0, pendingWiring=0`） |
 | `LIVE-AUTHORIZED` 汇总 | 逐 `gateId` 记录 `PASS` 或按 §5.5 登记条件 `SKIP` |

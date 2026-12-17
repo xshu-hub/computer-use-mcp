@@ -163,7 +163,7 @@ try {
   } else {
     client = new McpTestClient(process.execPath, [path.join(checkout, 'mcp/server.mjs')], {
       cwd: checkout,
-      env: { ...process.env, NODE_ENV: 'test', WCU_DATA_DIR: dir, WCU_BROKER_MODE: 'off', WCU_TEST_NO_TAKEOVER: '1', WCU_BROWSER_LANE: 'off', WCU_WORK_MODE: 'quiet', WCU_SETTINGS_JSON: undefined, WCU_INDICATOR: '0' },
+      env: { ...process.env, NODE_ENV: 'test', WCU_DATA_DIR: dir, WCU_TEST_DIRECT_ADAPTER: '1', WCU_TEST_NO_TAKEOVER: '1', WCU_BROWSER_LANE: 'off', WCU_WORK_MODE: 'quiet', WCU_SETTINGS_JSON: undefined, WCU_INDICATOR: '0' },
     });
     await client.init();
     await client.call('health', {});

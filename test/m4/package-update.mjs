@@ -17,7 +17,7 @@ import { McpTestClient } from '../mcp-test-client.mjs';
 const tarball = await readFile(process.argv[2]);
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu update '));
 const installDir = path.join(root, 'managed');
-const env = buildZeroInjectionEnv(path.join(root, 'state'), { WCU_BROKER_MODE: 'off' });
+const env = buildZeroInjectionEnv(path.join(root, 'state'), { WCU_TEST_DIRECT_ADAPTER: '1' });
 const startup = loadStartup({ argv: [], env });
 const boot = async () => {
   const client = new McpTestClient(process.execPath, [path.join(installDir, 'mcp/server.mjs')], { env, cwd: root });

@@ -10,7 +10,7 @@ const identity = process.platform === 'win32' || (!process.argv.includes('--posi
   ? await probeWindowsIdentity({ env }) : posixIdentity();
 const startup = loadStartup({ argv: [], env });
 if (env.WCU_BROKER_FIXTURE_ROOT) startup.paths.controlRoot = path.join(env.WCU_BROKER_FIXTURE_ROOT, 'control');
-startup.explicitSharedKeys = ['computerUseEnabled', 'browser.enabled', 'concurrency.desktopMaxWaiters', 'concurrency.desktopQueueTimeoutMs'];
+startup.explicitSharedKeys = ['computerUseEnabled', 'browser.enabled'];
 if (env.WCU_BROKER_FIXTURE_CONFLICT === '1') startup.explicitSharedKeys.push('privacy.discovery');
 const transportInfo = {
   transport: process.argv.includes('--management') ? 'local-control' : 'stdio-legacy',

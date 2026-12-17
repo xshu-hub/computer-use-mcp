@@ -15,7 +15,6 @@ const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-m2-leak-'));
 const configFile = path.join(root, 'config.json');
 await writeFile(configFile, JSON.stringify({
   computerUseEnabled: false, browser: { enabled: true, extension: false },
-  concurrency: { brokerMode: 'auto', desktopMaxWaiters: 1, desktopQueueTimeoutMs: 1000 },
 }));
 const env = buildZeroInjectionEnv(root, { WCU_CONFIG_FILE: configFile });
 const fixture = await brokerFixture(env, root);

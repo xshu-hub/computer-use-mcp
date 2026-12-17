@@ -1,6 +1,6 @@
 # Computer Use MCP 功能与接口清单
 
-本清单记录 181 项功能、47 项设置和 81 个环境变量，共 309 项。编号方便按功能定位实现和测试，空号不参与统计。功能验收要点说明应观察到的行为，工具和配置表列明程序实际使用的接口。
+本清单记录 181 项功能、45 项设置和 81 个环境变量，共 307 项。编号方便按功能定位实现和测试，空号不参与统计。功能验收要点说明应观察到的行为，工具和配置表列明程序实际使用的接口。
 
 ## 工具目录
 
@@ -227,7 +227,7 @@
 
 ## 设置
 
-设置键可用于 `WCU_SETTINGS_JSON`。下面列出 45 个可保存的设置和 2 个预览命令。无配置启动的桌面工作方式见 `C-054`。完整配置包含策略、隐私、并发和模型等 92 个持久化路径，具体字段与默认值见[接口契约](tools/interface-contract.json)。
+设置键可用于 `WCU_SETTINGS_JSON`。下面列出 43 个可保存的设置和 2 个预览命令。无配置启动的桌面工作方式见 `C-054`。完整配置包含策略、隐私、并发和模型等 77 个持久化路径，具体字段与默认值见[接口契约](tools/interface-contract.json)。
 
 | 编号 | 设置键 | 配置路径或用途 | 取值与默认值 |
 | --- | --- | --- | --- |
@@ -268,9 +268,7 @@
 | `CFG-042` | `cursorIndicatorEnabled` | `indicator.cursorEnabled` | 布尔值，默认 `true` |
 | `CFG-043` | `remoteIndicatorVisible` | `indicator.remoteVisible` | 布尔值，默认 `true` |
 | `CFG-044` | `indicatorStopHint` | `indicator.stopHint` | 布尔值，默认 `true` |
-| `CFG-045` | `indicatorText` | `indicator.text` | 文本，最多 120 个字符，默认 `"Computer Use MCP 正在使用你的电脑"` |
 | `CFG-046` | `indicatorPosition` | `indicator.position` | top / bottom，默认 `"top"` |
-| `CFG-047` | `indicatorIdleMs` | `indicator.idleMs` | 200–3000，默认 `800` |
 | `CFG-048` | `stopShortcut` | `control.stopShortcut` | 快捷键，默认 `""` |
 | `CFG-049` | `updateCheck` | `update.check` | 布尔值，默认 `true` |
 | `CFG-050` | `autoUpdate` | `update.auto` | 布尔值，默认 `false` |
@@ -287,23 +285,14 @@
 | --- | --- | --- |
 | `WCU_BROWSER_SESSION` | `concurrency.defaultBrowserSession` | 工作区名，最多 64 个字符，默认 `""` |
 | `WCU_MAX_BROWSER_SESSIONS` | `concurrency.maxBrowserSessions` | 1–32，默认 `8` |
-| `WCU_MAX_TABS_PER_SESSION` | `concurrency.maxTabsPerSession` | 1–32，默认 `8` |
-| `WCU_MAX_TOTAL_TABS` | `concurrency.maxTotalTabs` | 1–128，默认 `32` |
-| `WCU_MAX_BROWSER_PROCESSES` | `concurrency.maxBrowserProcesses` | 1–16，默认 `4` |
-| `WCU_MAX_INFLIGHT_BROWSER` | `concurrency.maxInFlightBrowserCalls` | 1–64，默认 `16` |
-| `WCU_MAX_CONCURRENT_SCREENSHOTS` | `concurrency.maxConcurrentScreenshots` | 1–8，默认 `4` |
-| `WCU_BROWSER_SESSION_IDLE_MS` | `concurrency.browserSessionIdleMs` | 60000–7200000，默认 `600000` |
 | `WCU_NAMED_BROWSER_VISIBILITY` | `concurrency.namedBrowserVisibility` | headless / inherit，默认 `"inherit"` |
 | `WCU_CONCURRENT_SIGNIN_POLICY` | `concurrency.signInPolicy` | share_tabs / ephemeral_context，默认 `"share_tabs"` |
 | `WCU_DESKTOP_CONTENTION` | `concurrency.desktopContentionMode` | smart_queue / fail_fast，默认 `"smart_queue"` |
-| `WCU_DESKTOP_QUEUE_TIMEOUT_MS` | `concurrency.desktopQueueTimeoutMs` | 0–60000，默认 `15000` |
-| `WCU_DESKTOP_MAX_WAITERS` | `concurrency.desktopMaxWaiters` | 0–32，默认 `8` |
 | `WCU_ARM_ESC_FOR_BROWSER` | `failsafe.armEscForBrowser` | 布尔值，默认 `false` |
-| `WCU_BROKER_MODE` | `concurrency.brokerMode` | auto / off，默认 `"auto"` |
 
 ## 环境变量
 
-下表列出 81 个有固定编号的启动、运行和测试变量。内部事件、状态文件和测试开关由对应组件管理。上表中的 15 个并发变量单独验收。接口检查只记录变量名和映射，使用临时数据目录运行。
+下表列出 81 个有固定编号的启动、运行和测试变量。内部事件、状态文件和测试开关由对应组件管理。上表中的 6 个并发变量单独验收。接口检查只记录变量名和映射，使用临时数据目录运行。
 
 | 编号 | 变量 | 用途 | 相关实现 |
 | --- | --- | --- | --- |
@@ -330,8 +319,8 @@
 | `ENV-021` | `WCU_ALLOWED_UPLOAD_ROOTS` | 限定浏览器可上传文件的根目录。 | [config.mjs](../../mcp/config.mjs) |
 | `ENV-022` | `WCU_APPROVAL_SECRET` | 供本地审批流程内部校验使用，不在日志展示值。 | [server.mjs](../../mcp/server.mjs) |
 | `ENV-023` | `WCU_APPROVAL_LEDGER` | 指定本地审批记录文件。 | [data-paths.mjs](../../mcp/data-paths.mjs) |
-| `ENV-024` | `WCU_HOST_PID` | 标识需要保护的控制进程。 | [config.mjs](../../mcp/config.mjs) |
-| `ENV-025` | `WCU_HOST_EXECUTABLE` | 指定应受保护的控制程序路径。 | [config.mjs](../../mcp/config.mjs) |
+| `ENV-024` | `WCU_HOST_PID` | 标识需要保护的控制进程。 | [windows-uia.ps1](../../scripts/windows-uia.ps1) |
+| `ENV-025` | `WCU_HOST_EXECUTABLE` | 指定应受保护的控制程序路径。 | [windows-uia.ps1](../../scripts/windows-uia.ps1) |
 | `ENV-026` | `WCU_HOST_PORTS` | 传递需要隔离的本机服务端口。 | [policy.mjs](../../mcp/policy.mjs) |
 | `ENV-027` | `WCU_HOST_PORT_FILE` | 指定本机服务端口登记文件。 | [data-paths.mjs](../../mcp/data-paths.mjs) |
 | `ENV-033` | `WCU_BACKGROUND_DESKTOP` | 标识后台桌面工作进程。 | [server.mjs](../../mcp/server.mjs) |

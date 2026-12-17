@@ -136,9 +136,9 @@ function llmConfigFields(config) {
 }
 
 export function resolveLlmConfig(config, { env = process.env, controlRoot } = {}) {
-  const { provider, endpoint, model, credentialRef, maxTokens, timeoutMs } = llmConfigFields(config);
+  const { provider, endpoint, model, credentialRef } = llmConfigFields(config);
   const parsed = parseLlmEndpoint(endpoint);
-  const result = { provider, endpoint, model, maxTokens, timeoutMs, getCredential: () => '' };
+  const result = { provider, endpoint, model, getCredential: () => '' };
   if (provider === 'off') return Object.freeze(result);
   if (!parsed || !model) throw llmConfigError('llm.endpoint and llm.model are required for the selected provider.');
   if (!credentialRef && !parsed.loopback) throw llmConfigError('A credential reference is required for a remote endpoint.');
@@ -426,15 +426,6 @@ function extractDedicatedEnvOverrides(env = {}, notices = []) {
   if (env.WCU_ALLOWED_UPLOAD_ROOTS !== undefined && env.WCU_ALLOWED_UPLOAD_ROOTS !== '') {
     entries['browser.allowedUploadRoots'] = parsePipeList(env.WCU_ALLOWED_UPLOAD_ROOTS);
   }
-  if (env.WCU_HOST_PID !== undefined && env.WCU_HOST_PID !== '') {
-    const pid = Number(String(env.WCU_HOST_PID).trim());
-    if (Number.isSafeInteger(pid) && pid >= 1 && pid <= 2147483647) {
-      entries['guard.hostPid'] = pid;
-    } else {
-      notices.push(`Ignored invalid WCU_HOST_PID=${JSON.stringify(env.WCU_HOST_PID)}`);
-    }
-  }
-  setText('WCU_HOST_EXECUTABLE', 'guard.hostExecutable');
 
   // Browser overrides.
   setEnum('WCU_BROWSER_APP', 'browser.app');
@@ -836,7 +827,7 @@ export function projectConfigToEnv(config, {
   platform = process.platform,
   windowsBackend = true,
 } = {}) {
-  const normalized = config?.tools ? config : normalizeConfig(config);
+  const normalized = normalizeConfig(config, { preserveAutoPreset: true });
   const settings = projectedSettings ?? nestedToFlatSettings(normalized);
   const toolMode = settings.toolPreset === 'lazy' || (settings.toolPreset === 'custom' && settings.mode === 'lazy' && env.WCU_ENABLED_TOOLS && env.WCU_TOOL_MODE === 'lazy')
     ? 'lazy' : settings.mode === 'lite' ? 'lite' : 'full';
@@ -874,12 +865,12 @@ export function projectConfigToEnv(config, {
   if (normalized.browser.downloadsDir) out.WCU_BROWSER_DOWNLOADS = normalized.browser.downloadsDir;
   if (normalized.browser.cdpUrl) out.WCU_BROWSER_CDP_URL = normalized.browser.cdpUrl;
   if (normalized.browser.bidiUrl) out.WCU_BROWSER_BIDI_URL = normalized.browser.bidiUrl;
-  if (normalized.guard.hostPid || normalized.guard.protectParentHost) out.WCU_HOST_PID = String(normalized.guard.hostPid ?? process.ppid);
-  if (normalized.guard.hostExecutable) out.WCU_HOST_EXECUTABLE = normalized.guard.hostExecutable;
+  if (normalized.guard.protectParentHost) out.WCU_HOST_PID = String(runtime.hostPid ?? process.ppid);
+  if (runtime.hostExecutable) out.WCU_HOST_EXECUTABLE = runtime.hostExecutable;
   if (normalized.vision.python) out.WCU_VISION_PYTHON = normalized.vision.python;
   if (normalized.vision.fallbackMode) out.WCU_VISION_FALLBACK_MODE = normalized.vision.fallbackMode;
 
-  // 15 concurrency environment overrides.
+  // Concurrency environment overrides.
   for (const [envName, dotPath] of Object.entries(CONCURRENCY_ENV_MAP)) {
     const val = getConfigByPath(normalized, dotPath);
     if (typeof val === 'boolean') out[envName] = val ? '1' : '0';
@@ -908,6 +899,19 @@ export function validateConfigObject(raw) {
     return { valid: false, errors: ['Configuration must be a JSON object'], config: null };
   }
   try {
+    for (const [key, value] of Object.entries(raw)) {
+      if (normalizeConfigPathAlias(key)) continue;
+      if (!CONFIG_PATHS.some(path => path.startsWith(key + '.')) ||
+          !value || typeof value !== 'object' || Array.isArray(value)) {
+        errors.push('Unknown configuration key: ' + key);
+        continue;
+      }
+      for (const name of Object.keys(value)) {
+        const path = key + '.' + name;
+        if (!Object.hasOwn(CONFIG_SCHEMA, path)) errors.push('Unknown configuration key: ' + path);
+      }
+    }
+    if (errors.length) return { valid: false, errors, config: null };
     const config = normalizeConfig(raw);
     return { valid: true, errors: [], config };
   } catch (error) {
@@ -1030,7 +1034,6 @@ export function redactedConfigSummary(config) {
     if (keys.length === 2 && keys[0] === 'llm') {
       // The reference is a fixed schema selector. Credential contents are never in config.
       if (keyName === 'credentialRef' && ['', 'env:WCU_LLM_API_KEY', 'file:llm-key'].includes(node)) return node;
-      if (keyName === 'maxTokens' && Number.isInteger(node) && node >= 1 && node <= 4096) return node;
     }
     const lower = keyName.toLowerCase();
     for (const token of REDACTED_KEYS) {

@@ -47,7 +47,7 @@ function makeSubprocessEnv(dir, extra = {}) {
     WCU_TEST_NO_TAKEOVER: '1',
     WCU_INDICATOR: '0',
     WCU_BROWSER_LANE: 'off',
-    WCU_BROKER_MODE: 'off',
+    WCU_TEST_DIRECT_ADAPTER: '1',
     ...extra,
   };
 }

@@ -198,8 +198,7 @@ try {
   assert.deepEqual(dispatchedLocal, [true, false]);
   await wsl.close();
 
-  await writeFile(configFile, JSON.stringify({ computerUseEnabled: false, browser: { enabled: true },
-    concurrency: { brokerMode: 'off' } }));
+  await writeFile(configFile, JSON.stringify({ computerUseEnabled: false, browser: { enabled: true } }));
   const execute = createBrokerDesktopExecutor({ startup: startup(), services: {
     direct: true, config: { current: () => startup() }, desktop: {
       runTransaction() { assert.fail('local wait acquired desktop'); },
@@ -276,8 +275,7 @@ try {
     assert.equal(bobDelta.base, bobTree.treeId);
     assert.equal(bobDelta.fallback, undefined);
   } finally { await scopedDesktop.close(); }
-  await writeFile(configFile, JSON.stringify({ computerUseEnabled: false, browser: { enabled: true },
-    concurrency: { brokerMode: 'off' } }));
+  await writeFile(configFile, JSON.stringify({ computerUseEnabled: false, browser: { enabled: true } }));
 
   // The real process uses the application and management entry points directly.
   const server = fileURLToPath(new URL('../../../mcp/server.mjs', import.meta.url));
@@ -299,8 +297,8 @@ try {
     const receipt = (await sendControlCommand({ controlRoot, action: 'diagnostics.recent', env })).result;
     assert.deepEqual(receipt.calls.map(call => call.tool), ['wait', 'health']);
     assert.ok(receipt.calls.every(call => call.outcome === 'ok' && Number.isFinite(call.durationMs)));
-    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'config', 'get', 'concurrency.brokerMode'], { cwd: root, env });
-    assert.equal(JSON.parse(stdout).value, 'off');
+    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'config', 'get', 'browser.enabled'], { cwd: root, env });
+    assert.equal(JSON.parse(stdout).value, true);
     await assert.rejects(promisify(execFile)(process.execPath, [cli, 'serve', '--http', '--host=localhost'], { cwd: root, env }),
       error => /--host must be 127\.0\.0\.1 or ::1/.test(error.stderr));
     await assert.rejects(promisify(execFile)(process.execPath, [server, '--http', '--stdio'], { cwd: root, env }),

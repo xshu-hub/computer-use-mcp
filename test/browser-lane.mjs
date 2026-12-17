@@ -66,7 +66,7 @@ const profiles = realpathSync.native(await mkdtemp(path.join(os.tmpdir(), 'wcu-b
 const foreground = () => Number(spawnSync('powershell.exe', ['-NoProfile', '-Command',
   "Add-Type -Name Fg -Namespace W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern System.IntPtr GetForegroundWindow();'; [W.Fg]::GetForegroundWindow().ToInt64()"], { encoding: 'utf8', windowsHide: true }).stdout.trim());
 const steps = [];
-const mode = process.env.WCU_BROKER_MODE ?? 'off';
+const mode = process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off';
 const agentFixture = await browserFixture(mode, { WCU_BROWSER_PROFILE: profiles, WCU_ALLOWED_UPLOAD_ROOTS: profiles });
 const client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], { env: agentFixture.env });
 async function call(tool, args, { error } = {}) {

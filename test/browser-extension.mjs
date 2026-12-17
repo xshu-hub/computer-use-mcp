@@ -561,7 +561,7 @@ try {
   // The toolbar's Stop button interrupts the running MCP tool and the rest of the turn.
   lane.close(); lane = null;
   const { McpTestClient } = await import('./mcp-test-client.mjs');
-  const serverFixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off', {
+  const serverFixture = await browserFixture(process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off', {
     LOCALAPPDATA: fakeLocal, WCU_BROWSER_APP: 'edge',
     WCU_SETTINGS_JSON: JSON.stringify({ browserExtension: true }), WCU_BROWSER_EXTENSION_SETUP: '0',
     WCU_BROWSER_EXTENSION_PIPE: pipe, WCU_BROWSER_EXTENSION_SECRET_FILE: secretFile,

@@ -7,7 +7,7 @@
 //      <= 1 vision queue per real backend.
 //   4. Hard-kill resilience: SIGKILL 1 real frontend -> remaining N-1 frontends keep
 //      the exact same brokerPid/brokerGeneration and dead frontend scope is reclaimed.
-//   5. brokerMode=off isomorphism: brokerPid === null while keeping equivalent semantics.
+//   5. direct adapter isomorphism: brokerPid === null while keeping equivalent semantics.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -198,15 +198,15 @@ export async function assertSurvivesFrontendHardKill({
 }
 
 export function assertOffModeIsomorphism({ offProbe, brokerProbe }) {
-  assert.equal(offProbe?.brokerPid ?? null, null, 'brokerMode=off must report brokerPid === null');
+  assert.equal(offProbe?.brokerPid ?? null, null, 'direct adapter must report brokerPid === null');
   assert.ok(
     Number.isInteger(brokerProbe?.brokerPid) && brokerProbe.brokerPid > 0,
-    'brokerMode=auto must report a positive brokerPid',
+    'automatic broker must report a positive brokerPid',
   );
   assert.equal(
     offProbe?.toolResultOk,
     brokerProbe?.toolResultOk,
-    'brokerMode=off and brokerMode=auto must produce isomorphic tool outcomes',
+    'direct adapter and automatic broker must produce isomorphic tool outcomes',
   );
   return { isomorphic: true };
 }

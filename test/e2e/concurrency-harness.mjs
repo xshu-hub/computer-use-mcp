@@ -152,8 +152,8 @@ export function capabilityMetrics(report, { negatives = false } = {}) {
     return { negativeCases };
   }
   const required = {
-    covered: 309, total: 309, tools: 26, browserSessionTools: 20, settings: 47,
-    configPaths: 92, concurrencyOverrides: 15, startupModes: 10,
+    covered: 307, total: 307, tools: 26, browserSessionTools: 20, settings: 45,
+    configPaths: 77, concurrencyOverrides: 6, startupModes: 10,
   };
   for (const [name, expected] of Object.entries(required)) {
     if (report[name] !== expected) throw new Error(`Incomplete capability coverage for ${name}: expected ${expected}, got ${report[name]}.`);
@@ -306,7 +306,7 @@ export function cleanTestEnv(baseEnv = process.env, overrides = {}) {
   return {
     ...env,
     NODE_ENV: 'test',
-    WCU_BROKER_MODE: 'off',
+    WCU_TEST_DIRECT_ADAPTER: '1',
     WCU_TEST_NO_TAKEOVER: '1',
     WCU_INDICATOR: '0',
     WCU_BROWSER_HEADLESS: '1',

@@ -39,7 +39,7 @@ try {
     vision: { enabled: true, python: process.env.PYTHON || 'python', device: 'cpu' },
   }));
   const env = buildZeroInjectionEnv(root, {
-    WCU_CONFIG_FILE: setup, WCU_BROKER_MODE: 'auto', WCU_BROWSER_LANE: 'on',
+    WCU_CONFIG_FILE: setup, WCU_TEST_DIRECT_ADAPTER: '0', WCU_BROWSER_LANE: 'on',
     WCU_BROWSER_EXTENSION_PIPE: pipe, WCU_BROWSER_EXTENSION_SECRET_FILE: secretFile,
     PYTHONPATH: site, WCU_VISION_TRACE_FILE: traceFile, WCU_VISION_DEVICE: 'cpu',
   });

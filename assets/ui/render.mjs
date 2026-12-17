@@ -8,7 +8,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { withChromium } from '../chromium.mjs';
 import { buildUiSchemaDescriptor, createLocalUiServer, loadUiStrings } from '../../mcp/management-ui.mjs';
-import { indicatorText } from '../../mcp/overlay-strings.mjs';
 import { DEFAULT_CONFIG } from '../../mcp/settings-schema.mjs';
 import { getConfigByPath, normalizeConfig } from '../../mcp/settings.mjs';
 
@@ -152,7 +151,6 @@ async function renderLocale(visit, locale, images) {
   console.log('Rendering management settings (' + locale + ')');
   const strings = loadUiStrings(locale);
   const config = normalizeConfig(DEFAULT_CONFIG);
-  config.indicator.text = indicatorText(config.indicator.text, locale);
   await visit(locale, {
     principal: 'local-user:documentation',
     async invoke({ command }) {

@@ -43,7 +43,7 @@ const modes = {
 async function observe(mode) {
   const env = {
     ...clean, NODE_ENV: 'test', WCU_DATA_DIR: path.join(scratch, mode),
-    WCU_RUN_LIVE_DESKTOP: '0', WCU_TEST_NO_TAKEOVER: '1', WCU_BROKER_MODE: 'off',
+    WCU_RUN_LIVE_DESKTOP: '0', WCU_TEST_NO_TAKEOVER: '1',
     WCU_BROWSER_EXTENSION_SETUP: '0', WCU_LEARNING_MODE: 'auto', ...modes[mode]
   };
   const client = new McpTestClient(process.execPath, [path.join(root, 'mcp', 'server.mjs')], { cwd: root, env });
@@ -164,22 +164,16 @@ try {
       WCU_WORK_MODE: 'fast', WCU_BROWSER_HEADLESS: '1', WCU_LEARNING_MODE: 'off',
       WCU_BROWSER_SIGNIN_MODE: 'allowlist', WCU_BROWSER_SIGNIN_ISOLATION: 'shared',
       WCU_BROWSER_SESSION: 'Orders.batch-2', WCU_MAX_BROWSER_SESSIONS: '3',
-      WCU_MAX_TABS_PER_SESSION: '5', WCU_MAX_TOTAL_TABS: '23',
-      WCU_MAX_BROWSER_PROCESSES: '2', WCU_MAX_INFLIGHT_BROWSER: '13',
-      WCU_MAX_CONCURRENT_SCREENSHOTS: '1', WCU_BROWSER_SESSION_IDLE_MS: '120000',
       WCU_NAMED_BROWSER_VISIBILITY: 'inherit', WCU_CONCURRENT_SIGNIN_POLICY: 'ephemeral_context',
-      WCU_DESKTOP_CONTENTION: 'fail_fast', WCU_DESKTOP_QUEUE_TIMEOUT_MS: '4000',
-      WCU_DESKTOP_MAX_WAITERS: '7', WCU_ARM_ESC_FOR_BROWSER: '1', WCU_BROKER_MODE: 'off',
+      WCU_DESKTOP_CONTENTION: 'fail_fast',
+      WCU_ARM_ESC_FOR_BROWSER: '1',
       WCU_ENABLED_TOOLS: JSON.stringify(custom)
     }),
     invalid: probe({
       WCU_BROWSER_SESSION: '.invalid', WCU_MAX_BROWSER_SESSIONS: '0',
-      WCU_MAX_TABS_PER_SESSION: '33', WCU_MAX_TOTAL_TABS: '129',
-      WCU_MAX_BROWSER_PROCESSES: '17', WCU_MAX_INFLIGHT_BROWSER: '65',
-      WCU_MAX_CONCURRENT_SCREENSHOTS: '9', WCU_BROWSER_SESSION_IDLE_MS: '59999',
       WCU_NAMED_BROWSER_VISIBILITY: 'invalid', WCU_CONCURRENT_SIGNIN_POLICY: 'invalid',
-      WCU_DESKTOP_CONTENTION: 'invalid', WCU_DESKTOP_QUEUE_TIMEOUT_MS: '-1',
-      WCU_DESKTOP_MAX_WAITERS: '33', WCU_ARM_ESC_FOR_BROWSER: 'invalid', WCU_BROKER_MODE: 'invalid',
+      WCU_DESKTOP_CONTENTION: 'invalid',
+      WCU_ARM_ESC_FOR_BROWSER: 'invalid',
     })
   };
   console.log(JSON.stringify({

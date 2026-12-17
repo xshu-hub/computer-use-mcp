@@ -60,7 +60,7 @@ async function exercise(mode, count, cliFile = false) {
   await mkdir(data);
   await writeFile(path.join(data, 'synthetic.png'), png);
   const env = buildZeroInjectionEnv(data, {
-    WCU_M2_FIXTURE_DIR: data, WCU_BROKER_MODE: mode, WCU_BROWSER_LANE: 'on',
+    WCU_M2_FIXTURE_DIR: data, WCU_TEST_DIRECT_ADAPTER: mode === 'off' ? '1' : '0', WCU_BROWSER_LANE: 'on',
     WCU_BROWSER_HEADLESS: '1', WCU_BROWSER_ATTACH_USER: '0', WCU_TOOL_MODE: 'full',
     WCU_TEST_HELD_LIMIT_MS: '250', WCU_TEST_FULLSCREEN_LIMIT_MS: '250',
   });

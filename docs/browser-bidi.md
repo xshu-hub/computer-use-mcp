@@ -50,7 +50,7 @@
 
 ### 截图缩放与并发配额
 
-- `screenshot` 与带图 `snapshot`（`includeScreenshot: true`）均计入当前浏览器的 `concurrency.maxConcurrentScreenshots` 并发配额（默认 4）。
+- `screenshot` 与带图 `snapshot`（`includeScreenshot: true`）均计入当前浏览器的 并发配额（每个浏览器最多同时处理 4 个请求）。
 - `maxWidth` 默认 `1600`，有效范围 `0–7680`；设为 `0` 返回原图。超出宽度时，服务端在本地按比例缩放 PNG（见 [browser-png.mjs](../mcp/browser-png.mjs)），不改变页面视口或滚动位置，返回的 `width`、`height` 为编码后的 PNG 实际尺寸。继续使用元素 ID 与页面交互。
 - 本地缩放支持非隔行 8 位 RGB / RGBA PNG；若外部浏览器返回其他编码，会报错 `BROWSER_SCREENSHOT_FORMAT`，可改传 `maxWidth: 0` 获取原图。
 - 快速概览可尝试 `maxWidth: 320`，但文字抗锯齿可能增加颜色数，缩小宽度不保证 PNG 字节数必然更小。设置 `imageMode="file"`（`WCU_IMAGE_MODE=file`）可改为本地文件交付，避免在工具响应中内联图片。

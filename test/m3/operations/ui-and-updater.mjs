@@ -90,7 +90,7 @@ function makeEnv(dir, extra = {}) {
     WCU_TEST_NO_TAKEOVER: '1',
     WCU_INDICATOR: '0',
     WCU_BROWSER_LANE: 'off',
-    WCU_BROKER_MODE: 'off',
+    WCU_TEST_DIRECT_ADAPTER: '1',
     ...extra,
   };
 }
@@ -363,7 +363,7 @@ try {
       assert.equal(loc0.locale, 'zh');
       const schemaZh = await (await fetch(`${ui.url}/api/schema?locale=zh`, { headers: apiHeaders })).json();
       assert.equal(schemaZh.ok, true);
-      assert.ok(schemaZh.count === 92, `Expected full schema + 6 llm.* keys, got ${schemaZh.count}`);
+      assert.ok(schemaZh.count === 77, `Expected full schema + 4 llm.* keys, got ${schemaZh.count}`);
 
       const locSwitched = await (await fetch(`${ui.url}/api/locale`, {
         method: 'POST',
@@ -379,7 +379,7 @@ try {
       const enProgMode = schemaEn.fields.find(f => f.path === 'overlay.progressMode');
       assert.deepEqual(enProgMode.values, ['source', 'summary']);
       assert.notEqual(zhProgMode.label, enProgMode.label, 'Schema labels must localize between zh and en');
-      for (const llmPath of ['llm.provider', 'llm.endpoint', 'llm.model', 'llm.credentialRef', 'llm.maxTokens', 'llm.timeoutMs']) {
+      for (const llmPath of ['llm.provider', 'llm.endpoint', 'llm.model', 'llm.credentialRef']) {
         assert.ok(schemaEn.fields.some(f => f.path === llmPath), `Schema must expose ${llmPath}`);
       }
 
@@ -425,7 +425,7 @@ try {
         ['query-string-rejected', { provider: 'openai-compatible', endpoint: 'https://api.example.com/v1/chat?key=1', model: 'm1', credentialRef: 'file:llm-key' }, 400],
         ['userinfo-rejected', { provider: 'openai-compatible', endpoint: 'https://user:pass@api.example.com/v1/chat', model: 'm1', credentialRef: 'file:llm-key' }, 400],
         ['remote-https-missing-cred', { provider: 'openai-compatible', endpoint: 'https://api.example.com/v1/chat/completions', model: 'm1', credentialRef: '' }, 400],
-        ['remote-https-with-file-cred', { provider: 'openai-compatible', endpoint: 'https://api.example.com/v1/chat/completions', model: 'm1', credentialRef: 'file:llm-key', maxTokens: 512, timeoutMs: 8000 }, 200],
+        ['remote-https-with-file-cred', { provider: 'openai-compatible', endpoint: 'https://api.example.com/v1/chat/completions', model: 'm1', credentialRef: 'file:llm-key' }, 200],
       ]) {
         const res = await fetch(`${ui.url}/api/wizards/llm`, {
           method: 'POST',

@@ -7,7 +7,6 @@ import {
   CONFIG_PATHS,
   CONCURRENCY_ENV_MAP,
   DEFAULT_CONFIG,
-  STANDALONE_INDICATOR_DEFAULTS,
 } from '../mcp/settings-schema.mjs';
 import {
   normalizeConfig,
@@ -20,9 +19,9 @@ import {
 
 assert.deepEqual(normalizeSettings({}).enabledTools, TOOL_NAMES);
 assert.equal(DEFAULT_SETTINGS.taskListMode, 'auto');
-assert.equal(DEFAULT_SETTINGS.indicatorText, STANDALONE_INDICATOR_DEFAULTS.zh);
-assert.equal(CONFIG_PATHS.length, 92);
-assert.equal(Object.keys(CONCURRENCY_ENV_MAP).length, 15);
+assert.equal(DEFAULT_SETTINGS.indicatorText, undefined);
+assert.equal(CONFIG_PATHS.length, 77);
+assert.equal(Object.keys(CONCURRENCY_ENV_MAP).length, 6);
 for (const key of ['showChatControls', 'chatDefaultSince', 'compactWindowEnabled', 'communityNote', 'resumeToken']) {
   assert.ok(!Object.hasOwn(SETTINGS_SCHEMA, key));
 }
@@ -82,7 +81,7 @@ assert.equal(staleCfg.repaired.length, 2);
 
 const roundTrip = nestedToFlatSettings(DEFAULT_CONFIG);
 assert.equal(roundTrip.browserApp, DEFAULT_SETTINGS.browserApp);
-assert.equal(roundTrip.indicatorText, DEFAULT_SETTINGS.indicatorText);
+assert.equal(roundTrip.indicatorText, undefined);
 
 console.log(JSON.stringify({
   passed: true,

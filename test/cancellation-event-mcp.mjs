@@ -42,7 +42,7 @@ while ($null -ne ($line=[Console]::ReadLine())) {
   await writeFile(configFile, JSON.stringify({ browser: { enabled: false }, policy: { approvalMode: 'full-access' } }));
   client = new McpTestClient(process.execPath, [path.join(root, 'mcp/server.mjs')], {
     env: { ...process.env, NODE_ENV: 'test', WCU_TEST_NATIVE_FIXTURE: randomBytes(16).toString('hex'),
-      WCU_CONFIG_FILE: configFile, WCU_DATA_DIR: root, WCU_BROKER_MODE: 'off', WCU_TEST_NO_TAKEOVER: '1' },
+      WCU_CONFIG_FILE: configFile, WCU_DATA_DIR: root, WCU_TEST_DIRECT_ADAPTER: '1', WCU_TEST_NO_TAKEOVER: '1' },
   });
   await client.init(15000);
   const requestId = client.next;

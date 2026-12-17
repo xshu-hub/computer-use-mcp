@@ -36,7 +36,7 @@ const writeJson = (file, value) => writeFile(file, JSON.stringify(value));
 
 async function fixtureEnv(dir, config = {}, overrides = {}) {
   await mkdir(dir, { recursive: true });
-  const env = buildZeroInjectionEnv(dir, { WCU_BROKER_MODE: 'off', ...overrides });
+  const env = buildZeroInjectionEnv(dir, { WCU_TEST_DIRECT_ADAPTER: '1', ...overrides });
   await writeJson(path.join(dir, 'config.json'), {
     computerUseEnabled: false,
     browser: { enabled: true, visible: false, extension: false, attachUser: false },
@@ -127,12 +127,11 @@ async function verifyUi(cli, dir, endpoint) {
     }
     assert.notEqual(en.fields.find(f => f.path === 'overlay.progressMode').label,
       zh.fields.find(f => f.path === 'overlay.progressMode').label);
-    const llm = { endpoint, model: 'offline-ui', credentialRef: 'env:WCU_LLM_API_KEY', maxTokens: 768,
-      timeoutMs: 5000, provider: 'openai-compatible' };
+    const llm = { endpoint, model: 'offline-ui', credentialRef: 'env:WCU_LLM_API_KEY', provider: 'openai-compatible' };
     const entries = Object.entries(llm).map(([name, value]) => ({ path: 'llm.' + name, value }));
     for (const entry of entries) assert.equal(en.fields.find(f => f.path === entry.path)?.writable, true, entry.path);
     assert.equal((await api('/api/wizards/llm', { op: 'validate', llm })).ok, true);
-    assert.equal((await api('/api/config', { op: 'batch-set', entries })).applied.length, 6);
+    assert.equal((await api('/api/config', { op: 'batch-set', entries })).applied.length, 4);
     assert.deepEqual((await api('/api/config')).config.llm, llm);
     assert.deepEqual((await readJson(path.join(dir, 'config.json'))).llm, llm);
     assert.deepEqual(cliCommand(cli, env, ['config', 'show']).config.llm, llm);

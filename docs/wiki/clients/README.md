@@ -90,7 +90,7 @@
 运行 `cu-mcp ui`（或在源码目录运行 `node .\mcp\cli.mjs ui`）打开本机环回管理页：
 
 - 界面将日常选项组织为 4 组常用设置（首页只展示桌面和浏览器两个开关），并提供可搜索的高级设置视图；
-- 完整配置接口与 schema 保留全部 92 条配置路径，可与 `cu-mcp config show / get / set / validate / reset` 协同使用；
+- 完整配置接口与 schema 保留全部 77 条配置路径，可与 `cu-mcp config show / get / set / validate / reset` 协同使用；
 - 自我学习（`learning.mode`）默认关闭，设为 `auto` 后记录脱敏操作摘要并按条件复盘。
 
 完整工具契约、安全策略与 6 项内置 Wiki 资源说明见 [Home.md](../Home.md)、[mcp-tools.md](../mcp-tools.md) 与 [safety.md](../safety.md)。

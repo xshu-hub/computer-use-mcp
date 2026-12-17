@@ -10,7 +10,7 @@ const page = createServer((_request, response) => {
 page.listen(0, '127.0.0.1');
 await once(page, 'listening');
 try {
-  await withStandaloneSession({ env: { WCU_TEST_LEGACY_BACKEND: '1', WCU_BROKER_MODE: 'off', WCU_COMPUTER_USE_ENABLED: '0',
+  await withStandaloneSession({ env: { WCU_TEST_LEGACY_BACKEND: '1', WCU_TEST_DIRECT_ADAPTER: '1', WCU_COMPUTER_USE_ENABLED: '0',
     WCU_BROWSER_ATTACH_USER: '0', WCU_BROWSER_HEADLESS: '1',
     WCU_SETTINGS_JSON: JSON.stringify({ concurrency: { defaultBrowserSession: 'Series-A' } }) } }, async ({ client, control }) => {
     await control('session.begin', { turn: 21 });

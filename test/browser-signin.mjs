@@ -67,7 +67,7 @@ const browsersOn = dir => Number(execFileSync('powershell.exe', ['-NoProfile', '
 try {
   async function server(env = {}) {
     const client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], {
-      env: { ...process.env, LOCALAPPDATA: local, WCU_DATA_DIR: path.dirname(agentDir), WCU_BROKER_MODE: 'off',
+      env: { ...process.env, NODE_ENV: 'test', LOCALAPPDATA: local, WCU_DATA_DIR: path.dirname(agentDir), WCU_TEST_DIRECT_ADAPTER: '1',
         WCU_BROWSER_HEADLESS: '1', WCU_BROWSER_PROFILE: '', WCU_BROWSER_APP: 'edge', ...env }
     });
     clients.push(client);

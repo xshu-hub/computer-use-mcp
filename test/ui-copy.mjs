@@ -37,7 +37,7 @@ const requiredM3Keys = [
   'sectionTools', 'sectionPolicy', 'sectionConcurrency', 'sectionPrivacy', 'sectionFailsafe', 'sectionGuard',
   'sectionGeneral', 'sectionBrowser', 'sectionExtension',
   'sectionVision', 'sectionLlm', 'sectionOverlay', 'sectionUpdate',
-  'llmProvider', 'llmEndpoint', 'llmModel', 'llmCredentialRef', 'llmMaxTokens', 'llmTimeoutMs',
+  'llmProvider', 'llmEndpoint', 'llmModel', 'llmCredentialRef',
   'overlayLayoutTitle', 'overlayProgressPreviewBtn', 'progressModeSource', 'progressModeSummary',
   'updateStageBtn', 'updateApplyBtn', 'updateRollbackBtn', 'updateStatusBtn', 'updateAutoDisabledNote',
 ];
@@ -142,7 +142,7 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
   const all = schema.advanced.flatMap(s => s.paths);
   assert.equal(all.length, 31);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(schema.fields.length, 92);
+  assert.equal(schema.fields.length, 77);
   assert.ok(all.every(key => schema.fields.some(f => f.path === key)));
   assert.deepEqual(fieldPaths((await open('changed')).actual), []);
   assert.equal(ids.length, 7);
@@ -194,10 +194,10 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
   await set('#settings-search', 'concurrency.maxBrowserSessions');
   await waitFor('.field-row[data-path="concurrency.maxBrowserSessions"]');
   assert.deepEqual(fieldPaths(await inspect()), ['concurrency.maxBrowserSessions']);
-  await set('#settings-search', 'desktopQueue');
+  await set('#settings-search', 'protectParent');
   assert.deepEqual(fieldPaths(await inspect()), []);
-  await set('#settings-search', 'concurrency.desktopQueueTimeoutMs');
-  assert.deepEqual(fieldPaths(await inspect()), ['concurrency.desktopQueueTimeoutMs']);
+  await set('#settings-search', 'guard.protectParentHost');
+  assert.deepEqual(fieldPaths(await inspect()), ['guard.protectParentHost']);
   await set('#settings-search', '');
   await waitFor('.field-row[data-path="browser.downloadsDir"]');
   assert.equal((await inspect()).section, 'extension');

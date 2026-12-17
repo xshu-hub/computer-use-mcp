@@ -139,9 +139,9 @@ flowchart TD
 
 ### 5.2 本机 Windows Broker 与直连模式权衡
 
-| 维度 | `concurrency.brokerMode: "auto"`（默认） | `concurrency.brokerMode: "off"` |
+| 维度 | 自动协调 | 内部直连适配器 |
 | --- | --- | --- |
-| 适用场景 | 多 stdio 进程、HTTP 多会话、Windows/WSL2 混合并发 | 单进程隔离运行、离线直连排障 |
+| 适用场景 | 多 stdio 进程、HTTP 多会话、Windows/WSL2 混合并发 | 离线等价性测试与限定降级 |
 | 选主与传输 | 通过与 [scripts/win-ipc-bridge.ps1](../../scripts/win-ipc-bridge.ps1) 共用 C# 源码的 `wcu-ipc-netfx.exe` 解析 Windows 令牌三元组 `{windowsSid, logonSessionId, sessionId}` 的 `identityKey`，以 Named Mutex `Local\WCU-Broker-v1-<key>` 与 Job 监督唯一选主，发布 `\\.\pipe\wcu-broker-v1-<key>`（UTF-8 NDJSON，单帧上限 36 MiB） | 进程内实例化同一套域 Handler（`createLocalDomainAdapter`），仍走 Windows 原生互斥锁与 `StopLedger` |
 | 认证与配置一致 | 一次性 5s 挑战 nonce + HMAC-SHA256 `transportProof`（密钥 `<controlRoot>/broker/frontend.key`）；管理角色额外校验本代 `management.token`；启动与重连核对共享配置指纹，显式冲突报 `WCU_BROKER_CONFIG_CONFLICT` | 读取本进程已提交配置快照，通过同一 `subscribeConfig` 推送热收紧门禁 |
 | 共享资源收益 | 多前端共享单一 MV3 扩展管道、单个人 CDP 连接、严格 FIFO 桌面队列、唯一 `ProgressFrame` 与每后端一台串行视觉解析器 | 跨进程无法共享单一 MV3 扩展监听端与个人 CDP 进程内状态 |
@@ -272,8 +272,8 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 ### 8.3 配置注册表与热更新
 
-- **完整注册表（[mcp/settings-schema.mjs](../../mcp/settings-schema.mjs)）**：包含 **92 个规范配置路径**（`CONFIG_SCHEMA` / `CONFIG_PATHS`），覆盖桌面、会话、视觉、浏览器（19 项）、浮窗与提示（17 项）、工具目录（3 项）、策略与隐私（13 项）、宿主防护（3 项）、急停（2 项）、并发与 Broker（14 项）、外部 LLM（6 项）、学习与更新（5 项）等全部能力；同时保留 45 项持久化 + 2 项临时预览令牌的客户端平铺兼容映射（`SETTINGS_SCHEMA`）。
-- **加载优先级（低 → 高）**：Schema 默认值 → `config.json`（`--config` > `WCU_CONFIG_FILE` > 默认数据根目录）→ `WCU_SETTINGS_JSON` → 专用 `WCU_*` 环境变量（含 15 项并发覆写 `CONCURRENCY_ENV_MAP`）→ 显式 CLI 参数 → 受管锁定 `policy.lockedSettings`（全量 `config reset` 保留锁定项及锁定值，环境投影显式清空被锁空白名单）。
+- **完整注册表（[mcp/settings-schema.mjs](../../mcp/settings-schema.mjs)）**：包含 **77 个规范配置路径**（`CONFIG_SCHEMA` / `CONFIG_PATHS`），覆盖桌面、会话、视觉、浏览器（19 项）、浮窗与提示（15 项）、工具目录（3 项）、策略与隐私（13 项）、宿主防护（1 项）、急停（2 项）、并发（5 项）、外部 LLM（4 项）、学习与更新（5 项）等全部能力；同时保留 43 项持久化 + 2 项临时预览令牌的客户端平铺兼容映射（`SETTINGS_SCHEMA`）。
+- **加载优先级（低 → 高）**：Schema 默认值 → `config.json`（`--config` > `WCU_CONFIG_FILE` > 默认数据根目录）→ `WCU_SETTINGS_JSON` → 专用 `WCU_*` 环境变量（含 6 项并发覆写 `CONCURRENCY_ENV_MAP`）→ 显式 CLI 参数 → 受管锁定 `policy.lockedSettings`（全量 `config reset` 保留锁定项及锁定值，环境投影显式清空被锁空白名单）。
 - **热重载与同步门禁（[mcp/config.mjs](../../mcp/config.mjs)、[mcp/broker.mjs](../../mcp/broker.mjs)）**：
   - 普通配置改动默认 **700ms 防抖**监听，合并并发候选并绑定各自代次应答，已提交快照经 `ConfigProvider` 与 Broker `config` 主题同步至所有订阅者与 `BrowserLane`。
   - 检测到登录白名单收紧或工作方式切换时**零防抖立即封门**（分别发布 `WCU_BROWSER_SIGNIN_APPLYING` / `WCU_DESKTOP_SWITCHING`），待受影响域串行完成 `applyConfig` 并汇总 `restartRequired` 后原子提交恢复派发。
@@ -291,7 +291,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
     2. `browser`（浏览器）：专用浏览器选择、窗口可见性、保留登录及按站隔离、浏览器扩展；
     3. `tools`（工具与学习）：自学习开关、开启后的复盘频率和工具预设入口；
     4. `failsafe`（权限与急停）：审批模式、角落急停和浮窗与快捷键入口。
-  - **高级页（7 分区）**按任务组织为桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型、软件更新。默认配置下共展示 25 项，按需显示 6 项。完整配置接口保留 92 个路径，排障时可用完整路径精确搜索。
+  - **高级页（7 分区）**按任务组织为桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型、软件更新。默认配置下共展示 25 项，按需显示 6 项。完整配置接口保留 77 个路径，排障时可用完整路径精确搜索。
 
 ### 8.5 安装、原生组件、诊断与安全更新
 

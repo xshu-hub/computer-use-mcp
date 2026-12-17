@@ -91,22 +91,6 @@ export const M3_LLM_SCHEMA = Object.freeze({
     default: '',
     description: '外部 LLM 凭据引用 / External LLM credential reference',
   }),
-  'llm.maxTokens': Object.freeze({
-    path: 'llm.maxTokens',
-    type: 'integer',
-    min: 1,
-    max: 4096,
-    default: 512,
-    description: '进度摘要最大输出 token / Progress summary max tokens',
-  }),
-  'llm.timeoutMs': Object.freeze({
-    path: 'llm.timeoutMs',
-    type: 'integer',
-    min: 100,
-    max: 30000,
-    default: 8000,
-    description: '外部 LLM 超时（毫秒） / External LLM timeout (ms)',
-  }),
 });
 
 const SECTION_ORDER = Object.freeze([
@@ -161,7 +145,6 @@ const FIELD_OPTION_KEYS = Object.freeze({
   'concurrency.namedBrowserVisibility': { headless: 'browserHeadless', inherit: 'browserInherit' },
   'concurrency.signInPolicy': { share_tabs: 'concurrentShareTabs', ephemeral_context: 'concurrentTemporary' },
   'concurrency.desktopContentionMode': { smart_queue: 'desktopQueue', fail_fast: 'desktopFailFast' },
-  'concurrency.brokerMode': { auto: 'optionAuto', off: 'optionOff' },
   'llm.provider': { off: 'llmProvider_off', 'openai-compatible': 'llmProvider_openai-compatible' },
   'llm.credentialRef': { '': 'llmCredentialRef_none', 'env:WCU_LLM_API_KEY': 'llmCredentialRef_env', 'file:llm-key': 'llmCredentialRef_file' },
 });
@@ -171,8 +154,6 @@ const FIELD_HELP_KEYS = Object.freeze({
   'control.stopShortcut': 'basicShortcut',
   'browser.signInIsolation': 'signInIsolationHelp',
   'concurrency.defaultBrowserSession': 'browserSessionHelp',
-  'concurrency.maxTabsPerSession': 'sessionTabsHelp',
-  'concurrency.maxConcurrentScreenshots': 'screenshotLimitHelp',
   'concurrency.desktopContentionMode': 'desktopQueueHelp',
 });
 
@@ -372,8 +353,6 @@ export function validateLlmConfig(raw = {}) {
     endpoint: raw.endpoint ?? '',
     model: raw.model ?? '',
     credentialRef: raw.credentialRef ?? '',
-    maxTokens: raw.maxTokens ?? 512,
-    timeoutMs: raw.timeoutMs ?? 8000,
   };
 
   for (const [shortKey, fullPath] of [
@@ -381,8 +360,6 @@ export function validateLlmConfig(raw = {}) {
     ['endpoint', 'llm.endpoint'],
     ['model', 'llm.model'],
     ['credentialRef', 'llm.credentialRef'],
-    ['maxTokens', 'llm.maxTokens'],
-    ['timeoutMs', 'llm.timeoutMs'],
   ]) {
     try {
       validateFieldDefinition(fullPath, M3_LLM_SCHEMA[fullPath], cfg[shortKey]);
@@ -435,8 +412,6 @@ export function validateLlmConfig(raw = {}) {
       isLoopback,
       model: typeof cfg.model === 'string' ? cfg.model.trim() : '',
       credentialRef: cfg.credentialRef,
-      maxTokens: cfg.maxTokens,
-      timeoutMs: cfg.timeoutMs,
     },
   };
 }
@@ -472,8 +447,6 @@ export function validateUiConfigField(dotPath, value, { currentConfig = null, dr
       endpoint: getNestedValue(currentConfig, 'llm.endpoint') ?? '',
       model: getNestedValue(currentConfig, 'llm.model') ?? '',
       credentialRef: getNestedValue(currentConfig, 'llm.credentialRef') ?? '',
-      maxTokens: getNestedValue(currentConfig, 'llm.maxTokens') ?? 512,
-      timeoutMs: getNestedValue(currentConfig, 'llm.timeoutMs') ?? 8000,
       ...(draft && typeof draft === 'object' ? draft : {}),
     };
     const prop = dotPath.slice('llm.'.length);
@@ -680,9 +653,7 @@ function buildOverlayLayoutSnapshot(config, layoutFile) {
       cursorEnabled: Boolean(indicator.cursorEnabled),
       remoteVisible: Boolean(indicator.remoteVisible),
       stopHint: Boolean(indicator.stopHint),
-      text: indicator.text ?? '',
       position: indicator.position ?? 'top',
-      idleMs: indicator.idleMs ?? 800,
     },
     stopShortcut: config?.control?.stopShortcut ?? '',
     layoutFile: layoutFile ?? null,
@@ -1864,8 +1835,6 @@ export async function createLocalUiServer({
               endpoint: cfg.config?.llm?.endpoint ?? '',
               model: cfg.config?.llm?.model ?? '',
               credentialRef: cfg.config?.llm?.credentialRef ?? '',
-              maxTokens: cfg.config?.llm?.maxTokens ?? 512,
-              timeoutMs: cfg.config?.llm?.timeoutMs ?? 8000,
             };
             const validation = validateLlmConfig(llm);
             return sendJson(res, 200, {

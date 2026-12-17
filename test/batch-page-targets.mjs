@@ -819,7 +819,7 @@ const site = http.createServer((request, response) => {
 await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-batch-targets-'));
 await mkdir(path.join(root, 'local'));
-const serverFixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off', {
+const serverFixture = await browserFixture(process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off', {
   WCU_IMAGE_MODE: 'file', LOCALAPPDATA: path.join(root, 'local'),
 });
 const serverEntry = fileURLToPath(new URL('../mcp/server.mjs', import.meta.url));

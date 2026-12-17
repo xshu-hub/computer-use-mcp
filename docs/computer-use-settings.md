@@ -15,7 +15,7 @@
 - **权限与急停**可调整审批模式和角落急停。点「浮窗与快捷键」可修改进度显示和停止快捷键。
 - **高级设置**先列出非默认项。按需选择桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型或软件更新。选择自定义工具、自定义浮窗位置或启用外部模型后，才显示相应细项。
 
-队列等待、进程数量等内部参数沿用系统默认值。排障时可输入完整路径直接定位，例如 `concurrency.desktopQueueTimeoutMs`。
+桌面排队时长、浏览器进程数、截图并发和空闲回收由服务统一管理。排障时可输入完整路径定位设置，例如 `concurrency.desktopContentionMode`。
 
 修改会在短暂停顿后自动保存，切换页面或语言会保留尚未保存的输入。清空高级搜索框可返回分区浏览。只想还原某一项时，使用该项旁的重置按钮。恢复全部默认值的按钮只在高级设置中显示，操作前会要求确认。
 
@@ -46,7 +46,6 @@ cu-mcp doctor
   },
   "concurrency": {
     "maxBrowserSessions": 2,
-    "maxConcurrentScreenshots": 2,
     "namedBrowserVisibility": "headless",
     "desktopContentionMode": "smart_queue"
   }
@@ -77,18 +76,9 @@ cu-mcp config show
 | --- | --- | --- | --- |
 | `concurrency.defaultBrowserSession` | 空 | 默认具名工作区。1–64 字符，首字符为字母或数字，其余可含 `.`、`_`、`-` | `WCU_BROWSER_SESSION` |
 | `concurrency.maxBrowserSessions` | `8` | `1–32`，每条连接的最大具名工作区数 | `WCU_MAX_BROWSER_SESSIONS` |
-| `concurrency.maxTabsPerSession` | `8` | `1–32`，每个工作区的最大标签页数 | `WCU_MAX_TABS_PER_SESSION` |
-| `concurrency.maxTotalTabs` | `32` | `1–128`，每个浏览器控制器的总标签页上限 | `WCU_MAX_TOTAL_TABS` |
-| `concurrency.maxBrowserProcesses` | `4` | `1–16`，最大临时专用浏览器进程数 | `WCU_MAX_BROWSER_PROCESSES` |
-| `concurrency.maxInFlightBrowserCalls` | `16` | `1–64`，同一浏览器在途具名请求数上限 | `WCU_MAX_INFLIGHT_BROWSER` |
-| `concurrency.maxConcurrentScreenshots` | `4` | `1–8`，同一浏览器并发截图与带图快照共享配额 | `WCU_MAX_CONCURRENT_SCREENSHOTS` |
-| `concurrency.browserSessionIdleMs` | `600000` | `60000–7200000`，空闲工作区回收时间（毫秒） | `WCU_BROWSER_SESSION_IDLE_MS` |
 | `concurrency.namedBrowserVisibility` | `inherit` | 具名工作区默认跟随 `browser.visible`。设为 `headless` 可单独隐藏这些工作区 | `WCU_NAMED_BROWSER_VISIBILITY` |
 | `concurrency.signInPolicy` | `share_tabs` | 持久登录配置按任务分标签页；`ephemeral_context` 请求临时隔离上下文 | `WCU_CONCURRENT_SIGNIN_POLICY` |
 | `concurrency.desktopContentionMode` | `smart_queue` | 桌面争用处理：`smart_queue` 排队等待，`fail_fast` 立即报错 | `WCU_DESKTOP_CONTENTION` |
-| `concurrency.desktopQueueTimeoutMs` | `15000` | `0–60000`，桌面排队最长等待时间（毫秒） | `WCU_DESKTOP_QUEUE_TIMEOUT_MS` |
-| `concurrency.desktopMaxWaiters` | `8` | `0–32`，桌面等待队列最大长度 | `WCU_DESKTOP_MAX_WAITERS` |
-| `concurrency.brokerMode` | `auto` | Windows 自动协调同一交互会话内的多客户端；`off` 关闭共享代理 | `WCU_BROKER_MODE` |
 | `failsafe.armEscForBrowser` | `false` | 仅存在后台浏览器活动时是否武装全局 Esc 急停 | `WCU_ARM_ESC_FOR_BROWSER` |
 
 同一标签页上的操作按序执行；独立 `wait_for` 会在轮询间隙让出标签页，单页 `batch` 在整批完成前持续持有目标。多个工作区可并行读写各自页面，但复用同一持久化登录配置时可能共用账号态。真实键鼠、前台焦点和剪贴板仍由当前 Windows 交互会话统一串行协调。调高并发值前，请先评估浏览器内存、CPU 与排队耗时；仅需页面文字时可关闭截图以减少开销。
@@ -110,9 +100,9 @@ cu-mcp config show
 | 急停与恢复 | `failsafe.cornerEnabled` 默认 `true`；`failsafe.armEscForBrowser` 默认 `false`；`control.stopShortcut` 设置自定义停止键；`policy.stopLatchUntilResume` 开启后急停须显式 `resume`。 |
 | 自我学习、外部模型与更新 | `learning.mode` 默认关闭（`off`），开启时为 `auto`；`learning.frequency` 默认 `weekly`（可选 `daily`、`weekly`、`tasks20`）；`learning.requireExplicitIntent` 默认 `false`。`llm.provider` 默认 `off`（可选 `openai-compatible`，通过 `llm.credentialRef` 引用 `env:WCU_LLM_API_KEY` 或 `file:llm-key`）。`update.check` 默认 `true`，`update.auto` 默认 `false`。 |
 
-默认 Windows 模式下，第一次前台操作会显示接管提示条。操作间会归还系统鼠标，蓝色光圈标记最近操作的可见控件，仍可按 Esc 急停。客户端明确结束任务后，提示条按 `indicator.idleMs` 设置收起。对于没有回合结束信号的客户端，桌面操作结束后空闲约 8 秒收起浮窗，保留 30 秒的任务上下文。工具执行中的等待不计入空闲时间。纯浏览器任务不会触发桌面提示条。
+默认 Windows 模式下，第一次前台操作会显示接管提示条。操作间会归还系统鼠标，蓝色光圈标记最近操作的可见控件，仍可按 Esc 急停。客户端明确结束任务后，提示条在约 0.8 秒后开始收起。对于没有回合结束信号的客户端，桌面操作结束后空闲约 8 秒收起浮窗，保留 30 秒的任务上下文。工具执行中的等待不计入空闲时间。纯浏览器任务不会触发桌面提示条。
 
-完整字段类型、取值范围与默认值定义见 [settings-schema.mjs](../mcp/settings-schema.mjs)（共 92 个规范配置路径，并兼容 45 个持久化平铺键；另有 `previewToken` 与 `progressPreviewToken` 两个临时预览命令令牌，预览浮窗与提示条请直接运行 `cu-mcp overlay preview` 或 `cu-mcp overlay preview --progress`）。
+完整字段类型、取值范围与默认值定义见 [settings-schema.mjs](../mcp/settings-schema.mjs)（共 77 个规范配置路径，并兼容 43 个持久化平铺键；另有 `previewToken` 与 `progressPreviewToken` 两个临时预览命令令牌，预览浮窗与提示条请直接运行 `cu-mcp overlay preview` 或 `cu-mcp overlay preview --progress`）。
 
 ## 常用运维与诊断命令
 

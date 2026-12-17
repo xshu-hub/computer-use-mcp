@@ -2148,16 +2148,16 @@ async function callTool(name, args, request) {
     if ([args.steps, args.testCase, args.experience].filter(branch => branch !== undefined).length !== 1) {
       throw new Error('INVALID_ARGUMENTS: choose steps, testCase or experience. Supply exactly one.');
     }
-    if (callBrowser && steps.length && !args.browserTab && !nativeTargetKeys.some(key => args[key] !== undefined) &&
-        (!callComputerUse || args.browserSession || steps.some(step => step.action === 'expect' && step.arguments?.target))) {
+    // A workspace can also run desktop actions. Only page selectors and
+    // assertions unambiguously require a tab when the batch has no target.
+    const pageStep = steps.findIndex(step => step?.action === 'expect' ||
+      (LOCATOR_ACTIONS.has(step?.action) && step.arguments?.target !== undefined));
+    if (pageStep >= 0 && callBrowser && !args.browserTab && !nativeTargetKeys.some(key => args[key] !== undefined)) {
       throw new Error('INVALID_ARGUMENTS: browser steps require browserTab on batch. Use opened.id or a tab ID from list_windows in the same browserSession.');
     }
-    if (args.browserTab && !allowedTools.has('find')) {
-      const index = steps.findIndex(step => step?.action === 'expect' || step?.arguments?.target !== undefined);
-      if (index >= 0) {
-        const feature = steps[index].action === 'expect' ? 'expect' : 'target';
-        throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${index + 1} (${feature} reads the page like find).`);
-      }
+    if (pageStep >= 0 && args.browserTab && !allowedTools.has('find')) {
+      const feature = steps[pageStep].action === 'expect' ? 'expect' : 'target';
+      throw new Error(`TOOL_DISABLED_IN_SETTINGS: batch step ${pageStep + 1} (${feature} reads the page like find).`);
     }
     const tcOp = args.testCase?.operation;
     const isBrowserTcOp = ['list_drafts', 'discard_draft', 'import_devtools', 'save_draft', 'start_record', 'stop_record'].includes(tcOp)

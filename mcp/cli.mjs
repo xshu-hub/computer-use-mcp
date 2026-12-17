@@ -20,7 +20,7 @@ import {
   validateConfigObject,
   withoutLlmCredential,
 } from './config.mjs';
-import { getConfigByPath, normalizeConfigPathAlias } from './settings.mjs';
+import { CONFIG_PATHS, getConfigByPath, normalizeConfig, normalizeConfigPathAlias, setConfigByPath } from './settings.mjs';
 import {
   createHostPortRegistry,
   listControlInstances,
@@ -1284,10 +1284,28 @@ export async function runCli(argv = [], deps = {}) {
 
   if (cmd === 'config') {
     const sub = positionals[1];
-    if (sub === 'show') return invoke('config.show', { flat: Boolean(flags.flat), raw: Boolean(flags.raw) });
+    const compact = deps.interactive === true && !flags.all && !flags.flat && !flags.raw;
+    if (sub === 'show') {
+      const result = await invoke('config.show', { flat: Boolean(flags.flat), raw: Boolean(flags.raw) });
+      if (!compact || !result.ok) return result;
+      const baseline = normalizeConfig({}, { defaultDesktopTarget: result.configExists ? 'quiet' : 'direct' });
+      const changed = {};
+      for (const path of CONFIG_PATHS) {
+        const value = getConfigByPath(result.config, path);
+        if (JSON.stringify(value) !== JSON.stringify(getConfigByPath(baseline, path))) setConfigByPath(changed, path, value);
+      }
+      return { ok: true, configFile: result.configFile, changed, ...(result.configNotices?.length && { notices: result.configNotices }),
+        all: 'cu-mcp config show --all' };
+    }
     if (sub === 'get') return invoke('config.get', { path: positionals[2] });
-    if (sub === 'set') return invoke('config.set', { path: positionals[2], value: parseConfigCliValue(positionals[3]) });
-    if (sub === 'reset') return invoke('config.reset', { path: positionals[2] ?? null });
+    if (sub === 'set' || sub === 'reset') {
+      const result = await (sub === 'set'
+        ? invoke('config.set', { path: positionals[2], value: parseConfigCliValue(positionals[3]) })
+        : invoke('config.reset', { path: positionals[2] ?? null }));
+      if (!compact) return result;
+      const { config, ...receipt } = result;
+      return redactedConfigSummary(receipt);
+    }
     if (sub === 'validate') return invoke('config.validate', { file: typeof flags.file === 'string' ? flags.file : null });
     if (sub === 'migrate') {
       return invoke('config.migrate', {
@@ -1512,7 +1530,7 @@ if (cliStartsServer) {
   const llmKey = process.env.WCU_LLM_API_KEY;
   const cliEnv = { ...withoutLlmCredential(process.env), ...(llmKey === undefined ? {} : { WCU_LLM_API_KEY: llmKey }) };
   delete process.env.WCU_LLM_API_KEY;
-  runCli(interactiveHelp ? ['--help'] : process.argv.slice(2), { env: cliEnv })
+  runCli(interactiveHelp ? ['--help'] : process.argv.slice(2), { env: cliEnv, interactive: process.stdout.isTTY })
     .then(result => {
       if (['help', 'setup', 'install'].includes(result?.action)) {
         console.log(result.text);

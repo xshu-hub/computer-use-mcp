@@ -958,7 +958,20 @@ export function getConfigValue(configFile, key, { env = process.env } = {}) {
   };
 }
 
-export function setConfigValue(configFile, key, rawValue, { managedPolicy = null } = {}) {
+// Store user choices, including explicitly selected defaults, without freezing
+// unrelated defaults. Keep derived settings only if reloading would change them.
+function writeConfigChoices(file, normalized, paths) {
+  const saved = {};
+  for (const key of paths) setConfigByPath(saved, key, getConfigByPath(normalized, key));
+  const restored = normalizeConfig(saved);
+  for (const key of CONFIG_PATHS) {
+    const value = getConfigByPath(normalized, key);
+    if (JSON.stringify(getConfigByPath(restored, key)) !== JSON.stringify(value)) setConfigByPath(saved, key, value);
+  }
+  atomicWriteJson(file, saved);
+}
+
+export function setConfigValue(configFile, key, rawValue, { managedPolicy = null, reset = false } = {}) {
   const canonical = normalizeConfigPathAlias(key);
   if (!canonical) throw new Error(`Unknown config key: ${key}`);
   const existing = readConfigFile(configFile);
@@ -979,7 +992,10 @@ export function setConfigValue(configFile, key, rawValue, { managedPolicy = null
   const coerced = coerceConfigValue(canonical, rawValue);
   setConfigByPath(next, canonical, coerced);
   const normalized = normalizeConfig(next);
-  atomicWriteJson(configFile, normalized);
+  const choices = new Set(Object.keys(extractConfigLayer(existing.data)));
+  if (reset) choices.delete(canonical);
+  else choices.add(canonical);
+  writeConfigChoices(configFile, normalized, choices);
   return { path: canonical, value: getConfigByPath(normalized, canonical), config: normalized };
 }
 
@@ -998,12 +1014,14 @@ export function resetConfig(configFile, key = null, { managedPolicy = null } = {
       }
       fresh.policy.lockedSettings = locked;
     }
-    atomicWriteJson(configFile, fresh);
+    const retained = locked.length
+      ? CONFIG_PATHS.filter(key => key === 'policy.lockedSettings' || isLockedPath(locked, key)) : [];
+    writeConfigChoices(configFile, normalizeConfig(fresh), retained);
     return { reset: 'all', config: fresh };
   }
   const canonical = normalizeConfigPathAlias(key);
   if (!canonical) throw new Error(`Unknown config key: ${key}`);
-  return setConfigValue(configFile, canonical, structuredClone(getConfigByPath(DEFAULT_CONFIG, canonical)), { managedPolicy });
+  return setConfigValue(configFile, canonical, structuredClone(getConfigByPath(DEFAULT_CONFIG, canonical)), { managedPolicy, reset: true });
 }
 
 export function redactedConfigSummary(config) {

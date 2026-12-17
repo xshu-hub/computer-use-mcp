@@ -396,6 +396,12 @@ try {
     const shown1 = await runCli(['config', 'show'], { env, managedPolicy });
     assert.equal(shown1.configExists, true);
     assert.equal(shown1.config.desktopTarget, 'quiet', 'Existing config.json defaults to quiet');
+    const interactive = { env, managedPolicy, interactive: true };
+    const summary = await runCli(['config', 'show'], interactive);
+    assert.equal(summary.changed.browser.visible, false);
+    assert.ok(!summary.changed.tools && !summary.changed.desktopTarget);
+    assert.deepEqual((await runCli(['config', 'show', '--all'], interactive)).config, shown1.config);
+    assert.ok(!Object.hasOwn(await runCli(['config', 'set', 'browser.visible', 'false'], interactive), 'config'));
 
     const got1 = await runCli(['config', 'get', 'browser.visible'], { env, managedPolicy });
     assert.equal(got1.ok, true);

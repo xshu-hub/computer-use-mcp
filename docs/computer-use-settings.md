@@ -20,12 +20,12 @@
 
 ### 命令行配置
 
-建议先查看生效配置；修改启动项后重启客户端的 MCP 连接，核对生效模式和工具列表：
+无需预先创建配置文件。首次设置只写入你选择的字段，已有的显式配置会保留。交互终端中的 `cu-mcp config show` 仅列出与默认值不同的生效项。用 `cu-mcp config show --all` 查看完整配置。管道和脚本仍然返回完整 JSON。
 
 ```powershell
 cu-mcp config show
-cu-mcp config get concurrency.maxConcurrentScreenshots
-cu-mcp config set concurrency.maxConcurrentScreenshots 2
+cu-mcp config get browser.app
+cu-mcp config set browser.app edge
 cu-mcp config validate
 cu-mcp doctor
 ```

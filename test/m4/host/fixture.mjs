@@ -59,7 +59,7 @@ export async function fixture(task, run) {
         computerUseEnabled: native,
         tools: { preset: 'custom', enabledTools: toolsFor(task) },
         browser: { enabled: !native, attachUser: false, visible: false, extension: false, signIn: false },
-        learning: { mode: 'explicit', requireExplicitIntent: true }, llm: { provider: 'off' },
+        learning: { mode: 'auto', requireExplicitIntent: true }, llm: { provider: 'off' },
         policy: { approvalMode: 'full-access' },
       }));
       if (task === 'workflow') await saveForm(env, urls[0]);

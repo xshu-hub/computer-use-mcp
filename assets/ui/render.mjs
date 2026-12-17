@@ -180,7 +180,7 @@ async function renderLocale(visit, locale, images) {
       for (const [key, label, displayed] of actual.fields) {
         assert.equal(label, byPath.get(key)?.label, 'Unexpected or untranslated label for ' + key);
         const value = getConfigByPath(config, key);
-        const shown = Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? value : String(value ?? '');
+        const shown = key === 'learning.mode' ? value === 'auto' : Array.isArray(value) ? value.join(', ') : typeof value === 'boolean' ? value : String(value ?? '');
         assert.equal(displayed, shown, 'Unexpected default for ' + key);
       }
       // Present the resting state of the active tab without a keyboard focus ring.

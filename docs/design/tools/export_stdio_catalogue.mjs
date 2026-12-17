@@ -44,7 +44,7 @@ async function observe(mode) {
   const env = {
     ...clean, NODE_ENV: 'test', WCU_DATA_DIR: path.join(scratch, mode),
     WCU_RUN_LIVE_DESKTOP: '0', WCU_TEST_NO_TAKEOVER: '1', WCU_BROKER_MODE: 'off',
-    WCU_BROWSER_EXTENSION_SETUP: '0', ...modes[mode]
+    WCU_BROWSER_EXTENSION_SETUP: '0', WCU_LEARNING_MODE: 'auto', ...modes[mode]
   };
   const client = new McpTestClient(process.execPath, [path.join(root, 'mcp', 'server.mjs')], { cwd: root, env });
   try {
@@ -160,7 +160,7 @@ try {
   const startup = {
     defaults: probe({}),
     configured: probe({
-      ...settings({ desktopTarget: 'quiet', browserVisible: true, learningMode: 'explicit' }),
+      ...settings({ desktopTarget: 'quiet', browserVisible: true, learningMode: 'auto' }),
       WCU_WORK_MODE: 'fast', WCU_BROWSER_HEADLESS: '1', WCU_LEARNING_MODE: 'off',
       WCU_BROWSER_SIGNIN_MODE: 'allowlist', WCU_BROWSER_SIGNIN_ISOLATION: 'shared',
       WCU_BROWSER_SESSION: 'Orders.batch-2', WCU_MAX_BROWSER_SESSIONS: '3',

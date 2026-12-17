@@ -75,7 +75,7 @@ export const SETTINGS_SCHEMA = Object.freeze(Object.fromEntries(Object.entries({
   stopShortcut: shortcut('自定义停止快捷键 / Custom stop shortcut'),
   updateCheck: toggle(true, '自动检查更新 / Auto-check for updates'),
   autoUpdate: toggle(false, '启动时自动更新 / Auto-update at startup'),
-  learningMode: choice(['off', 'explicit', 'auto'], 'explicit', '自我学习 / Self-learning'),
+  learningMode: choice(['off', 'auto'], 'off', '自我学习 / Self-learning'),
   learningFrequency: choice(['daily', 'weekly', 'tasks20'], 'weekly', '整理频率 / Review frequency'),
   previewToken: command(),
 }).map(([key, field]) => [key, Object.freeze({ draft: true, ...field })])));
@@ -236,7 +236,7 @@ Object.assign(rawConfigSchema, {
   'llm.endpoint': { type: 'url', default: '', allowEmpty: true, description: '完整模型端点 / Full chat completions endpoint' },
   'llm.model': { type: 'text', default: '', allowEmpty: true, maxLength: 128, description: '模型名称 / Model name' },
   'llm.credentialRef': choice(['', 'env:WCU_LLM_API_KEY', 'file:llm-key'], '', '凭据引用 / Credential reference'),
-  'llm.maxTokens': integer(1, 4096, 512, '模型输出 token 上限 / Model output token limit'),
+  'llm.maxTokens': integer(1, 4096, 512, '进度摘要最大输出 token / Progress summary max tokens'),
   'llm.timeoutMs': integer(100, 30000, 8000, '模型超时（毫秒） / Model timeout (ms)'),
 });
 

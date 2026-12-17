@@ -540,7 +540,7 @@ export function buildServerInstructions(settings = {}, allowed = enabledToolsFor
   const learningInstructions = allowedSet.has('batch') ? [
     normalized.learningMode === 'auto' && 'When the goal has an observable result, finish with a batch expect for that result. Never infer success from a click or closing a window.',
     'Find workflows with batch testCase.operation=list or show. These work without Resources or Prompts. The learned-recall prompt/resource is optional.',
-    normalized.learningMode !== 'off' && 'For notes use batch experience.operation=list. For list or recent put only operation inside experience and the target on batch. Only when asked to learn ("学一下") in this turn, use batch experience.operation=recent for available redacted actions and save a reusable note or verified workflow. Results enter conversation history. Never save private data or reconstruct unseen manual steps.',
+    normalized.learningMode !== 'off' && 'For notes use batch experience.operation=list. For list or recent put only operation inside experience and the target on batch. Use batch experience.operation=recent only for authorized redacted actions. Results enter conversation history. Never save private data or reconstruct unseen manual steps.',
     browserEnabled && 'When asked to watch a demonstration ("看我做一遍"), record one authorized tab with batch testCase.operation=start_record in a dedicated browser or compatible extension. Save only after explicit confirmation.',
   ].filter(Boolean).join(' ') : '';
   const availability = 'Use the tools advertised by tools/list. With lazy loading, enable allowed tools first. If a required tool is disabled, explain the limitation. Stop on user cancellation or refusal.';

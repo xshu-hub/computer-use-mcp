@@ -790,7 +790,7 @@ export function matchLearnedCandidates(
     appKey = '',
     origin = '',
     activeCapabilities = { computerUse: true, browser: true },
-    learningMode = 'explicit',
+    learningMode = 'off',
     limit = MAX_RECALL_RESULTS
   } = {}
 ) {
@@ -900,7 +900,7 @@ export function matchLearnedForApp(
     appKey,
     origin,
     activeCapabilities = { computerUse: true, browser: true },
-    learningMode = 'explicit',
+    learningMode = 'off',
     limit = MAX_RECALL_RESULTS,
     includeWorkflows = true,
     includeNotes = true
@@ -983,7 +983,7 @@ export function extractCurrentTurnHumanPrompt(events) {
 // capability/origins/version past active session gating.
 export async function verifyCandidatesAgainstSources(
   candidates,
-  { learningMode = 'explicit', activeCapabilities = { computerUse: true, browser: true }, queryText = '', env = process.env } = {}
+  { learningMode = 'off', activeCapabilities = { computerUse: true, browser: true }, queryText = '', env = process.env } = {}
 ) {
   if (!Array.isArray(candidates) || !candidates.length) return [];
   const workflows = candidates.filter(item => item?.kind === 'workflow' && item.enabled !== false);
@@ -1076,7 +1076,7 @@ export function hasExplicitLearningIntent(text) {
   return matchedPositive;
 }
 
-export function hasEnabledItems(index, { activeCapabilities = { computerUse: true, browser: true }, learningMode = 'explicit' } = {}) {
+export function hasEnabledItems(index, { activeCapabilities = { computerUse: true, browser: true }, learningMode = 'off' } = {}) {
   const entries = Array.isArray(index?.entries) ? index.entries : [];
   let workflows = 0;
   let notes = 0;
@@ -1205,7 +1205,7 @@ export async function recallForAppSession({
   appKey = '',
   origin = '',
   activeCapabilities = { computerUse: true, browser: true },
-  learningMode = 'explicit',
+  learningMode = 'off',
   limit = MAX_RECALL_RESULTS,
   env = process.env,
   persist = true,
@@ -1257,7 +1257,7 @@ export async function queryLearnedRecall({
   appKey = '',
   origin = '',
   activeCapabilities = { computerUse: true, browser: true },
-  learningMode = 'explicit',
+  learningMode = 'off',
   limit = MAX_RECALL_RESULTS,
   env = process.env
 } = {}) {

@@ -654,11 +654,13 @@ const tools = [
 
 const batchActions = ['click','double_click','move','drag','scroll','type_text','keypress','focus','invoke','set_value','wait','expect'];
 // Self-learning: only when the user asks, never on the model's own initiative.
-const experienceText = learningMode === 'off' ? '' : ' experience: when the user asks you to learn or remember how this was done (学一下/记住这次的做法), save one or two short sentences on what worked (kind avoid: what failed) in this window\'s program or tab\'s site, such as which control or method; never typed text or personal data. For list or recent, put only operation in experience. Put the target on batch. Use forget with a listed ID.';
-tools.push({ name: 'batch', description: 'Run 1–20 already-planned actions on one explicit window or browserTab, in order, then observe once. Each action retains its normal validation, enabled-tool checks, stop and input guards. Stops before the next action on error, uncertain dispatch, navigation, a dialog or new window; such a change after the last action completes the plan and is reported as afterLastStep. Do not batch a decision that depends on unseen output, except one stated with target or expect. Never send scripts; steps are action names and their usual arguments. In a browserTab a step may name its element by target instead of elementId: {text|rowText, controlType, exact, checked|selected|expanded|disabled, match:one|first|all, max}, matched on the live page just before the action like find. rowText is text in the element row: the largest part of the page holding no other element of that controlType. one stops on none or several (notFound/ambiguous); all acts once on each match, reading the page again after each, up to max (10). expect {target, count, timeoutMs<=15000} waits until the page shows count matches (default at least 1), else stops (expectation); only expect may follow a navigation. Alternatively use testCase for saved workflows (固定工作流): list/show local Markdown cases, save a completed flow without repeating its actions (verifies the final expectation), or run one by name on a fresh explicit target. Save steps by exact name/controlType, ending in expect. Native expectText explicitly uses OCR. Supply set_value parameters only at run time.' + experienceText,
+const experienceText = ' Use experience for short reusable site or app notes. For list or recent put only operation inside experience and the target on batch. Never save typed text or personal data. Use forget with a listed ID.';
+function learningEnabledFor(context) {
+  return (context?.adapters?.getConfig?.()?.learning?.mode ?? learningMode) === 'auto';
+}
+tools.push({ name: 'batch', description: 'Run 1–20 already-planned actions on one explicit window or browserTab, in order, then observe once. Each action retains its normal validation, enabled-tool checks, stop and input guards. Stops before the next action on error, uncertain dispatch, navigation, a dialog or new window; such a change after the last action completes the plan and is reported as afterLastStep. Do not batch a decision that depends on unseen output, except one stated with target or expect. Never send scripts; steps are action names and their usual arguments. In a browserTab a step may name its element by target instead of elementId: {text|rowText, controlType, exact, checked|selected|expanded|disabled, match:one|first|all, max}, matched on the live page just before the action like find. rowText is text in the element row: the largest part of the page holding no other element of that controlType. one stops on none or several (notFound/ambiguous); all acts once on each match, reading the page again after each, up to max (10). expect {target, count, timeoutMs<=15000} waits until the page shows count matches (default at least 1), else stops (expectation); only expect may follow a navigation. Alternatively use testCase for saved workflows (固定工作流): list/show local Markdown cases, save a completed flow without repeating its actions (verifies the final expectation), or run one by name on a fresh explicit target. Save steps by exact name/controlType, ending in expect. Native expectText explicitly uses OCR. Supply set_value parameters only at run time.',
   inputSchema: { type: 'object', additionalProperties: false, properties: {
     testCase:testCaseSchema,
-    ...(learningMode === 'off' ? {} : { experience: learning.experienceSchema }),
     ...windowTargetProperties, ...browserTabProperty,
     timeoutMs: { type: 'integer', minimum: 100, maximum: 60000, default: 30000 },
     steps: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['action','arguments'], properties: {
@@ -674,11 +676,9 @@ for (const tool of tools) {
 
 // Keep execution/validation schemas intact; only the model-facing prose is
 // shortened. The discovery tool returns the original definition on demand.
-const noteHint = scope => learningMode === 'off' ? '' :
-  ' When asked to learn (学一下), save ' + scope + ' notes via experience. For save or use, include browserTab or nativeWindowHandle on batch. For list or recent, put only operation in experience.';
 const expectExample = ' Check a page with steps:[{"action":"expect","arguments":{"target":{"text":"Saved","controlType":"heading"},"count":1}}].';
 const conciseDescriptions = {
-  batch: 'Pass browserSession here once. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + expectExample + noteHint('app'),
+  batch: 'Pass browserSession here once. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + expectExample,
   launch_app: 'Launch an executable, shortcut (.lnk), or installed app (persists after exit); Low disruption opens executables on a hidden desktop. Args and shortcuts need approval.',
   health: 'Check Windows backend (physical pixel coordinate space, dpiScale, monitors) and browser lane status.',
   snapshot: 'Screenshot and bounded UIA tree (use OCR if UIA is sparse). browserTab: page outline and viewport.',
@@ -725,7 +725,7 @@ const browserOnlyDescriptions = {
   screenshot: ['Capture a browser tab viewport image using browserTab.', 'Capture browserTab viewport pixels.'],
   wait_for: ['Wait for an element or literal text to appear or disappear in a browser tab (with browserTab).', 'Wait for a page element or text in browserTab.'],
   close_window: ['Close a browser tab (with browserTab).', 'Close a tab. A browserSession alone releases the whole named workspace.'],
-  batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Pass browserSession here once.' + expectExample + noteHint('site'), 'Pass browserSession here once. Run browser actions by id or target, or manage workflows (固定工作流) with testCase.' + expectExample + noteHint('site')]
+  batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Pass browserSession here once.' + expectExample, 'Pass browserSession here once. Run browser actions by id or target, or manage workflows (固定工作流) with testCase.' + expectExample]
 };
 const desktopOnlyDescriptions = {
   health: ['Check that the Windows UI Automation backend, screenshot capture, and input stack are available. Returns coordinateSpace:"physical-pixels", physical virtualScreen, primary dpiScale, per-monitor monitors[], and virtualScreenLogical when DPI is uniform.', 'Check Windows backend status (physical pixel space, dpiScale, monitors).'],
@@ -748,7 +748,7 @@ const desktopOnlyDescriptions = {
   screenshot: ['Capture a window or desktop without querying UIA. Returns an image plus physical bounds and imageScale for mapping image pixels to physical SCREEN coordinates: screen = bounds origin + image / imageScale (downscaled captures have imageScale < 1).', 'Capture window/screen; physical SCREEN = bounds origin + px / imageScale.'],
   wait_for: ['Wait for a window, a UIA element, or literal visible OCR text to appear/disappear. condition:\'window\' uses native window enumeration; \'element\' uses a bounded UIA query; \'text\' uses OCR without UIA.', 'Wait for window, UIA element, or literal OCR text.'],
   close_window: ['Close a window gracefully by posting WM_CLOSE (the app can veto with a save dialog).', 'Post WM_CLOSE in background.'],
-  batch: ['Run 1–20 already-planned actions on one explicit window, in order, then observe once. Each action retains its normal validation, enabled-tool checks, stop and input guards. Use testCase for saved workflows.' + noteHint('app'), 'Run guarded window actions or save/run a saved workflow (固定工作流) with testCase.' + noteHint('app')]
+  batch: ['Run 1–20 already-planned actions on one explicit window, in order, then observe once. Each action retains its normal validation, enabled-tool checks, stop and input guards. Use testCase for saved workflows.', 'Run guarded window actions or save/run a saved workflow (固定工作流) with testCase.']
 };
 const scopedConciseDescriptions = { ...conciseDescriptions };
 if (!computerUseEnabled && browserEnabled) {
@@ -928,6 +928,7 @@ function advertisedTools(context, scope = sessionComponents(context)) {
     if (scope.browser && ['accessibility_tree', 'set_value'].includes(short)) {
       description += ' For page elements, copy the full <tab>:<id> including the tab prefix, even when browserTab is set.';
     }
+    if (short === 'batch' && learningEnabledFor(context)) description += experienceText;
     if (short === 'click' || short === 'invoke') description += ' Verify the effect before repeating.';
     list.push({ ...compact, inputSchema: scopedInputSchema(compact, short, scope, context), description });
   }
@@ -940,7 +941,8 @@ const toolDescriptions = new Map();
 function describeTool(definition, scope, context) {
   const { computerUse, browser } = scope;
   const variant = (computerUse ? 1 : 0) | (browser ? 2 : 0) |
-    (taskListModeFor(context) === 'plan' ? 4 : 0) | (visionEnabledFor(context) ? 8 : 0);
+    (taskListModeFor(context) === 'plan' ? 4 : 0) | (visionEnabledFor(context) ? 8 : 0) |
+    (learningEnabledFor(context) ? 16 : 0);
   let descriptions = toolDescriptions.get(variant);
   if (!descriptions) {
     descriptions = new Map();
@@ -950,7 +952,8 @@ function describeTool(definition, scope, context) {
   if (text === undefined) {
     const description = scopeToolDefinitionFor(definition, { computerUseEnabled: computerUse, browserEnabled: browser });
     const inputSchema = scopedInputSchema(description, definition.name, scope, context);
-    text = safeJson({ ...description, inputSchema });
+    text = safeJson({ ...description, inputSchema,
+      ...(definition.name === 'batch' && learningEnabledFor(context) && { description: description.description + experienceText }) });
     descriptions.set(definition, text);
   }
   return { content: [{ type: 'text', text }] };
@@ -2023,6 +2026,9 @@ function taskListModeFor(context) {
 
 function scopedInputSchema(definition, shortName, sessionScope, context) {
   let schema = definition.inputSchema;
+  if (shortName === 'batch' && learningEnabledFor(context)) {
+    schema = { ...schema, properties: { ...schema.properties, experience: learning.experienceSchema } };
+  }
   if (visionEnabledFor(context) && sessionScope?.computerUse !== false &&
       ['snapshot', 'accessibility_tree', 'find'].includes(shortName)) {
     schema = { ...schema, properties: { ...schema.properties, visualRegion: visualRegionProperty,

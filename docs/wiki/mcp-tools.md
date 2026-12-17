@@ -702,7 +702,7 @@ For text-only checks, `expectText` reads the connected page or uses Windows OCR.
 
 ### Learning notes (自我学习)
 
-`batch.experience` supports `save`, `list`, `forget`, `use` and `recent` for short notes about one program or site. The tool definition carries it unless Learning is **Off** (`learning.mode`, default `explicit`; `WCU_LEARNING_MODE` for a standalone server). Use `save` only when the user asks to learn or remember how a task was done. A note belongs to the target's program (executable file name, such as `WeChat`) or site (host without `www.`, with a non-default port). `save` needs that window or `browserTab`; nothing is clicked or typed. `recent` requires a trusted session context (and follows `learning.requireExplicitIntent`, default `false`).
+`batch.experience` supports `save`, `list`, `forget`, `use` and `recent` for short notes about one program or site. The tool exposes it when `learning.mode` is `auto` (default `off`). Standalone servers can use `WCU_LEARNING_MODE`. A note belongs to the target's program (executable file name, such as `WeChat`) or site (host without `www.`, with a non-default port). `save` needs that window or `browserTab`; nothing is clicked or typed. `recent` requires a trusted session context (and follows `learning.requireExplicitIntent`, default `false`).
 
 Send each line below as a separate tool call.
 
@@ -713,7 +713,7 @@ Send each line below as a separate tool call.
 {"experience":{"operation":"forget","id":"1a2b3c4d"}}
 ```
 
-The first qualifying observation of a program or site can include `experience: {app, ids, notes, hint}` with up to three active notes with corresponding IDs. Before using a note, send a separate batch with the same browserSession and browserTab or nativeWindowHandle, and `experience: {operation: "use", id: <matching id>}`. Only adopted notes receive outcome scores. Three consecutive failures can disable an adopted note. The default `explicit` mode records notes only when requested and never stores typed secrets, page content, or screenshots. In `auto` mode, sanitized operational summaries can also be stored for periodic review (`learning.frequency`: `daily`, `weekly` default, or `tasks20`). Review availability depends on a configured external text provider (`llm.provider`, default `off`) or negotiated client sampling capabilities; without a reviewer, records remain pending locally.
+The first qualifying observation of a program or site can include `experience: {app, ids, notes, hint}` with up to three active notes with corresponding IDs. Before using a note, send a separate batch with the same browserSession and browserTab or nativeWindowHandle, and `experience: {operation: "use", id: <matching id>}`. Only adopted notes receive outcome scores. Three consecutive failures can disable an adopted note. In `auto` mode, sanitized operational summaries are stored for periodic review (`learning.frequency`: `daily`, `weekly` default, or `tasks20`). Review availability depends on a configured external text provider (`llm.provider`, default `off`) or negotiated client sampling capabilities; without a reviewer, records remain pending locally.
 
 Notes and summaries use `%LOCALAPPDATA%\computer-use-mcp\experience` by default on Windows. Set `WCU_EXPERIENCE_DIR` to override the directory. Inspect notes with `cu-mcp notes list` or through the local management page (`cu-mcp ui`, which exposes 4 common setting groups with 4 default home items plus searchable advanced settings over the full 92-path configuration API). Review stored material before sharing it.
 

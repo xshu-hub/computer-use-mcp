@@ -12,7 +12,7 @@
 
 - **常用**：集中展示 4 项最核心开关与模式——`computerUseEnabled`（启用桌面操控）、`desktopTarget`（桌面工作方式）、`browser.enabled`（启用浏览器操控）、`overlay.progressEnabled`（思考与操作浮窗）。
 - **浏览器**：配置浏览器引擎、窗口可见性、保留登录范围及 Computer Use MCP 扩展安装与状态检查，细项参数按需展开。
-- **工具与学习**：选择工具加载预设（默认全量 26 项 / `lite` 12 项 / `lazy` 1 项 / `custom`）与自定义清单，配置[学习模式](learning.md)（默认 `explicit`）。自定义清单只在选择 `custom` 后展示，复盘频率只在选择 `auto` 后展示。
+- **工具与学习**：选择工具加载预设（默认全量 26 项 / `lite` 12 项 / `lazy` 1 项 / `custom`）与自定义清单，设置[自学习开关](learning.md)（默认关闭）。自定义清单只在选择 `custom` 后展示，复盘频率只在选择 `auto` 后展示。
 - **权限与急停**：选择审批模式，设置接管提示、角落急停和停止快捷键。应用、启动与按键限制在高级设置的策略分区内调整。
 - **可搜索高级设置**：保留全部 **14 个完整分区** 与全部 **92 个配置路径**（`general`、`browser`、`extension`、`vision`、`llm`、`overlay`、`update`、`tools`、`policy`、`privacy`、`concurrency`、`learning`、`failsafe`、`guard`），支持按名称或路径快速搜索、实时校验、批量保存和单项恢复默认值。
 
@@ -107,7 +107,7 @@ cu-mcp config show
 | 策略与审批 | `policy.mode` 默认 `standard`（可选 `guarded`、`strict`）；`policy.approvalMode` 默认 `prompt`（可选 `full-access`）；`policy.approvalChannel` 默认 `auto`（可选 `elicitation`、`native`）；`policy.approvalTimeoutMs` 默认 `45000`。 |
 | 应用与隐私 | `policy.allowedApps`、`policy.allowedLaunchPrograms`、`policy.allowLaunchArguments`、`policy.blockedHotkeys`、`policy.allowTemporaryPaste` 控制应用与输入边界；`guard.protectParentHost` 保护父进程；`privacy.discovery` 支持 `native` / `anonymous`；`privacy.windowCapture` 支持 `standard` / `no-occluded-fallback` / `print-window-only`。 |
 | 急停与恢复 | `failsafe.cornerEnabled` 默认 `true`；`failsafe.armEscForBrowser` 默认 `false`；`control.stopShortcut` 设置自定义停止键；`policy.stopLatchUntilResume` 开启后急停须显式 `resume`。 |
-| 自我学习、外部模型与更新 | `learning.mode` 默认 `explicit`（可选 `off`、`explicit`、`auto`）；`learning.frequency` 默认 `weekly`（可选 `daily`、`weekly`、`tasks20`）；`learning.requireExplicitIntent` 默认 `false`。`llm.provider` 默认 `off`（可选 `openai-compatible`，通过 `llm.credentialRef` 引用 `env:WCU_LLM_API_KEY` 或 `file:llm-key`）。`update.check` 默认 `true`，`update.auto` 默认 `false`。 |
+| 自我学习、外部模型与更新 | `learning.mode` 默认关闭（`off`），开启时为 `auto`；`learning.frequency` 默认 `weekly`（可选 `daily`、`weekly`、`tasks20`）；`learning.requireExplicitIntent` 默认 `false`。`llm.provider` 默认 `off`（可选 `openai-compatible`，通过 `llm.credentialRef` 引用 `env:WCU_LLM_API_KEY` 或 `file:llm-key`）。`update.check` 默认 `true`，`update.auto` 默认 `false`。 |
 
 默认 Windows 模式下，第一次前台操作会显示接管提示条。操作间会归还系统鼠标，蓝色光圈标记最近操作的可见控件，仍可按 Esc 急停。客户端明确结束任务后，提示条按 `indicator.idleMs` 设置收起。对于没有回合结束信号的客户端，桌面操作结束后空闲约 8 秒收起浮窗，保留 30 秒的任务上下文。工具执行中的等待不计入空闲时间。纯浏览器任务不会触发桌面提示条。
 

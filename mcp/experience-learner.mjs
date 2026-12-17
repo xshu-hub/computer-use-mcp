@@ -816,7 +816,7 @@ export function createStandaloneLearner({
     settleTurn,
     status: () => buildLearningStatusSnapshot({ env, mode: mode(), frequency: frequency(), reviewing, queued }),
     reviewNow: (opts = {}) =>
-      mode() === 'auto' || opts.allowExplicit === true
+      mode() === 'auto'
         ? startReview({
             force: true,
             review: opts.review,

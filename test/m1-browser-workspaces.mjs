@@ -157,14 +157,14 @@ try {
   await Promise.all([first, queued]);
   assert.deepEqual(arrivals, [1, 2, 3]);
 
-  await state.recordCall(workspaces[0], { tool: 'click', ok: true }, { learningMode: 'explicit' });
-  assert.equal(state.readRecent(workspaces[0]).count, 1);
+  await state.recordCall(workspaces[0], { tool: 'click', ok: true }, { learningMode: 'auto', appendToChannel: false });
+  assert.equal(state.readRecent(workspaces[0], { learningMode: 'auto' }).count, 1);
   await lane.closeWorkspace(workspaces[0]);
   const survivor = lane.workspaces.physicalTarget(targets[1], lane.workspaces.workspace(workspaces[1], false));
   const { browserContextIds } = await survivor.browser.cdp.send('Target.getBrowserContexts');
   assert.ok(!browserContextIds.includes(contextIds[0]), 'The closed context must be released');
   assert.ok(contextIds.slice(1).every(id => browserContextIds.includes(id)), 'Other contexts must survive');
-  assert.equal(state.readRecent(workspaces[0]).count, 0);
+  assert.equal(state.readRecent(workspaces[0], { learningMode: 'auto' }).count, 0);
   await assert.rejects(lane.run('snapshot', { browserTab: ref }, workspaces[0]), /BROWSER_TAB_NOT_FOUND/);
   await assert.rejects(lane.run('snapshot', { browserTab: shared.browserTab }, sharedContext), /BROWSER_TAB_NOT_FOUND/);
   assert.equal((await lane.run('snapshot', { browserTab: targets[1].browserTab }, workspaces[1])).meta.ok, true);

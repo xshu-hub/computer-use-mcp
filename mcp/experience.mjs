@@ -71,7 +71,41 @@ export function appForImage(imagePath) {
   return { key: 'win:' + base.toLowerCase(), label: base, kind: 'window' };
 }
 
-// A page's site, by host (with a non-default port, so local servers stay apart).
+// Keep manual notes at site scope. Automatic suggestions must also match the
+// route. Never persist the URL, IDs, query values or hash parameters.
+const validRoute = value => typeof value === 'string' && /^[a-f0-9]{24}$/.test(value);
+function pageRoute(url, selectors) {
+  const path = url.pathname + (/^#!?\//.test(url.hash) ? url.hash.split('?')[0] : '');
+  const template = path.split('/').map(part =>
+    /^(?:\d+|[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{24,})$/i.test(part) ? ':id' : part);
+  return digest(JSON.stringify([url.origin, ...template, ...selectors])).slice(0, 24);
+}
+
+// Only include stable dimensions. Tracking, credentials and record IDs must
+// never become display text, search terms or model input.
+function pageDimensions(url) {
+  const params = [...url.searchParams];
+  if (/^#!?\//.test(url.hash) && url.hash.includes('?')) {
+    params.push(...new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)));
+  }
+  const identity = [], selectors = [];
+  const path = /^#!?\//.test(url.hash) ? url.pathname + url.hash.split('?')[0] : url.pathname;
+  const parts = path.split('/');
+  for (let i = 1; i < parts.length - 1; i++) {
+    if (/^(?:tenants?|accounts?|organizations?|orgs?|workspaces?|profiles?|companies|users?)$/i.test(parts[i]) &&
+        parts[i + 1]) identity.push(['path:' + parts[i].toLowerCase(), parts[i + 1]]);
+  }
+  for (const [key, value] of params) {
+    const name = key.toLowerCase().replace(/[-_]/g, '');
+    if (/^(?:tenant|account|user|org|organization|workspace|company|customer|profile)(?:id)?$/.test(name)) {
+      identity.push([name, value]);
+    } else if (/^(?:view|mode|module|action|business|form|type|tab|workflow|stage|status|operation|section|pageType|role)$/i.test(name)) {
+      selectors.push([name, value]);
+    }
+  }
+  return { identity: identity.sort(), selectors: selectors.sort() };
+}
+
 export function appForUrl(url) {
   let parsed;
   try {
@@ -81,7 +115,9 @@ export function appForUrl(url) {
   }
   if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.host) return null;
   const host = parsed.host.toLowerCase().replace(/^www\./, '');
-  return { key: 'web:' + host, label: host, kind: 'site' };
+  const { identity, selectors } = pageDimensions(parsed);
+  const partition = identity.length ? '~' + digest(JSON.stringify(identity)).slice(0, 24) : '';
+  return { key: 'web:' + host + partition, label: host, kind: 'site', route: pageRoute(parsed, selectors) };
 }
 
 export function targetScope(scope, target) {
@@ -467,6 +503,15 @@ export function cleanNote(text) {
   return line;
 }
 const sameText = (a, b) => cleanNote(a).toLowerCase() === cleanNote(b).toLowerCase();
+// Never merge polarity, numbers or different control names by similarity.
+const noteSignature = text => cleanNote(text).normalize('NFKC').toLowerCase()
+  .replace(/[“”「」]/g, '"').replace(/[\s。.!！]+$/gu, '').replace(/\s+/gu, ' ');
+// Identify a locator correction by its two independently observed labels,
+// regardless of the reviewer's phrasing. No fuzzy matching on controls.
+const locatorId = label => digest(label.normalize('NFKC')).slice(0, 24);
+export function locatorEvidence({ from, to }) {
+  return { missing: locatorId(from), found: locatorId(to) };
+}
 const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
 
 function normalizeNote(note) {
@@ -477,6 +522,9 @@ function normalizeNote(note) {
     text,
     kind: note.kind === 'avoid' ? 'avoid' : 'do',
     source: note.source === 'auto' ? 'auto' : 'user',
+    ...(note.source === 'auto' && validRoute(note.route) ? { route: note.route } : {}),
+    ...(note.source === 'auto' && validRoute(note.locator?.missing) && validRoute(note.locator?.found)
+      ? { locator: { missing: note.locator.missing, found: note.locator.found } } : {}),
     created: typeof note.created === 'string' ? note.created : new Date(0).toISOString(),
     shown: count(note.shown),
     used: count(note.used),
@@ -521,13 +569,19 @@ async function loadApp(file, env = process.env, { strictIO = false } = {}) {
 
 // What the model is shown first: notes the user asked for, then by how often
 // the turns they were shown in went well, then the newest.
-const score = (note) => (note.wins + 1) / (note.wins + note.losses + 2);
-export function rankNotes(notes) {
+function score(note, now = Date.now()) {
+  const quality = (note.wins + 1) / (note.wins + note.losses + 2);
+  const verified = Date.parse(note.lastVerified ?? note.created);
+  if (note.source !== 'auto' || !Number.isFinite(verified)) return quality;
+  // After a month without verification, halve priority every two months.
+  return quality * 2 ** (-Math.max(0, (now - verified) / 86400000 - 30) / 60);
+}
+export function rankNotes(notes, now = Date.now()) {
   return notes
     .filter((note) => !note.off)
     .sort(
       (a, b) =>
-        (b.source === 'user') - (a.source === 'user') || score(b) - score(a) || b.created.localeCompare(a.created)
+        (b.source === 'user') - (a.source === 'user') || score(b, now) - score(a, now) || b.created.localeCompare(a.created)
     );
 }
 
@@ -599,16 +653,26 @@ function experienceFull(message) {
   return Object.assign(Error(`EXPERIENCE_FULL: ${message}`), { code: 'EXPERIENCE_FULL' });
 }
 
-function applySaveNote(current, { line, kind, source, reviewedNotes }) {
-  const same = current.notes.find((note) => sameText(note.text, line));
+function applySaveNote(current, { line, kind, source, reviewedNotes, route: page, locator }) {
+  const route = source === 'auto' && validRoute(page) ? page : undefined;
+  const same = current.notes.find(note => (sameText(note.text, line) ||
+    (source === 'auto' && note.kind === kind && (noteSignature(note.text) === noteSignature(line) ||
+      (locator && note.locator?.missing === locator.missing && note.locator?.found === locator.found)))) &&
+    (source === 'user' || note.source === 'user' || note.route === route));
   if (same) {
     // A delayed model reply must respect a manual save or switch-off.
-    if (source === 'user') Object.assign(same, { kind, off: false, streak: 0, source });
+    if (source === 'user') {
+      Object.assign(same, { kind, off: false, streak: 0, source });
+      delete same.route;
+      delete same.locator;
+    }
     return { app: current.label, note: same, existed: true };
   }
   const note = {
     id: randomBytes(4).toString('hex'),
     text: line,
+    ...(route ? { route } : {}),
+    ...(source === 'auto' && locator ? { locator } : {}),
     kind,
     source,
     created: new Date().toISOString(),
@@ -642,13 +706,13 @@ function applySaveNote(current, { line, kind, source, reviewedNotes }) {
   return { app: current.label, note };
 }
 
-export async function saveNote(app, { text, kind = 'do', source = 'user', reviewedNotes } = {}, env = process.env) {
+export async function saveNote(app, { text, kind = 'do', source = 'user', reviewedNotes, route, locator } = {}, env = process.env) {
   if (!validKey(app?.key)) invalid('Unknown application.');
   const line = cleanNote(text);
   if (!line) invalid('Write the note as one short sentence (1–200 characters).');
   if (!['do', 'avoid'].includes(kind)) invalid('kind is do or avoid.');
   const file = fileFor(app.key, env);
-  const save = (current) => applySaveNote(current, { line, kind, source, reviewedNotes });
+  const save = (current) => applySaveNote(current, { line, kind, source, reviewedNotes, route, locator });
   // Fast path: app file already exists and is readable -> lock only the app file.
   if (await readApp(app.key, env)) {
     return updateApp(app, save, env);
@@ -764,7 +828,7 @@ export async function recordOutcome(key, ids, outcome, envOrOptions = process.en
 export function computeAppNotesRevision(app) {
   return digest(JSON.stringify({
     key: app.key,
-    notes: app.notes.map(({ id, text, kind, off }) => ({ id, text, kind, off: Boolean(off) })),
+    notes: app.notes.map(({ id, text, kind, off, route }) => ({ id, text, kind, off: Boolean(off), route })),
   })).slice(0, 16);
 }
 
@@ -792,6 +856,7 @@ export function computeNoteRevision(note) {
       text: note.text ?? '',
       kind: note.kind ?? 'do',
       source: note.source ?? 'user',
+      route: note.route,
       off: note.off === true
     })
   ).slice(0, 24);
@@ -895,7 +960,10 @@ export async function editNoteManagement(
       if (!['do', 'avoid'].includes(kind)) invalid('kind is do or avoid.');
       note.kind = kind;
     }
-    if (note.text !== previousText || note.kind !== previousKind) note.streak = 0;
+    if (note.text !== previousText || note.kind !== previousKind) {
+      note.streak = 0;
+      delete note.locator;
+    }
     await writeJsonAtomic(file, current);
     return { ...formatNoteManagementItem(current, note), appRevision: computeAppNotesRevision(current) };
   });
@@ -987,8 +1055,9 @@ export function validateExperienceRequest(input, { hasTarget }) {
 }
 
 // What an observation carries: the app's best few notes. "Avoid" notes say so.
-export function notesForModel(app, limit = NOTES_SHOWN) {
-  const notes = rankNotes(app?.notes ?? []).slice(0, limit);
+export function notesForModel(app, limit = NOTES_SHOWN, route) {
+  const notes = rankNotes((app?.notes ?? []).filter(note =>
+    note.source === 'user' || note.route === route)).slice(0, limit);
   return {
     notes,
     block: notes.length
@@ -1390,7 +1459,7 @@ export async function settleTurn({ scopeKey, principal, turn, settlementKey, env
 // Crash-safe idempotent turn settlement: fixed lock order
 // settlement-ledger -> calls.jsonl -> apps/*.json / traces.jsonl.
 async function settleTurnOnce({
-  scopeKey, principal, turn, env, ledgerFile, key,
+  scopeKey, principal, turn, env, ledgerFile, key, nextSurface,
   outcome = 'done', since, until = Date.now(), records, autoMode = false,
   allowLegacyTimeWindow = true, now = Date.now(), onAfterStage
 }) {
@@ -1436,6 +1505,7 @@ async function settleTurnOnce({
         }
       }
       const trace = autoMode ? buildTrace({ records: claimedRecords, outcome: normalizedOutcome, at: now, settlementKey: key }) : null;
+      if (trace?.outcome === 'done' && ['page', 'window'].includes(nextSurface)) trace.nextSurface = nextSurface;
       staged = {
         status: 'staged',
         ownerPid: process.pid,
@@ -1569,6 +1639,7 @@ export function buildTrace({ records, outcome, at = Date.now(), settlementKey })
   const steps = calls.map((call) => {
     const step = { tool: sanitizeLearningText(String(call.tool ?? '')).slice(0, 40), ok: call.ok === true };
     if (call.app && validKey(call.app)) step.app = call.app;
+    if (validRoute(call.route)) step.route = call.route;
     if (call.control) {
       const ctrl = sanitizeLearningText(String(call.control)).slice(0, 90);
       if (ctrl && !ctrl.includes('[redacted]')) step.control = ctrl;
@@ -1660,6 +1731,7 @@ export async function readLearningState(env = process.env) {
       lastRun: time(data.lastRun),
       reviewedUntil: time(data.reviewedUntil),
       reviewedTraceIds: Array.isArray(data.reviewedTraceIds) ? data.reviewedTraceIds.filter(isReviewId).slice(-TRACE_LIMIT) : [],
+      ...(isReviewId(data.continuationId) ? { continuationId: data.continuationId } : {}),
       retryAfter: time(data.retryAfter),
       lastResult: data.lastResult ?? null,
       settledReviews: Array.isArray(data.settledReviews)
@@ -1731,7 +1803,7 @@ function reviewIsStale(live, expectedReviewedUntil, maxTraceAt, traceIds) {
 // disk lock BEFORE applying note mutations. Network/LLM calls must run strictly
 // outside this lock. Lock order: learning-state.json -> .apps-dir -> apps/*.json.
 export async function commitReviewOutcome(
-  { expectedReviewedUntil, maxTraceAt, reviewKey, traceIds = [], runs = 0, now = Date.now(), apply, signal } = {},
+  { expectedReviewedUntil, maxTraceAt, reviewKey, traceIds = [], continuationId, runs = 0, now = Date.now(), apply, signal } = {},
   env = process.env
 ) {
   const file = stateFile(env);
@@ -1767,6 +1839,7 @@ export async function commitReviewOutcome(
       lastRun: now,
       reviewedUntil: nextReviewedUntil,
       reviewedTraceIds: [...live.reviewedTraceIds, ...traceIds.filter(isReviewId)].slice(-TRACE_LIMIT),
+      ...(isReviewId(continuationId) ? { continuationId } : {}),
       retryAfter: 0,
       lastResult: result,
       settledReviews
@@ -1849,7 +1922,7 @@ export function reviewSystemPrompt(locale = 'zh') {
     'Only done confirms the task. For failed, stopped or unknown, never infer success from clicks, field edits or search hits. A search hit only proves a control was found. navigate opens a page, not a field. Never infer the number of fields.',
     'Compare successful and failed runs in the same context. Identify the smallest observable difference that explains a recovery. If the cause is ambiguous, omit the rule. Preserve exact control names. Describe the precondition and a way to verify the result.',
     `Write at most 3 new notes per app, each one sentence under 120 characters, in ${language}, about know-how that carries over to other tasks there: which control, search or method works, what to avoid and why.`,
-    'Base a note on at least two runs, or on one failure with a clear cause. Do not repeat a current note.',
+    'Base a note on at least two runs, or on one failure with a clear cause. Merge equivalent advice even if phrased differently. If the evidence contradicts a current automatic note, retire its id. Never convert a mere lookup into permission to act.',
     'Never include typed text, personal data, passwords, file contents, or anything that only fits one task.',
     'Reply with JSON only: {"notes":[{"app":"<app key>","kind":"do"|"avoid","text":"..."}],"retire":["<note id>"]}. retire lists automatic notes the records show to be wrong.',
     'Reply {"notes":[],"retire":[]} when nothing is worth keeping.'
@@ -1870,11 +1943,23 @@ function reviewStep(step) {
 function reviewHeading(key) {
   return 'App ' + key + '\nCurrent notes:';
 }
+function reviewSteps(actions) {
+  const parts = [];
+  for (const step of actions) {
+    const text = reviewStep(step);
+    const previous = parts.at(-1);
+    if (previous?.text === text && step.ok && step.tool === 'set_value') previous.count++;
+    else parts.push({ text, count: 1 });
+  }
+  return parts.map(({ text, count }) => count === 1 ? text : text + ' ×' + count).join(' → ');
+}
 const runHeading = '\nRuns (oldest first):';
 const REVIEW_RUN_LIMIT = REVIEW_INPUT_CHARS - 2000; // Keep room for relevant notes in the same request.
 
 export function planReview(traces) {
   const groups = new Map();
+  const contexts = new Map();
+  const aliases = new Map();
   let used = 0;
   let count = 0;
   for (const trace of traces) {
@@ -1882,11 +1967,26 @@ export function planReview(traces) {
     const keys = [...new Set(trace.apps)].filter(key =>
       validKey(key) && key.length <= 204 && (!represented.size || represented.has(key))).slice(0, TRACE_STEPS);
     if (!keys.length) throw Error('REVIEW_INPUT_INVALID: missing application key');
-    const steps = (trace.steps ?? []).map(step => ({ app: step.app, text: reviewStep(step) }));
-    const rows = keys.map(key => ({
-      key,
-      line: '\n- ' + trace.outcome + ': ' + steps.filter(s => !s.app || s.app === key).map(s => s.text).join(' → '),
-    }));
+    const rows = [];
+    for (const app of keys) {
+      const steps = (trace.steps ?? []).filter(step => !step.app || step.app === app);
+      const routes = new Set(steps.map(step => step.route).filter(validRoute));
+      const [only] = routes;
+      const byRoute = Map.groupBy(steps, step => validRoute(step.route) ? step.route :
+        step.tool === '…' && routes.size === 1 ? only : undefined);
+      if (!byRoute.size) byRoute.set(undefined, []);
+      for (const [route, actions] of byRoute) {
+        // Opaque local page hashes never appear in model input.
+        if (!aliases.has(app)) aliases.set(app, new Map());
+        const pages = aliases.get(app);
+        const alias = /~[a-f0-9]{24}$/.test(app) ? app.slice(0, -25) + '#context' + [...aliases.keys()].indexOf(app) : app;
+        if (!pages.has(route)) pages.set(route, pages.size ? alias + '#' + (pages.size + 1) : alias);
+        const key = pages.get(route);
+        const outcome = (byRoute.size > 1 || keys.length > 1) && trace.outcome === 'done' ? 'unknown' : trace.outcome;
+        const transition = trace.outcome === 'done' ? nextSurfaceFor(trace, actions) : undefined;
+        rows.push({ key, app, route, actions, outcome, transition, line: '\n- ' + outcome + ': ' + reviewSteps(actions) });
+      }
+    }
     const overhead = rows.reduce((sum, { key }) => sum + (groups.has(key) ? 0 :
       reviewHeading(key).length + runHeading.length + ' not shown'.length + 2), 0);
     let size = overhead + rows.reduce((sum, row) => sum + row.line.length, 0);
@@ -1894,7 +1994,9 @@ export function planReview(traces) {
     // A single large multi-app run still needs to make progress. Keep its
     // context and first/last actions on character boundaries for each app.
     const limit = Math.floor((REVIEW_RUN_LIMIT - overhead) / rows.length);
-    for (const { key, line } of rows) {
+    for (const { key, line, app, route, actions, outcome, transition } of rows) {
+      if (!contexts.has(key)) contexts.set(key, { app, route, runs: [] });
+      contexts.get(key).runs.push({ actions, outcome, transition });
       if (!groups.has(key)) groups.set(key, []);
       const lines = groups.get(key);
       if (line.length <= limit || size <= REVIEW_RUN_LIMIT) lines.push(line);
@@ -1909,7 +2011,39 @@ export function planReview(traces) {
     used += size;
     count++;
   }
-  return { groups, traces: traces.slice(0, count), partial: count < traces.length, used };
+  return { groups, contexts, traces: traces.slice(0, count), partial: count < traces.length,
+    continuationId: traces[count]?.reviewId, used };
+}
+
+function nextSurfaceFor(trace, actions) {
+  const steps = trace.steps ?? [];
+  if (!actions.length || steps.some(step => !step.ok || !step.app || step.tool === '…')) return;
+  const start = steps.indexOf(actions[0]);
+  if (steps.indexOf(actions.at(-1)) !== start + actions.length - 1) return;
+  const next = steps[start + actions.length];
+  if (!next) return trace.nextSurface;
+  if (next.app !== actions[0].app && [next.app, actions[0].app].some(app => app.includes('~'))) return;
+  return next.app.startsWith('web:') ? 'page' : 'window';
+}
+
+// Repeated handoffs only. Never copy destination selectors across contexts.
+export function handoffHint(runs, locale) {
+  const observations = new Set();
+  let count = 0;
+  for (const { actions, outcome, transition } of runs) {
+    if (outcome === 'failed' || outcome === 'stopped') return;
+    if (!['page', 'window'].includes(transition)) continue;
+    const anchor = actions.findLast(step => step.tool === 'find' && step.ok && step.found === 1);
+    const name = /^(?:[a-z]+ )?"([\p{L}\p{N} _-]{1,40})"$/iu.exec(anchor?.control ?? '')?.[1];
+    if (!name || sanitizeLearningText(name) !== name) continue;
+    observations.add(JSON.stringify([name, transition, actions.map(s => s.tool)]));
+    count++;
+  }
+  if (count < 2 || observations.size !== 1) return;
+  const [name, surface] = JSON.parse([...observations][0]);
+  return locale === 'en'
+    ? 'After locating “' + name + '”, previous tasks continued in a ' + (surface === 'page' ? 'web page' : 'desktop window') + '. Recheck the destination and result.'
+    : '定位“' + name + '”后，之前的流程会转到' + (surface === 'page' ? '网页' : '桌面窗口') + '，请重新核对目标和结果。';
 }
 
 export function formatReview(plan, apps) {
@@ -1929,11 +2063,57 @@ export function formatReview(plan, apps) {
     }
     sections.push(reviewHeading(key) + (current || (notes.some(note => !note.off) ? ' not shown' : ' none')) + runHeading + lines.join(''));
   }
-  return { text: sections.join('\n\n'), visibleNotes };
+  return { text: sections.join('\n\n'), sections, visibleNotes };
 }
 
 export function reviewInput(traces, apps) {
   return formatReview(planReview(traces), apps).text;
+}
+
+// If identical actions led to opposite verdicts, the trace lacks a deciding
+// feature. Never promote one of those attempts into a general success rule.
+export function hasConflictingOutcomes(runs) {
+  const seen = new Map();
+  for (const { actions, outcome } of runs) {
+    if (!['failed', 'done'].includes(outcome)) continue;
+    const signature = JSON.stringify(actions.filter(step => step.tool !== 'expect')
+      .map(step => [step.tool, step.method, step.control, step.found, step.ok, step.error]));
+    if (seen.has(signature) && seen.get(signature) !== outcome) return true;
+    seen.set(signature, outcome);
+  }
+  return false;
+}
+
+// Observations without a task verdict can still establish a reusable lookup
+// correction. Generate only a statement supported by distinct runs, never an
+// instruction to submit, or a claim that the action achieved the goal.
+export function lookupCorrection(runs, locale) {
+  const pairs = new Map();
+  const hits = new Set(), misses = new Set();
+  for (const { actions, outcome } of runs) {
+    if (outcome === 'stopped' || outcome === 'failed') continue;
+    const seen = new Set();
+    let absent;
+    for (const step of actions) {
+      if (step.tool !== 'find' || !step.ok) { absent = undefined; continue; }
+      const name = /^(?:button |Button )?"([\p{L}\p{N} _-]{1,40})"$/u.exec(step.control ?? '')?.[1];
+      if (!name || sanitizeLearningText(name) !== name) { absent = undefined; continue; }
+      if (step.found === 0) { absent = name; misses.add(name); continue; }
+      hits.add(name);
+      if (absent && step.found === 1) seen.add(JSON.stringify([absent, name]));
+      absent = undefined;
+    }
+    for (const pair of seen) pairs.set(pair, (pairs.get(pair) ?? 0) + 1);
+  }
+  const consistent = [...pairs].filter(([pair, n]) => {
+    const [from, to] = JSON.parse(pair);
+    return n >= 2 && !hits.has(from) && !misses.has(to);
+  });
+  if (consistent.length !== 1 || pairs.size !== 1) return null;
+  const [from, to] = JSON.parse(consistent[0][0]);
+  const text = locale === 'en' ? 'When “' + from + '” was missing, “' + to + '” matched once. Check the target before acting.' :
+    '查找“' + from + '”无结果时，“' + to + '”曾唯一命中，请先核对目标。';
+  return { text, from, to };
 }
 
 // The model's answer, checked: known apps only, one-line notes, kinds do or
@@ -1955,7 +2135,8 @@ export function parseReview(text, { apps, keys }) {
   const notes = [];
   for (const item of Array.isArray(data.notes) ? data.notes : []) {
     const textLine = cleanNote(item?.text);
-    if (!textLine || !keys.includes(item?.app) || !['do', 'avoid'].includes(item?.kind)) continue;
+    if (!textLine || sanitizeLearningText(textLine) !== textLine || textLine.includes('[redacted]') ||
+        !keys.includes(item?.app) || !['do', 'avoid'].includes(item?.kind)) continue;
     const used = perApp.get(item.app) ?? 0;
     if (used >= 3) continue;
     const existing = apps.find((app) => app.key === item.app)?.notes ?? [];

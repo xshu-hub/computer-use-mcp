@@ -267,7 +267,8 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
         if (!hostOutcome) activityOutcome = current?.activityOutcome;
         for (const scope of current?.scopes.values() ?? []) {
           const key = JSON.stringify([scope.scopeKey, scope.turn]);
-          pendingSettlements.set(key, { ...scope, outcome: hostOutcome ?? scope.outcome, allowLegacyTimeWindow: false });
+          const nextSurface = hostOutcome === 'done' && !current.interleaved ? scope.nextSurface : undefined;
+          pendingSettlements.set(key, { ...scope, nextSurface, outcome: hostOutcome ?? scope.outcome, allowLegacyTimeWindow: false });
         }
       } finally {
         turnScopes.delete(turnId);
@@ -318,6 +319,19 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       // The principal and connection can change before the turn drains.
       scope = { scopeKey, principal, turn: state.effectiveTurnKey(context) };
       current.scopes.set(scopeKey, scope);
+    }
+    // Only a host-confirmed, non-interleaved task may connect surfaces.
+    if (context.trustedTurn && context.learningTarget && !entry.passive) {
+      const surface = context.learningTarget.startsWith('tab:') ? 'page' : 'window';
+      if (scope !== current.last) {
+        if (scope.surface) current.interleaved = true;
+        if (current.last && current.last.principal === principal && current.last.surface !== surface) {
+          current.last.nextSurface = surface;
+        }
+        current.last = scope;
+        scope.surface = surface;
+      }
+      if (!entry.ok) current.interleaved = true;
     }
     if (context.trustedTurn || typeof context.turnId !== 'string') return;
     const stopped = entry.error === 'COMPUTER_USE_STOPPED_BY_USER' || context.stoppedByUser;

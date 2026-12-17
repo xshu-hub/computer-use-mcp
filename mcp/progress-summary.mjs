@@ -437,6 +437,11 @@ function classifyHttpStatus(status) {
   return { category: 'http_error', retryable: false };
 }
 
+export function isDeepSeekReviewModel(config) {
+  return new URL(config.endpoint).origin === 'https://api.deepseek.com' &&
+    /^deepseek-(?:flash|v4-flash|v4-pro)$/.test(config.model);
+}
+
 export function createHttpLlmClient(
   llmConfig,
   {
@@ -460,6 +465,7 @@ export function createHttpLlmClient(
     : LLM_MAX_TEXT_CHARS;
 
   async function complete({
+    review = false,
     systemPrompt = '',
     messages = [],
     maxTokens,
@@ -522,9 +528,12 @@ export function createHttpLlmClient(
       reqHeaders.authorization = `Bearer ${credential}`;
     }
 
+    const deepSeekReview = review && isDeepSeekReviewModel(validated);
     const body = JSON.stringify({
       model: validated.model,
-      max_tokens: effectiveMaxTokens,
+      // Review output and reasoning share the provider’s allowance.
+      ...(!review ? { max_tokens: effectiveMaxTokens } : {}),
+      ...(deepSeekReview ? { thinking: { type: 'enabled' }, reasoning_effort: 'high' } : {}),
       messages: normalizeHttpMessages(systemPrompt, messages),
     });
 
@@ -606,7 +615,7 @@ export function createHttpLlmClient(
         });
       }
 
-      const rawText = await readBoundedResponseText(response, maxBytes);
+      const rawText = review ? await response.text() : await readBoundedResponseText(response, maxBytes);
       if (abortCause === 'cancelled' || signal?.aborted) {
         throw createLlmError(LLM_ERROR_CODES.CANCELLED, 'LLM request was cancelled.', {
           retryable: false,
@@ -649,13 +658,16 @@ export function createHttpLlmClient(
         extracted = data.output_text;
       }
 
+      if (review && choice?.finish_reason === 'length') {
+        return { text: '', model: validated.model, truncated: true };
+      }
       if (typeof extracted !== 'string') {
         throw createLlmError(LLM_ERROR_CODES.UNAVAILABLE, 'LLM did not return a text response.', {
           retryable: false,
           details: { category: 'non_text_response' },
         });
       }
-      if (extracted.length > maxChars) {
+      if (!review && extracted.length > maxChars) {
         throw createLlmError(LLM_ERROR_CODES.UNAVAILABLE, 'LLM response text exceeded maximum size.', {
           retryable: false,
           details: { category: 'response_too_large' },
@@ -796,6 +808,7 @@ export function createScopedSampler(requestContext, { nowMono = () => performanc
   async function sample({
     systemPrompt,
     messages,
+    review = false,
     maxTokens = SUMMARY_MAX_TOKENS,
     timeoutMs = SUMMARY_TIMEOUT_MS,
     deadlineMonoMs,
@@ -917,7 +930,8 @@ export function createScopedSampler(requestContext, { nowMono = () => performanc
       const payload = {
         ...(typeof systemPrompt === 'string' && systemPrompt.trim() ? { systemPrompt: sanitizeModelText(systemPrompt) } : {}),
         messages: sanitizedMessages,
-        maxTokens: Math.max(1, Math.min(LLM_MAX_TOKENS_LIMIT, Math.trunc(maxTokens))),
+        // MCP requires maxTokens. Use the full range supported by both transports for review.
+        maxTokens: review ? 65536 : Math.max(1, Math.min(LLM_MAX_TOKENS_LIMIT, Math.trunc(maxTokens))),
         signal: controller.signal,
       };
       const result = await Promise.race([
@@ -957,6 +971,11 @@ export function createScopedSampler(requestContext, { nowMono = () => performanc
           details: { category: 'invalid_response' },
         });
       }
+      if (review && result.stopReason === 'maxTokens') {
+        throw createLlmError(LLM_ERROR_CODES.SAMPLING_UNAVAILABLE, 'Client truncated the review.', {
+          retryable: true, details: { category: 'truncated' },
+        });
+      }
       const extracted = extractStrictTextContent(result.content);
       if (typeof extracted !== 'string') {
         throw createLlmError(LLM_ERROR_CODES.SAMPLING_UNAVAILABLE, 'Sampling accepts text-only responses.', {
@@ -964,7 +983,7 @@ export function createScopedSampler(requestContext, { nowMono = () => performanc
           details: { category: 'non_text_response' },
         });
       }
-      if (extracted.length > maxTextChars) {
+      if (!review && extracted.length > maxTextChars) {
         throw createLlmError(LLM_ERROR_CODES.SAMPLING_UNAVAILABLE, 'Sampling response exceeded maximum text size.', {
           retryable: false,
           details: { category: 'response_too_large' },
@@ -1050,6 +1069,7 @@ export function createSamplingLlmClient({
   async function complete({
     systemPrompt = '',
     messages = [],
+    review = false,
     maxTokens = SUMMARY_MAX_TOKENS,
     timeoutMs = SUMMARY_TIMEOUT_MS,
     deadlineMonoMs,
@@ -1060,6 +1080,7 @@ export function createSamplingLlmClient({
     const res = await sampler.sample({
       systemPrompt,
       messages,
+      review,
       maxTokens,
       timeoutMs,
       deadlineMonoMs,

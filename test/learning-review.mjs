@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import * as learning from '../mcp/experience.mjs';
-import { createStandaloneLearner, REVIEW_RETRY_MS } from '../mcp/experience-learner.mjs';
+import { createHttpReviewProvider, createStandaloneLearner, REVIEW_RETRY_MS, reviewWithModel } from '../mcp/experience-learner.mjs';
 import { createScopedStateStore, normalizeContext } from '../mcp/scoped-state.mjs';
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-review-'));
@@ -30,6 +30,178 @@ function reviewer(env, review, options = {}) {
 }
 
 try {
+  // Navigation templates isolate automatic notes without storing raw URLs.
+  const routeEnv = environment('routes');
+  const route = path => learning.appForUrl('https://purchase.example.test' + path).route;
+  const stock = route('/stock/42?account=private'), returns = route('/returns/42');
+  assert.equal(stock, route('/stock/79'));
+  assert.notEqual(stock, returns);
+  assert.notEqual(route('/#/orders/10'), route('/#/returns/10'));
+  assert.equal(route('/#/orders/10'), route('/#/orders/11?private=1'));
+  const contextAt = suffix => learning.appForUrl('https://purchase.example.test' + suffix);
+  const tenant = contextAt('/task/1?tenant=alpha&mode=stock');
+  assert.notEqual(tenant.key, contextAt('/task/1?tenant=beta&mode=stock').key);
+  assert.notEqual(contextAt('/accounts/1/task/2').key, contextAt('/accounts/2/task/2').key);
+  assert.equal(tenant.key, contextAt('/task/2?mode=refund&tenant=alpha').key);
+  assert.notEqual(tenant.route, contextAt('/task/2?mode=refund&tenant=alpha').route);
+  assert.equal(tenant.route, contextAt('/task/2?mode=stock&tenant=alpha&utm=tracking').route);
+  assert.doesNotMatch(learning.reviewInput([{ apps: [tenant.key], steps: [{ app: tenant.key, tool: 'find', ok: true }] }], []),
+    /alpha|stock|~[0-9a-f]{24}/);
+  for (const query of ['sample@example.test', '13800000000', '订单 TEST-00042', 'ticket #12345']) {
+    assert.equal(learning.controlLabel({ query }), undefined);
+  }
+  const makeRun = (page, outcome, label, n = 0) => learning.buildTrace({
+    outcome, records: [
+      ...Array.from({ length: n }, () => ({ tool: 'set_value' })),
+      { tool: 'find', control: 'button "Old"', found: 0 },
+      { tool: 'find', control: 'button "' + label + '"', found: 1 },
+      { tool: 'click' },
+    ].map(step => ({ ...step, kind: 'call', app: app.key, route: page, ok: true })),
+  });
+  const large = makeRun(stock, 'done', 'West', 84);
+  assert.equal(large.steps.length, 40);
+  assert.equal(learning.planReview([large]).groups.size, 1);
+  const opposite = ['done', 'failed'].map(outcome => ({
+    outcome, actions: [...large.steps, { tool: 'expect', ok: outcome === 'done' }],
+  }));
+  assert.equal(learning.hasConflictingOutcomes(opposite), true);
+  assert.equal(learning.hasConflictingOutcomes([...opposite.slice(0, 1),
+    { outcome: 'failed', actions: makeRun(stock, 'failed', 'Other').steps }]), false);
+  for (let i = 0; i < 3; i++) {
+    await learning.appendTrace(makeRun(stock, 'unknown', 'West'), routeEnv);
+    await learning.appendTrace(makeRun(returns, 'failed', 'East'), routeEnv);
+  }
+  let unverifiedRequests = 0;
+  const local = reviewer(routeEnv, async () => { unverifiedRequests++; return suggested; });
+  await local.reviewNow();
+  await local.settled();
+  assert.equal(unverifiedRequests, 0);
+  assert.equal((await local.status()).pending, 0);
+  const saved = await learning.readApp(app.key, routeEnv);
+  assert.equal(saved.notes.length, 1);
+  assert.match(learning.notesForModel(saved, 3, stock).notes[0].text, /West/);
+  assert.equal(learning.notesForModel(saved, 3, returns).block, null);
+  assert.equal(learning.lookupCorrection([{ actions: large.steps, outcome: 'done' }], 'en'), null);
+  assert.equal(learning.lookupCorrection(['West','West','Other','Other'].map(label =>
+    ({ actions: makeRun(stock, 'unknown', label).steps, outcome: 'unknown' })), 'en'), null);
+  const manual = await learning.saveNote(app, { text: 'Review totals.' }, routeEnv);
+  await learning.recordOutcome(app.key, [manual.note.id], 'unknown', routeEnv);
+  const [global] = learning.notesForModel(await learning.readApp(app.key, routeEnv), 3, returns).notes;
+  assert.deepEqual([global.shown, global.wins, global.losses], [1, 0, 0]);
+
+  // Local lookup corrections survive wording changes; repeated evidence of a
+  // replacement retires only the superseded automatic locator in this route.
+  for (const label of ['West', 'North']) {
+    for (let i = 0; i < 2; i++) await learning.appendTrace(makeRun(stock, 'unknown', label), routeEnv);
+    await local.reviewNow();
+    await local.settled();
+  }
+  const corrected = await learning.readApp(app.key, routeEnv);
+  assert.equal(corrected.notes.length, 3);
+  assert.equal(corrected.notes.find(n => n.text.includes('West')).off, true);
+  assert.equal(corrected.notes.find(n => n.text.includes('North')).off, false);
+  assert.equal(corrected.notes.find(n => n.source === 'user').off, false);
+  const pairedEnv = environment('paired');
+  const paired = reviewer(pairedEnv, async () => JSON.stringify({ notes: [
+    { app: app.key, kind: 'do', text: 'Use West.' },
+    { app: app.key, kind: 'avoid', text: 'Avoid Old, use West.' },
+  ] }));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < 2; i++) await learning.appendTrace(makeRun(stock, 'done', 'West'), pairedEnv);
+    await paired.reviewNow();
+    await paired.settled();
+  }
+  const pairedNotes = (await learning.readApp(app.key, pairedEnv)).notes;
+  assert.equal(pairedNotes.length, 1);
+  assert.match(pairedNotes[0].text, /Old.*West/);
+
+  const epoch = Date.UTC(2026, 0, 1), day = 86400000;
+  const older = { source: 'auto', created: new Date(epoch).toISOString(), wins: 12, losses: 0 };
+  const recent = { source: 'auto', created: new Date(epoch + 89 * day).toISOString(), wins: 0, losses: 0 };
+  assert.equal(learning.rankNotes([older, recent], epoch + 90 * day)[0], recent);
+  older.lastVerified = recent.created;
+  assert.equal(learning.rankNotes([older, recent], epoch + 90 * day)[0], older);
+  for (let d = 1; d <= 90; d++) {
+    assert.equal(learning.reviewDue({ frequency: 'weekly', pending: 5, lastRun: epoch, now: epoch + d * day }), d >= 7);
+  }
+
+  const chainEnv = environment('chain');
+  const chain = makeRun(stock, 'done', 'Inspect');
+  chain.steps.push({ tool: 'expect', ok: true, app: app.key, route: returns });
+  for (let i = 0; i < 2; i++) await learning.appendTrace(chain, chainEnv);
+  const flow = reviewer(chainEnv, async () => { throw Error('A page does not inherit whole-flow success'); });
+  await flow.reviewNow();
+  await flow.settled();
+  const linked = await learning.readApp(app.key, chainEnv);
+  assert.match(learning.notesForModel(linked, 3, stock).notes[0].text, /Inspect/);
+  assert.equal(learning.notesForModel(linked, 3, returns).block, null);
+  const windows = { ...makeRun(stock, 'done', 'Review'), nextSurface: 'window' };
+  const runs = learning.planReview([windows, windows]).contexts.get(app.key).runs;
+  assert.match(learning.handoffHint(runs, 'en'), /desktop window/);
+  assert.equal(learning.handoffHint([...runs, { outcome: 'failed' }], 'en'), undefined);
+
+  // Providers choose their own output length, including hidden reasoning.
+  const longText = ' '.repeat(40000) + empty;
+  const unbounded = createHttpReviewProvider({
+    provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8080/v1/chat/completions', model: 'custom',
+    maxTokens: 1,
+  }, { fetchImpl: async (_, opts) => {
+    const body = JSON.parse(opts.body);
+    assert.equal(Object.hasOwn(body, 'max_tokens'), false);
+    assert.equal(Object.hasOwn(body, 'thinking'), false);
+    return Response.json({ choices: [{ message: { reasoning_content: 'x'.repeat(300000), content: longText } }] });
+  } });
+  assert.equal(await unbounded('review', {}), longText);
+  const host = { llm: { prepareCall: async opts => {
+    assert.equal(Object.hasOwn(opts, 'maxTokens'), false);
+    return { config: {}, async *stream() {
+      yield { type: 'text-delta', text: longText };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    } };
+  } } };
+  assert.equal(await reviewWithModel(host, { provider: 'host', model: 'other' }, 'review', new AbortController().signal), longText);
+
+  // A truncated reply must not be committed, even if the prefix is valid
+  // JSON. Split HTTP requests, bind proposals to the page shown in that part.
+  const splitEnv = environment('split');
+  for (let i = 0; i < 3; i++) {
+    await learning.appendTrace(makeRun(stock, 'done', 'West'), splitEnv);
+    await learning.appendTrace(makeRun(returns, 'done', 'East'), splitEnv);
+  }
+  let calls = 0, failLast = true;
+  const split = createStandaloneLearner({
+    env: splitEnv,
+    getSettings: () => ({ learningMode: 'auto', llm: { provider: 'openai-compatible',
+      endpoint: 'https://api.deepseek.com/chat/completions', model: 'deepseek-flash', getCredential: () => 'fixture' } }),
+    fetchImpl: async (_, opts) => {
+      const body = JSON.parse(opts.body), input = body.messages.at(-1).content;
+      assert.equal(body.thinking.type, 'enabled');
+      assert.equal(body.reasoning_effort, 'high');
+      assert.equal(Object.hasOwn(body, 'max_tokens'), false);
+      assert.ok(!input.includes(stock) && !input.includes(returns));
+      calls++;
+      const both = input.includes('West') && input.includes('East');
+      const target = input.match(/^App (.+)$/m)[1];
+      const text = input.includes('East') ? 'Choose East.' : 'Choose West.';
+      const content = both ? '' : failLast && input.includes('East') ? 'oops' :
+        JSON.stringify({ notes: [{ app: target, kind: 'do', text }], retire: [] });
+      return Response.json({ choices: [{ finish_reason: both ? 'length' : 'stop', message: { content } }] });
+    }
+  });
+  learners.push(split);
+  await split.reviewNow();
+  await split.settled();
+  assert.equal(calls, 3);
+  assert.equal((await split.status()).pending, 6);
+  assert.equal(await learning.readApp(app.key, splitEnv), null);
+  failLast = false;
+  await split.reviewNow();
+  await split.settled();
+  assert.equal((await split.status()).pending, 0);
+  const scopedApp = await learning.readApp(app.key, splitEnv);
+  assert.deepEqual(learning.notesForModel(scopedApp, 3, stock).block.notes, ['Choose West.']);
+  assert.deepEqual(learning.notesForModel(scopedApp, 3, returns).block.notes, ['Choose East.']);
+
   // The legacy cursor applies only to legacy records. A delayed or same-ms
   // append must stay visible, even if there is no turn settlement key.
   const env = environment('late');
@@ -201,6 +373,29 @@ try {
     assert.equal(retained.notes.length, 1);
     assert.ok(!retained.notes[0].off);
   }
+
+  // An oversized scheduled review must not strand its last few records for a week.
+  const backlog = environment('continuation');
+  for (let i = 0; i < 5; i++) {
+    const tr = sample(901 + i, 'y'.repeat(90));
+    tr.steps = Array(40).fill(tr.steps[0]);
+    await learning.appendTrace(tr, backlog);
+  }
+  const scheduled = createStandaloneLearner({
+    env: backlog, getSettings: () => ({ learningMode: 'auto',
+      llm: { provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8080/', model: 'local' } }),
+    fetchImpl: async () => Response.json({ choices: [{ message: { content: empty } }] }),
+  });
+  learners.push(scheduled);
+  assert.equal((await scheduled.runScheduledReview()).started, true);
+  await scheduled.settled();
+  const remainder = (await scheduled.status()).pending;
+  assert.ok(remainder > 0 && remainder < 5);
+  assert.equal((await scheduled.runScheduledReview()).runs, remainder);
+  await scheduled.settled();
+  assert.equal((await scheduled.status()).pending, 0);
+  await learning.appendTrace(sample(950, 'new task'), backlog);
+  assert.equal((await scheduled.runScheduledReview()).reason, 'notDue');
 
   // Malformed model output must not silently acknowledge a successful batch.
   const invalidEnv = environment('bad-reply');

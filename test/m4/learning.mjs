@@ -69,7 +69,7 @@ const auto = await withSite(async site => {
     config: { learning: { mode: 'auto' }, llm: { provider: 'off' } },
     prepare: async options => {
       env = options.env;
-      await saveNote(app, { text: rule, source: 'auto' }, env);
+      await saveNote(app, { text: rule, source: 'auto', route: app.route }, env);
     },
   };
   return withClient(options, async ({ open, call }) => {
@@ -98,7 +98,53 @@ const auto = await withSite(async site => {
     assert.doesNotMatch(JSON.stringify(traces), /private-fixture/);
     const [note] = (await readApp(app.key, env)).notes;
     assert.deepEqual([note.shown, note.wins, note.losses], [2, 1, 0]);
-    return { outcomeChecked: true };
+    const session = 'other-page', browserTab = await open(session, site.url + '/returns/3');
+    assert.equal((await call('accessibility_tree', session, { browserTab })).meta.experience, undefined);
+    await call('close_window', session);
+    return { outcomeChecked: true, pageScoped: true };
   });
 });
-console.log(JSON.stringify({ ...report, submissions: 1, auto }));
+const tabs = await withSite(async site => {
+  let env, id;
+  const app = appForUrl(site.url + '/form/1?tenant=a');
+  return withClient({
+    config: { learning: { mode: 'auto' }, llm: { provider: 'off' } },
+    prepare: async options => {
+      env = options.env;
+      for (const text of ['Check the tracking number.', rule]) {
+        id = (await saveNote(app, { text, source: 'auto', route: app.route }, env)).note.id;
+      }
+    },
+  }, async ({ open, call, reject }) => {
+    const session = 'parallel';
+    const observe = browserTab => call('accessibility_tree', session, { browserTab });
+    const use = browserTab => ({ browserTab, experience: { operation: 'use', id } });
+    const first = await open(session, site.url + '/form/1?tenant=a');
+    const second = await open(session, site.url + '/form/2?tenant=a');
+    const other = await open(session, site.url + '/form/2?tenant=b');
+    const library = await call('batch', session, { experience: { operation: 'list' } });
+    assert.deepEqual(library.meta.apps, [], 'tenant notes require a matching target');
+    assert.equal((await observe(other)).meta.experience, undefined);
+    const observed = (await observe(first)).meta;
+    assert.equal(observed.browserSession, session);
+    assert.equal(observed.experience.ids.length, 2);
+    await reject(/NOTE_NOT_SHOWN_OR_CHANGED/, 'batch', session, use(second));
+    await reject(/NOTE_NOT_SHOWN_OR_CHANGED/, 'batch', session, use(other));
+    assert.equal((await observe(second)).meta.experience.ids.length, 2);
+    for (const tab of [first, first, second]) assert.equal((await call('batch', session, use(tab))).meta.used, id);
+    const check = (browserTab, text) => call('batch', session, { browserTab, steps: [
+      { action: 'expect', arguments: { target: { controlType: 'button', text }, count: 1, timeoutMs: 200 } },
+    ] });
+    assert.equal((await check(first, 'Commit')).meta.ok, true);
+    await assert.rejects(check(second, 'Absent'), /BATCH_EXPECTATION_FAILED/);
+    await call('close_window', session);
+  }, async () => {
+    const [passive, active] = (await readApp(app.key, env)).notes;
+    const stats = note => [note.shown, note.used, note.wins, note.losses];
+    assert.deepEqual(stats(passive), [2, 0, 0, 0]);
+    assert.deepEqual(stats(active), [2, 2, 1, 1]);
+    assert.deepEqual((await readTraces(env)).map(t => t.outcome).sort(), ['done', 'failed', 'unknown']);
+    return { independentlyScored: true };
+  });
+});
+console.log(JSON.stringify({ ...report, submissions: 1, auto, tabs }));

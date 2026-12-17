@@ -30,6 +30,7 @@ import * as learning from '../../../mcp/experience.mjs';
 import {
   REVIEW_RETRY_MS,
   createHttpReviewProvider,
+  createSamplingReviewProvider,
   createManagementHandlers,
   createStandaloneLearner,
   resolveReviewProvider
@@ -583,6 +584,14 @@ try {
     assert.equal(out, 'Sampling progress summary');
     assert.equal(samplingCalls.length, 1);
     assert.equal(samplingCalls[0].messages[0].content.text.includes('secret123'), false);
+
+    assert.ok(samplingCalls[0].maxTokens > 0);
+    const review = createSamplingReviewProvider({ scopedSampler: sampler });
+    await review('App win:notepad\nRuns:\n- done: find');
+    assert.equal(Object.hasOwn(samplingCalls[1], 'maxTokens'), false);
+    const { samplingParams, MAX_SAMPLING_TOKENS } = await import('../../../mcp/protocol.mjs');
+    assert.equal(samplingParams(samplingCalls[1]).maxTokens, MAX_SAMPLING_TOKENS);
+    assert.equal(samplingParams(samplingCalls[0]).maxTokens, samplingCalls[0].maxTokens);
 
     // Non-text sampling response rejected
     const imgSampler = createScopedSampler({

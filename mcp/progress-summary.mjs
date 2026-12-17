@@ -930,8 +930,7 @@ export function createScopedSampler(requestContext, { nowMono = () => performanc
       const payload = {
         ...(typeof systemPrompt === 'string' && systemPrompt.trim() ? { systemPrompt: sanitizeModelText(systemPrompt) } : {}),
         messages: sanitizedMessages,
-        // MCP requires maxTokens. Use the full range supported by both transports for review.
-        maxTokens: review ? 65536 : Math.max(1, Math.min(LLM_MAX_TOKENS_LIMIT, Math.trunc(maxTokens))),
+        ...(!review && { maxTokens: Math.max(1, Math.min(LLM_MAX_TOKENS_LIMIT, Math.trunc(maxTokens))) }),
         signal: controller.signal,
       };
       const result = await Promise.race([

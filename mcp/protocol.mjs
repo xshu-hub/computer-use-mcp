@@ -36,7 +36,10 @@ export function samplingAbortError(reason) {
 
 const isText = content => isObject(content) && content.type === 'text' && typeof content.text === 'string';
 
-export function samplingParams({ messages, systemPrompt, maxTokens } = {}) {
+// Only the MCP wire format requires maxTokens. Host callbacks may omit it
+// to let their model choose. Use the transport's full range in that case.
+export const MAX_SAMPLING_TOKENS = 65536;
+export function samplingParams({ messages, systemPrompt, maxTokens = MAX_SAMPLING_TOKENS } = {}) {
   if (!Array.isArray(messages) || !messages.length || !messages.every(message =>
     (message?.role === 'user' || message?.role === 'assistant') && isText(message.content)) ||
     !Number.isSafeInteger(maxTokens) || maxTokens < 1 ||

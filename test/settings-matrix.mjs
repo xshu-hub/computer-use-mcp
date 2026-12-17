@@ -14,7 +14,7 @@ function casesFor(key, field) {
     case 'enum': return [field.values, ['unsupported']];
     case 'integer': return [[field.min, field.default, field.max], [field.min - 1, field.max + 1, 1.5]];
     case 'text': return [
-      [key === 'indicatorText' ? 'Audit banner' : 'C:\\Tools\\custom.exe', field.default],
+      ['C:\\Tools\\custom.exe', field.default],
       ['a\nb', 'x'.repeat(field.maxLength + 1), ...(field.allowEmpty ? [] : [''])],
     ];
     case 'shortcut': return [['Ctrl+Alt+K', ''], ['Esc', 'Ctrl+Ctrl+K', 'F25']];

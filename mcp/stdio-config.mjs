@@ -58,8 +58,6 @@ export function stdioLaunchConfig(config = {}, runtime = {}) {
       env.WCU_ALLOWED_UPLOAD_ROOTS = fullConfig.browser.allowedUploadRoots.join('|');
     }
     env.WCU_FAILSAFE = fullConfig.failsafe.cornerEnabled ? '1' : '0';
-    if (fullConfig.guard.hostPid) env.WCU_HOST_PID = String(fullConfig.guard.hostPid);
-    if (fullConfig.guard.hostExecutable) env.WCU_HOST_EXECUTABLE = fullConfig.guard.hostExecutable;
     for (const [envName, dotPath] of Object.entries(CONCURRENCY_ENV_MAP)) {
       const val = getConfigByPath(fullConfig, dotPath);
       if (typeof val === 'boolean') env[envName] = val ? '1' : '0';

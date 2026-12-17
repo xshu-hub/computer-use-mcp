@@ -74,7 +74,7 @@ export async function probeStandaloneEntry({ command, serverPath, cwd, extraEnv 
     NODE_ENV: 'test',
     WCU_TEST_NO_TAKEOVER: '1',
     WCU_TEST_LEGACY_BACKEND: '1',
-    WCU_BROKER_MODE: 'off',
+    WCU_TEST_DIRECT_ADAPTER: '1',
     WCU_INDICATOR: '0',
     WCU_BROWSER_LANE: 'off',
     WINDOWS_CU_POWERSHELL: process.env.WINDOWS_CU_POWERSHELL || 'powershell.exe',

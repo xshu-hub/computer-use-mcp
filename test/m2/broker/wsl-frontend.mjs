@@ -10,8 +10,7 @@ const [root, expectedPid, expectedGeneration, expectedCache, fixture] = process.
 assert.match(fixture, /^[a-f0-9]{32}$/);
 const env = { ...process.env, NODE_ENV: 'test', WCU_DATA_DIR: path.join(root, 'unused-linux-data'),
   WCU_TEST_NATIVE_FIXTURE: fixture, WCU_TEST_STOP_GROUP: 'wcu-broker-contract-' + fixture,
-  WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '0', WCU_DESKTOP_MAX_WAITERS: '25',
-  WCU_DESKTOP_QUEUE_TIMEOUT_MS: '3000',
+  WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '0',
 };
 const identity = await probeWindowsIdentity({ env });
 const startup = loadStartup({ argv: [], env });

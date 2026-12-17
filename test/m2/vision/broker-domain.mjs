@@ -719,7 +719,6 @@ async function testBrokerIntegration(root) {
       python: process.env.PYTHON || 'python',
     },
     concurrency: {
-      brokerMode: 'auto',
     },
   }));
 

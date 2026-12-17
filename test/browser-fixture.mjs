@@ -64,7 +64,7 @@ export async function browserFixture(mode = 'off', options = {}) {
     WCU_BROWSER_PROFILE: path.join(root, 'agent'), WCU_SETTINGS_JSON: JSON.stringify({ browserExtension: false }),
     ...options,
     TEMP: root, TMP: root, WCU_DATA_DIR: root, NODE_ENV: 'test',
-    WCU_TEST_NATIVE_FIXTURE: fixture, WCU_TEST_STOP_GROUP: 'wcu-browser-' + fixture, WCU_BROKER_MODE: mode,
+    WCU_TEST_NATIVE_FIXTURE: fixture, WCU_TEST_STOP_GROUP: 'wcu-browser-' + fixture, WCU_TEST_DIRECT_ADAPTER: mode === 'off' ? '1' : '0',
     WCU_TEST_NO_TAKEOVER: '1', WCU_INDICATOR: '0', WCU_BROWSER_HEADLESS: '1', WCU_BROWSER_ATTACH_USER: '0',
     WCU_BROWSER_SIGNIN: '0', WCU_RUN_LIVE_DESKTOP: '0',
   });

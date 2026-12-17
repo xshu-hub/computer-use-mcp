@@ -46,7 +46,7 @@ cu-mcp doctor
 - `agent:new-tab` 明确在专用浏览器中新建标签页；默认工作区中的 `new-tab` 可优先使用已连接的个人浏览器。
 - `list_windows` 返回各浏览器及当前工作区可见的标签页（每个浏览器最多展示前 40 项，超出由 `moreTabs` 标明）。指定某个浏览器新建标签页时，使用该条目公布的 `newTab` 标识（`<browserId>:new-tab`）。
 - 不同标签页可并发执行；同一标签页上的操作按序排队。独立的 `wait_for` 会在轮询间隙释放队列，`batch` 执行期间持续持有该标签页。
-- 命名会话中的 `screenshot` 与带图 `snapshot` 按浏览器共享 `concurrency.maxConcurrentScreenshots` 配额（默认 4）。
+- 命名会话中的 `screenshot` 与带图 `snapshot` 按浏览器共享 并发配额（每个浏览器最多同时处理 4 个请求）。
 - 任务结束后，向 `close_window` 仅传入具名 `browserSession` 可关闭并释放该工作区。若连接异常断开，先核查上次操作是否已生效，再决定是否重做。
 
 ## 识别正在操作的窗口和标签页

@@ -1883,7 +1883,7 @@ namespace WcuTakeover {
       string keys = stopShortcut == "" ? "Esc" : "Esc / " + stopShortcut.Replace("+", " + ");
       return new StopLabel(keys, Words.Format("stopHint", "").Trim());
     }
-    int idleMs = 800;
+    const int idleMs = 800;
     // The automation pointer shows the last target, the glide there and a click's
     // ring. It shows once the assistant has pointed in this series.
     PointerInbox inbox;
@@ -2060,7 +2060,6 @@ namespace WcuTakeover {
           StopLabel nextHint = StopHint();
           bool rebuild = nextIndicator != indicator || nextText != text || !nextHint.Equals(hint) || nextPosition != position || prevShortcut != stopShortcut || frames.Count == 0;
           indicator = nextIndicator; text = nextText; hint = nextHint; position = nextPosition;
-          idleMs = Math.Max(200, Math.Min(3000, Get(command, "indicatorIdleMs", 800)));
           replaceCursor=Get(command,"replaceCursor",false);
           bool alreadyArmed=armed;
           // Microsoft documents that Windows may remove a low-level hook that

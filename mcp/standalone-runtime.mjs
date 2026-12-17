@@ -119,8 +119,6 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       configRevision = generation + 1;
       if (desktop) {
         desktop.contentionMode = config.concurrency.desktopContentionMode;
-        desktop.queueTimeoutMs = config.concurrency.desktopQueueTimeoutMs;
-        desktop.maxWaiters = config.concurrency.desktopMaxWaiters;
       }
       if (stop) stop.latch = config.policy.stopLatchUntilResume === true;
       app?.notifyCatalogChanged();

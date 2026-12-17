@@ -504,7 +504,7 @@ try {
 
   // The direct signed scope is never accepted over the shared transport.
   // Named workspaces get their context from the server, not from tool arguments.
-  if (process.platform === 'win32' && process.env.WCU_BROKER_MODE === 'auto') {
+  if (process.platform === 'win32' && process.env.WCU_TEST_DIRECT_ADAPTER === '0') {
     const shared = await browserFixture('auto', {
       WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '1', WCU_LEARNING_MODE: 'auto',
     });

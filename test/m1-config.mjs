@@ -3,6 +3,7 @@
 // hot reload debouncing, zero-debounce tightening & desktop-switch gates,
 // managed lockedSettings, and WSL2 backendEnv conversion.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +20,6 @@ import {
   CONFIG_PATHS,
   CONCURRENCY_ENV_MAP,
   DEFAULT_CONFIG,
-  STANDALONE_INDICATOR_DEFAULTS,
 } from '../mcp/settings-schema.mjs';
 import {
   atomicWriteJson,
@@ -33,6 +33,7 @@ import {
   setConfigValue,
   validateConfigObject,
 } from '../mcp/config.mjs';
+import { validateUiConfigField } from '../mcp/management-ui.mjs';
 import { stdioLaunchConfig } from '../mcp/stdio-config.mjs';
 import { listControlInstances, sendControlCommand } from '../mcp/control-channel.mjs';
 import { McpTestClient } from './mcp-test-client.mjs';
@@ -50,11 +51,11 @@ async function check(name, matrixIds, fn) {
 }
 
 try {
-  // 1. Registry completeness (92 declared config paths + 15 concurrency envs)
-  await check('registry-92-paths-and-15-concurrency-envs', ['CFG-001', 'CFG-055', 'ENV-001'], () => {
-    assert.equal(CONFIG_PATHS.length, 92, `expected 92 declared config paths, got ${CONFIG_PATHS.length}`);
-    assert.equal(Object.keys(CONCURRENCY_ENV_MAP).length, 15, 'expected 15 concurrency env mappings');
-    assert.equal(DEFAULT_CONFIG.indicator.text, STANDALONE_INDICATOR_DEFAULTS.zh);
+  // 1. Registry completeness (77 declared config paths + 6 concurrency envs)
+  await check('registry-77-paths-and-6-concurrency-envs', ['CFG-001', 'CFG-055', 'ENV-001'], () => {
+    assert.equal(CONFIG_PATHS.length, 77, `expected 77 declared config paths, got ${CONFIG_PATHS.length}`);
+    assert.equal(Object.keys(CONCURRENCY_ENV_MAP).length, 6, 'expected 6 concurrency env mappings');
+    assert.equal(DEFAULT_CONFIG.indicator.text, undefined);
     assert.equal(DEFAULT_CONFIG.taskListMode, 'auto');
     assert.equal(DEFAULT_CONFIG.policy.mode, 'standard');
     assert.equal(DEFAULT_CONFIG.policy.approvalMode, 'prompt');
@@ -62,6 +63,52 @@ try {
     assert.equal(DEFAULT_CONFIG.policy.approvalTimeoutMs, 45000);
     assert.equal(DEFAULT_CONFIG.concurrency.maxBrowserSessions, 8);
     assert.equal(DEFAULT_CONFIG.concurrency.desktopContentionMode, 'smart_queue');
+  });
+
+  await check('retired-settings-are-inert', ['CFG-001'], () => {
+    const file = path.join(scratch, 'retired.json');
+    const retired = [
+      'indicator.text', 'indicator.idleMs', 'guard.hostPid', 'guard.hostExecutable',
+      'concurrency.maxTabsPerSession', 'concurrency.maxTotalTabs', 'concurrency.maxBrowserProcesses',
+      'concurrency.maxInFlightBrowserCalls', 'concurrency.maxConcurrentScreenshots',
+      'concurrency.browserSessionIdleMs', 'concurrency.desktopQueueTimeoutMs',
+      'concurrency.desktopMaxWaiters', 'concurrency.brokerMode', 'llm.maxTokens', 'llm.timeoutMs',
+    ];
+    const stale = { policy: { lockedSettings: ['guard.protectParentHost', 'concurrency.brokerMode'] } };
+    for (const key of retired) {
+      const [section, name] = key.split('.');
+      (stale[section] ??= {})[name] = name === 'brokerMode' ? 'off' : 1;
+      assert.ok(!CONFIG_PATHS.includes(key), key);
+      assert.equal(validateUiConfigField(key, 1).error, 'UNKNOWN_CONFIG_PATH', key);
+      assert.throws(() => getConfigValue(file, key), /Unknown config key/);
+      assert.throws(() => setConfigValue(file, key, '1'), /Unknown config key/);
+      assert.equal(validateConfigObject({ [section]: { [name]: 1 } }).valid, false, key);
+    }
+    atomicWriteJson(file, stale);
+    const env = { WCU_DATA_DIR: scratch, WCU_SETTINGS_JSON: JSON.stringify(stale), WCU_BROKER_MODE: 'off' };
+    const cli = (...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, '../mcp/cli.mjs'), 'config', ...args], {
+      encoding: 'utf8', env: { ...process.env, WCU_DATA_DIR: scratch, WCU_CONFIG_FILE: file },
+    });
+    const invalid = cli('validate');
+    assert.equal(invalid.status, 1);
+    assert.equal(JSON.parse(invalid.stdout).valid, false);
+    const rejected = cli('set', 'concurrency.brokerMode', 'off');
+    assert.equal(rejected.status, 1);
+    assert.equal(JSON.parse(rejected.stderr).error, 'UNKNOWN_CONFIG_KEY');
+    const startup = loadStartup({ argv: ['--config', file], env });
+    assert.deepEqual(startup.config.policy.lockedSettings, ['guard.protectParentHost']);
+    assert.throws(() => setConfigValue(file, 'guard.protectParentHost', 'false'), /WCU_CONFIG_LOCKED/);
+    setConfigValue(file, 'browser.app', 'edge');
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    assert.equal(saved.browser.app, 'edge');
+    assert.equal(cli('validate').status, 0);
+    assert.deepEqual(saved.policy.lockedSettings, ['guard.protectParentHost']);
+    for (const obj of [startup.config, JSON.parse(startup.toStdioEnv().WCU_SETTINGS_JSON), saved]) {
+      for (const key of retired) {
+        const [section, name] = key.split('.');
+        assert.ok(!Object.hasOwn(obj[section] ?? {}, name), key);
+      }
+    }
   });
 
   // 2. Dual startup mode: no config file -> direct (and NEVER creates config.json); empty {} -> quiet
@@ -145,7 +192,7 @@ try {
         WCU_SETTINGS_JSON: JSON.stringify({
           browserApp: 'firefox',
           browser: { app: 'edge' }, // nested beats flat in same layer
-          indicatorIdleMs: 1200,
+          progressOverlayWidth: 520,
         }),
         WCU_BROWSER_APP: 'chrome', // dedicated env beats WCU_SETTINGS_JSON
         WCU_MAX_BROWSER_SESSIONS: '12',
@@ -178,27 +225,27 @@ try {
     assert.equal(loaded.source.path, cliCfgFile);
     assert.equal(loaded.config.browser.visible, false, 'nested overrides flat alias in config file');
     assert.equal(loaded.config.browser.app, 'chrome', 'dedicated WCU_BROWSER_APP overrides WCU_SETTINGS_JSON');
-    assert.equal(loaded.config.indicator.idleMs, 1200, 'WCU_SETTINGS_JSON applied');
+    assert.equal(loaded.config.overlay.progressWidth, 520, 'WCU_SETTINGS_JSON applied');
     assert.equal(loaded.config.policy.approvalChannel, 'elicitation', 'CLI flag overrides config file');
     assert.equal(loaded.protocol.mode, 'modern');
     assert.equal(loaded.protocol.schemaCompat, 'relaxed');
 
-    // All 15 concurrency env overrides verified
+    // All 6 concurrency env overrides verified
     assert.equal(loaded.config.concurrency.defaultBrowserSession, 'worker.alpha-1');
     assert.equal(loaded.config.concurrency.maxBrowserSessions, 12);
-    assert.equal(loaded.config.concurrency.maxTabsPerSession, 6);
-    assert.equal(loaded.config.concurrency.maxTotalTabs, 24);
-    assert.equal(loaded.config.concurrency.maxBrowserProcesses, 2);
-    assert.equal(loaded.config.concurrency.maxInFlightBrowserCalls, 8);
-    assert.equal(loaded.config.concurrency.maxConcurrentScreenshots, 2);
-    assert.equal(loaded.config.concurrency.browserSessionIdleMs, 120000);
+    assert.equal(loaded.config.concurrency.maxTabsPerSession, undefined);
+    assert.equal(loaded.config.concurrency.maxTotalTabs, undefined);
+    assert.equal(loaded.config.concurrency.maxBrowserProcesses, undefined);
+    assert.equal(loaded.config.concurrency.maxInFlightBrowserCalls, undefined);
+    assert.equal(loaded.config.concurrency.maxConcurrentScreenshots, undefined);
+    assert.equal(loaded.config.concurrency.browserSessionIdleMs, undefined);
     assert.equal(loaded.config.concurrency.namedBrowserVisibility, 'inherit');
     assert.equal(loaded.config.concurrency.signInPolicy, 'ephemeral_context');
     assert.equal(loaded.config.concurrency.desktopContentionMode, 'fail_fast');
-    assert.equal(loaded.config.concurrency.desktopQueueTimeoutMs, 5000);
-    assert.equal(loaded.config.concurrency.desktopMaxWaiters, 4);
+    assert.equal(loaded.config.concurrency.desktopQueueTimeoutMs, undefined);
+    assert.equal(loaded.config.concurrency.desktopMaxWaiters, undefined);
     assert.equal(loaded.config.failsafe.armEscForBrowser, true);
-    assert.equal(loaded.config.concurrency.brokerMode, 'off');
+    assert.equal(loaded.config.concurrency.brokerMode, undefined);
 
     // Managed locks enforced over both config file and CLI flags
     assert.equal(loaded.config.imageMode, 'inline', 'locked imageMode enforced');
@@ -212,7 +259,7 @@ try {
     assert.equal(projected.WCU_DATA_DIR, dir);
     assert.equal(projected.WCU_MAX_BROWSER_SESSIONS, '12');
     assert.equal(projected.WCU_ARM_ESC_FOR_BROWSER, '1');
-    assert.equal(projected.WCU_BROKER_MODE, 'off');
+    assert.equal(projected.WCU_BROKER_MODE, undefined);
   });
 
   // 4. Stale setting repair + configNotices + CRUD (get/set/reset/validate/redact)
@@ -280,7 +327,7 @@ try {
       browserSignInMode: 'allowlist',
       browserSignInSites: ['github.com'],
       showChatControls: true, // retired preference
-      indicatorText: STANDALONE_INDICATOR_DEFAULTS.en,
+      indicatorText: 'Computer Use MCP is using your computer',
     }), 'utf8');
     writeFileSync(path.join(legacyRoot, 'test-cases', 'login.md'), '# workflow\n', 'utf8');
     writeFileSync(path.join(legacyRoot, 'experience', 'apps', 'notepad.json'), '{"notes":[]}\n', 'utf8');
@@ -405,7 +452,7 @@ try {
     assert.equal(migratedConfig.browser.app, 'edge');
     assert.equal(migratedConfig.browser.signIn, true);
     assert.deepEqual(migratedConfig.browser.signInSites, ['github.com']);
-    assert.equal(migratedConfig.indicator.text, STANDALONE_INDICATOR_DEFAULTS.zh, 'a built-in banner follows the active locale');
+    assert.equal(migratedConfig.indicator.text, undefined);
   });
 
   // 6. Hot reload: 700ms debounce, zero-debounce tightening gate + failure recovery,
@@ -446,11 +493,11 @@ try {
 
     try {
       // Ordinary change is debounced (not immediate)
-      const ordinary = watcher.submitCandidate({ ...initial, indicator: { idleMs: 1000 } });
+      const ordinary = watcher.submitCandidate({ ...initial, overlay: { progressWidth: 500 } });
       assert.equal(ordinary.immediate, false);
       assert.equal(watcher.getState().gates.browserSignInApplying, false);
       await ordinary.promise;
-      assert.equal(watcher.getState().committed.indicator.idleMs, 1000);
+      assert.equal(watcher.getState().committed.overlay.progressWidth, 500);
 
       // Sign-in tightening sets WCU_BROWSER_SIGNIN_APPLYING synchronously (zero debounce)
       let unblock;
@@ -504,10 +551,10 @@ try {
       let finishA;
       releaseApply = resolve => { finishA = resolve; };
       const changingDesktop = watcher.submitCandidate(initial);
-      const followingChange = watcher.submitCandidate({ desktopTarget: 'fast', indicator: { idleMs: 1700 } });
+      const followingChange = watcher.submitCandidate({ desktopTarget: 'fast', overlay: { progressWidth: 510 } });
       finishA();
       await changingDesktop.promise;
-      assert.equal((await followingChange.promise).config.indicator.idleMs, 1700);
+      assert.equal((await followingChange.promise).config.overlay.progressWidth, 510);
       rmSync(cfgFile);
       assert.equal((await watcher.reloadFromDisk().promise).ok, true);
     } finally {

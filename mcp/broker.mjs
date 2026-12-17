@@ -298,10 +298,10 @@ function createDesktopService({ native, config, stopBus, direct, background }) {
     if (closed) throw closedError();
     const state = config.current().config.concurrency ?? {};
     const occupied = [...current, ...waiting];
-    const timeout = state.desktopQueueTimeoutMs ?? 15000;
-    if (occupied.length && (immediate || timeout === 0 || state.desktopContentionMode === 'fail_fast' ||
+    const timeout = 15000;
+    if (occupied.length && (immediate || state.desktopContentionMode === 'fail_fast' ||
       mode === 'batch' || occupied.some(ticket => ticket.mode === 'batch') ||
-      (write(mode) && occupied.some(ticket => write(ticket.mode))) || waiting.length >= (state.desktopMaxWaiters ?? 8))) throw busy();
+      (write(mode) && occupied.some(ticket => write(ticket.mode))) || waiting.length >= 8)) throw busy();
     const ticket = { mode, ctx, start: Promise.withResolvers() };
     const expire = error => {
       const index = waiting.indexOf(ticket);
@@ -705,8 +705,6 @@ function makeRuntime({ startup, identity, bridge, configProvider, createDesktopE
   config.subscribe(({ config: { concurrency } }) => {
     if (!native) return;
     native.contentionMode = concurrency.desktopContentionMode;
-    native.maxWaiters = concurrency.desktopMaxWaiters;
-    native.queueTimeoutMs = concurrency.desktopQueueTimeoutMs;
   });
   const background = !direct && identity.platform === 'win32' && !nativeEnv.WCU_BACKGROUND_FILE && createBackgroundDesktopOwner({
     controlFile: startup.brokerBackgroundFile, fixture, env: nativeEnv,

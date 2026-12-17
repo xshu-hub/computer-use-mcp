@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifiedWindowsHelper } from './native-helpers.mjs';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.mjs';
-import { helperStrings, indicatorText, overlayLocale, overlayStrings, systemLocale } from './overlay-strings.mjs';
+import { helperStrings, overlayLocale, overlayStrings, systemLocale } from './overlay-strings.mjs';
 import { RpcFramer } from './protocol.mjs';
 
 export const STOPPED = 'COMPUTER_USE_STOPPED_BY_USER: The user stopped computer use. End this task and wait for the user to ask to continue. Do not retry or resume on your own. The operator may need to clear the current stop.';
@@ -560,7 +560,7 @@ export class TakeoverControl {
         this.persist();
       }
     }
-    const presentation=JSON.stringify([this.config.indicatorEnabled,this.config.cursorIndicatorEnabled,this.config.remoteIndicatorVisible,this.config.indicatorText,this.config.indicatorStopHint,this.config.desktopTarget==='fast',this.config.indicatorPosition,this.config.indicatorIdleMs,this.config.stopShortcut,this.locale]);
+    const presentation=JSON.stringify([this.config.indicatorEnabled,this.config.cursorIndicatorEnabled,this.config.remoteIndicatorVisible,this.config.indicatorStopHint,this.config.desktopTarget==='fast',this.config.indicatorPosition,this.config.stopShortcut,this.locale]);
     if (this.child && this.sentPresentation!==presentation) {
       await this.command((this.seriesNeedsHelper||this.shown>0||this.armOnly>0)&&!this.paused&&!this.blockedSeries.has(this.seriesKey)?'begin':'configure', this.armConfiguration);
       this.sentPresentation=presentation;
@@ -780,7 +780,7 @@ export class TakeoverControl {
     if (!['begin', 'configure', 'preview', 'progress'].includes(command)) return params;
     const sent = { ...params, strings: helperStrings(this.locale) };
     if (command !== 'progress') {
-      sent.indicatorText = indicatorText(params.indicatorText, this.locale);
+      sent.indicatorText = overlayStrings(this.locale).indicatorDefault;
       // In Foreground mode the assistant moves the real pointer, so the Windows pointer
       // itself uses the overlay shape. Less disruption keeps the user's own.
       sent.replaceCursor = params.replaceCursor !== false && this.config.cursorIndicatorEnabled !== false && this.config.desktopTarget === 'fast';

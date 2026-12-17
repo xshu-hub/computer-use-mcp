@@ -10,7 +10,7 @@
 
 ## 1. 扩展能力实现覆盖总览
 
-以下能力均已在当前代码库实现并纳入对应离线门禁或授权实机清单。配置注册表共 **92 条路径**（`mcp/settings-schema.mjs`），包含 **45 个可持久化客户端设置**与 **2 个临时命令令牌**（`progressPreviewToken`、`previewToken`）。
+以下能力均已在当前代码库实现并纳入对应离线门禁或授权实机清单。配置注册表共 **77 条路径**（`mcp/settings-schema.mjs`），包含 **43 个可持久化客户端设置**与 **2 个临时命令令牌**（`progressPreviewToken`、`previewToken`）。
 
 ### 1.1 Broker、原生桌面与隐藏桌面
 
@@ -50,7 +50,7 @@
 | 能力领域 | 内部编号索引 | 当前实现入口与行为要点 |
 | --- | --- | --- |
 | 双时代回环 Streamable HTTP | `C-176`、`C-183`、`C-185`、`CFG-003` | `mcp/mcp-http.mjs`、`mcp/mcp-http-legacy.mjs`、`mcp/mcp-http-modern.mjs` 与 `mcp/cli-commands/http.mjs` 实现回环专用 legacy（`2025-03-26`/`2025-06-18`/`2025-11-25` + SSE 断线重放）与 modern（`@modelcontextprotocol/server@2.5.0` / `2026-07-28`）监听器、Bearer 配对账本、跨进程撤销级联与兜底复读、边界防护及与管理 UI 的强令牌隔离。 |
-| 双语本地管理控制台 | `C-188` | `mcp/management-ui.mjs`、`mcp/cli-commands/ui.mjs` 与 `client/strings/{en,zh}.json` 提供独立回环中英文设置页：顶部呈现 **4 组常用设置**，并配套 **可搜索的 7 组高级选项**（支持按完整路径定位 92 条配置），支持逐键校验、防抖批量保存、单项与全局重置、浏览器/扩展/视觉/LLM/浮窗预览/更新向导。 |
+| 双语本地管理控制台 | `C-188` | `mcp/management-ui.mjs`、`mcp/cli-commands/ui.mjs` 与 `client/strings/{en,zh}.json` 提供独立回环中英文设置页：顶部呈现 **4 组常用设置**，并配套 **可搜索的 7 组高级选项**（支持按完整路径定位 77 条配置），支持逐键校验、防抖批量保存、单项与全局重置、浏览器/扩展/视觉/LLM/浮窗预览/更新向导。 |
 | 多实例脱敏诊断与受管自更新 | `C-186`、`C-189`、`CFG-049`、`CFG-050` | `mcp/diagnostics.mjs`、`mcp/cli-commands/doctor.mjs`、`mcp/npm-update.mjs`、`mcp/update-guard.mjs` 与 `mcp/cli-commands/update.mjs` 实现跨同用户存活实例归并最近 30 条脱敏调用与 200 行日志，以及官方/腾讯/淘宝多镜像版本检查、隔离暂存、占用锁检测与失败回滚（默认 `update.check=true`、`update.auto=false`）。 |
 
 ## 2. 扩展子系统模块与文件归属
@@ -96,8 +96,8 @@ M2 与 M3 门禁编排器（`test/m2-gates.mjs`、`test/m3-gates.mjs`）统一�
 | `W0-ENTRY` | W0 / `OFFLINE-ALL-OS` | CLI 与直启默认目录、空配置/无配置双起点、嵌套与扁平配置覆盖、`session.defaultEnabled=off`、可信轮次首调计划、三语提示、笔记并发修订竞态及 E2E 共用夹具全部通过。 |
 | `W0-PRIVACY-NATIVE` | W0 / `OFFLINE-WIN32-NATIVE` | 合成像素覆盖 `privacy.windowCapture` 三档、OCR 与视觉回验（零真实桌面采集）；验证浮窗预览载荷、布局读写、安全等待上限覆盖、PowerShell 引号边界与独立原生缓存路径。 |
 | `M2-M1-REGRESSION` | M2 / `OFFLINE-ALL-OS` | 同候选执行 M1 严格离线回归（`pendingWiring=0`），覆盖 8 具名工作区各 20 轮、至少 4 目标并发重叠、20 步批量/回放原子边界、标签配额与迟到上下文清理。 |
-| `M2-PARITY-PACK` | M2 / `OFFLINE-ALL-OS` | 26 项工具 Schema/注解与 20 项可选 `browserSession`、配置注册表 92 条路径、18 项契约与行为负例拦截、6 份 Wiki 资源、外置 MPL-2.0 PSL、精确包清单与 16 插槽、零必装依赖静态导入图、离线解包及 `npm exec` 冒烟、独立扩展身份审计全部通过。 |
-| `M2-BROKER-4` | M2 / `OFFLINE-ALL-OS` | 4 个零注入真实 stdio 进程并发冷启并触发域操作，验证共享同一非空 `brokerPid`、进程启动身份与代次一致、单一 MV3 listener / 个人 CDP owner / 视觉队列；强杀 1 个前端后其余 3 个前端与持有资源保持正常；覆盖 100 名 FIFO 入列、队满/超期/取消、`off` 直连同构、指纹冲突与旧代次负例。 |
+| `M2-PARITY-PACK` | M2 / `OFFLINE-ALL-OS` | 26 项工具 Schema/注解与 20 项可选 `browserSession`、配置注册表 77 条路径、18 项契约与行为负例拦截、6 份 Wiki 资源、外置 MPL-2.0 PSL、精确包清单与 16 插槽、零必装依赖静态导入图、离线解包及 `npm exec` 冒烟、独立扩展身份审计全部通过。 |
+| `M2-BROKER-4` | M2 / `OFFLINE-ALL-OS` | 4 个零注入真实 stdio 进程并发冷启并触发域操作，验证共享同一非空 `brokerPid`、进程启动身份与代次一致、单一 MV3 listener / 个人 CDP owner / 视觉队列；强杀 1 个前端后其余 3 个前端与持有资源保持正常；覆盖 104 次 FIFO 入列、队满/超期/取消、`off` 直连同构、指纹冲突与旧代次负例。 |
 | `M2-NATIVE-SHARE` | M2 / `OFFLINE-WIN32-NATIVE` | 真实 Windows 命名管道与同用户 SID ACL、异身份/错 `pidNs` 拒绝与防误清；隔离 fixture 下验证唯一 `ProgressFrame` helper 进程被 4 前端共享、端口登记顺序一致，以及 WSL2 桥默认差异共享与限定降级边界。 |
 | `M2-LEAK-60S` | M2 / `OFFLINE-ALL-OS` | 真实子进程与回环夹具持续至少 60 秒建连/断连、取消、配额饱和、随机硬终止前端与重新选主；停止接纳并走完临时 TTL 回收窗口（到期后 ≤10s）且同用户 `shutdown` 后，孤儿进程、管道/Socket、活跃会话、票据/令牌、临时 context 与失效目标租约均为 0。 |
 | `M2-VISION-WORKFLOW` | M2 / `OFFLINE-ALL-OS` | Broker 视觉域有界 FIFO 队列、越界/图像校验、模型资产核对，以及浏览器工作流独占回放租约、26 项步骤白名单、文档代次守卫与录制生命周期全部通过。 |
@@ -109,7 +109,7 @@ M2 与 M3 门禁编排器（`test/m2-gates.mjs`、`test/m3-gates.mjs`）统一�
 | `M2-LIVE-{DESKTOP,BROWSER,VISION,CLIENTS,COEXIST}` | M2 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的桌面、浏览器、视觉、六客户端与多实例共存实机项。 |
 | `M3-M2-INHERITED` | M3 / `OFFLINE-ALL-OS` | 同候选完整执行 W0 与 M2 的全部适用离线门禁（13 项，要求 `failed=0, pendingWiring=0`）。 |
 | `M3-BIDI` | M3 / `OFFLINE-ALL-OS` | 回环 BiDi 服务端验证双标签通过屏障真实并发重叠、同标签串行、BrowserContext 存储隔离、局部取消、输入状态成对释放、外部端点降级与旧版回退。 |
-| `M3-PROD-ENTRY` | M3 / `OFFLINE-ALL-OS` | 零注入生产入口验证关联请求 MCP Sampling 与回环外部 LLM 提供者（进度摘要、取消、错作用域与 `source` 回退）、双进程学习复盘调度幂等、双语管理控制台（4 组常用设置 + 可搜索 7 组高级选项与 92 条配置路径校验）及受管多镜像更新/占锁/回滚。 |
+| `M3-PROD-ENTRY` | M3 / `OFFLINE-ALL-OS` | 零注入生产入口验证关联请求 MCP Sampling 与回环外部 LLM 提供者（进度摘要、取消、错作用域与 `source` 回退）、双进程学习复盘调度幂等、双语管理控制台（4 组常用设置 + 可搜索 7 组高级选项与 77 条配置路径校验）及受管多镜像更新/占锁/回滚。 |
 | `M3-NATIVE-HOOKS` | M3 / `OFFLINE-WIN32-NATIVE` | 4 个原生 DLL 与两个辅助程序检查点、PS7→5.1 模拟 OCR 桥接、1.8s/60s 浮窗预览与多屏切换，以及逐项验证 `ENV-087`–`ENV-092` 生产态忽略、测试态生效。 |
 | `M3-PARITY-PACK` | M3 / `OFFLINE-ALL-OS` | 全量包审计（`scripts/check-build.mjs --pack`）、16/16 模块插槽闭环、独立扩展身份零违规、非 Wiki 文档排除与敏感路径零泄漏。 |
 | `M3-LIVE-{NATIVE,BIDI,OPS,LEARNING}` | M3 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的原生 OCR/浮窗、真实 Firefox BiDi、管理界面与更新、真实客户端 Sampling/LLM 实机项。 |

@@ -142,7 +142,7 @@ try {
   assert.ok(!saved.includes(os.homedir()), 'No home path in the file');
   assert.ok(!saved.includes('approval-secret-abcdef'), 'No secret in the file');
   assert.ok(!/fixture-private|Private project|record\.txt/.test(saved), 'Secondary cookie values and paths are absent from the full TXT');
-  assert.ok(saved.includes('"indicatorText": "<10 chars>"'), 'The banner text is kept as a length');
+  assert.ok(!saved.includes('indicatorText'), 'Retired banner text is excluded');
   assert.ok(saved.includes('__COMPAT_LAYER: RunAsInvoker'));
   assert.ok(saved.includes('Windows: Windows 11 Pro 25H2'));
   assert.ok(saved.includes('Fixture MCP client, MCP 0.2.1-rc.2'));

@@ -909,7 +909,7 @@ else {
       await competing.ensure();
       assert.ok([...competing.tabs.values()].some(t => /External%20fixture|External fixture/.test(t.url)));
       await competing.shutdown(); assert.equal(owned.exited, false);
-      serverFixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off', {
+      serverFixture = await browserFixture(process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off', {
         WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_BIDI_URL: owned.endpoint,
       });
       client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], { env: serverFixture.env });

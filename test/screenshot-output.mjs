@@ -55,7 +55,7 @@ const reports = [];
 for (const mode of ['file', 'inline', 'default']) {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^WCU_(?!TEST_)/i.test(k))),
     NODE_ENV: 'test', TEMP: root, TMP: root, WCU_DATA_DIR: root, WCU_RUN_LIVE_DESKTOP: '0',
-    WCU_BROKER_MODE: 'off', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_EXTENSION_SETUP: '0',
+    WCU_TEST_DIRECT_ADAPTER: '1', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_EXTENSION_SETUP: '0',
     WCU_TEST_NO_TAKEOVER: '1', WCU_INDICATOR: '0', WCU_IMAGE_FIXTURE: image };
   const dir = path.join(root, 'wcu-browser-screenshots');
   const expired = path.join(dir, randomUUID() + '.png'), unrelated = path.join(dir, 'keep.png');

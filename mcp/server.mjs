@@ -4669,10 +4669,11 @@ export async function startStdio({ argv = process.argv.slice(2), connection = {}
   if (stdioCleanup) throw new Error('This process already serves MCP stdio.');
   const initialImplicitTurn = directEntry ? randomUUID() : undefined;
   const diagnostics = directEntry ? createRecentDiagnostics() : undefined;
+  const directFixture = directEntry && (await import('./broker-client.mjs')).useDirectFixture(originalStartupEnv);
   const legacyBackend = directEntry &&
     (process.env.NODE_ENV === 'test' && process.env.WCU_TEST_LEGACY_BACKEND === '1' ||
-      startup.config.concurrency.brokerMode === 'off' && Boolean(startupEnv.WCU_APPROVAL_SECRET));
-  const brokerEnabled = directEntry && !legacyBackend && startup.config.concurrency.brokerMode === 'auto';
+      directFixture && Boolean(startupEnv.WCU_APPROVAL_SECRET));
+  const brokerEnabled = directEntry && !legacyBackend && !directFixture;
   const compatibilityIdentity = directEntry ? { identityKey: userIdentityHash({}) } : undefined;
   const readStartup = () => loadStartup({ argv, env: originalStartupEnv });
   let controlTransport, localWslBrowser;

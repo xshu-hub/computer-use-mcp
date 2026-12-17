@@ -6,7 +6,7 @@ import { ACTIVITY_IDLE_MS, DESKTOP_IDLE_MS, TakeoverControl } from '../mcp/takeo
 
 const scope = { principal: 'user', connectionId: 'one', browserSession: null, turnId: 't', trustedTurn: true };
 const options = { brokerOwned: true, configFile: null, activityFile: null, stateFile: null, testMode: true,
-  config: { indicatorEnabled: true, indicatorIdleMs: 200, progressOverlayEnabled: false, desktopTarget: 'fast' } };
+  config: { indicatorEnabled: true, progressOverlayEnabled: false, desktopTarget: 'fast' } };
 async function call(control, desktopContext, quiet = false) {
   const desktopCall = await control.begin({ quiet, desktopContext });
   await control.end({ quiet, desktopCall });
@@ -123,7 +123,7 @@ if (process.platform === 'win32') {
     await call(local, { ...scope, trustedTurn: false });
     local.finishLocalTurn(scope.turnId);
     await local.brokerUpdate;
-    await delay(700);
+    await delay(1350);
     assert.equal((await local.command('status')).banners, 0);
   } finally { await local.close(); }
   const native = new TakeoverControl(options);
@@ -145,9 +145,9 @@ if (process.platform === 'win32') {
     native.finishDesktopTurn(scope, scope.turnId);
     await native.brokerUpdate;
     // A second end during the first fade cannot restart the delay.
-    await delay(250);
+    await delay(850);
     await native.command('end');
-    await delay(245);
+    await delay(425);
     const done = await native.command('status');
     assert(!done.armed && !done.banners);
     await call(native, scope);

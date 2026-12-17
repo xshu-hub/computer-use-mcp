@@ -156,7 +156,6 @@ header .page-id{display:flex;align-items:center;gap:9px;font-size:14px;font-weig
 .field-row.tool-list{grid-template-columns:minmax(0,1fr) auto}
 .simple .field-row.tool-list{grid-template-columns:40px minmax(0,1fr)}
 .tool-list cu-editor{grid-column:1/-1;grid-row:2;margin-top:12px;font:14px/1.6 Consolas,monospace}
-.field-row[data-path="indicator.text"]{grid-template-columns:minmax(140px,.7fr) minmax(0,1.6fr) auto}
 .preview-stage{position:relative;height:180px;border:1px solid var(--line);border-radius:10px;background:radial-gradient(#cfdded 1px,transparent 1px) 0 0/15px 15px,#f1f6fc;overflow:hidden;margin:12px 0}
 .preview-box{position:absolute;border:2px solid var(--accent);background:var(--soft);border-radius:8px;padding:8px;font-size:12px;max-width:90%}
 
@@ -225,7 +224,7 @@ header .page-id{display:flex;align-items:center;gap:9px;font-size:14px;font-weig
   .section-heading{margin-top:18px}
   h2{font-size:22px}
   .card{padding-inline:16px;border-radius:13px}
-  .field-row,.field-row.tool-list,.field-row[data-path="indicator.text"]{grid-template-columns:minmax(0,1fr) auto;padding:16px 0;gap:10px}
+  .field-row,.field-row.tool-list{grid-template-columns:minmax(0,1fr) auto;padding:16px 0;gap:10px}
   .field-row>cu-button{grid-column:2;grid-row:1}
   .field-row>cu-editor,.field-row>cu-picker{grid-column:1/-1}
   .field-row:has(cu-switch)>cu-button{grid-column:1;grid-row:2;justify-self:start}

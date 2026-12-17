@@ -364,7 +364,7 @@ const setTurn = async turn => {
 // must not reconnect to the preceding experiment's still-idle broker.
 let browserRun;
 const launch = async mode => {
-  const broker = process.platform === 'win32' && process.env.WCU_BROKER_MODE !== 'off' ? 'auto' : 'off';
+  const broker = process.platform === 'win32' && process.env.WCU_TEST_DIRECT_ADAPTER !== '1' ? 'auto' : 'off';
   browserRun = await browserFixture(broker, {
     WCU_EXPERIENCE_DIR: path.join(dir, 'server-store'),
     WCU_LEARNING_MODE: mode,

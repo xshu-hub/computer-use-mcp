@@ -120,7 +120,7 @@ try {
   assertBrokerProcess(sharedProbes[0], ready, await probeProcess(ready));
   const survivors = await assertSurvivesFrontendHardKill({ frontends: auto, queryStatus: status });
 
-  const off = start({ WCU_BROKER_MODE: 'off' });
+  const off = start({ WCU_TEST_DIRECT_ADAPTER: '1' });
   assert.deepEqual(await discover(off), catalogs[0]);
   off.descriptor = await findDescriptor(off, false);
   const offTools = await toolProbe(off);

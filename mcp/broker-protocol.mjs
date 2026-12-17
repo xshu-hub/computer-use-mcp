@@ -172,10 +172,10 @@ export function validSecret(actual, expected, format) {
 
 const sharedRoots = new Set(['computerUseEnabled', 'desktopTarget', 'workMode', 'vision', 'browser',
   'concurrency', 'privacy', 'policy', 'guard', 'overlay', 'indicator', 'failsafe', 'locale', 'controlRoot', 'nativeCacheDir']);
-const frontendKeys = new Set(['concurrency.brokerMode', 'concurrency.defaultBrowserSession', 'browser.first', 'browser.session',
+const frontendKeys = new Set(['concurrency.defaultBrowserSession', 'browser.first', 'browser.session',
   'browser.defaultSession', 'browser.wsl', 'browser.wslg', 'browser.linux']);
 const windowsPaths = new Set(['browser.path', 'browser.profileDir', 'browser.downloadsDir', 'browser.allowedFileRoots',
-  'browser.allowedUploadRoots', 'vision.python', 'vision.modelDir', 'vision.cacheDir', 'guard.hostExecutable',
+  'browser.allowedUploadRoots', 'vision.python', 'vision.modelDir', 'vision.cacheDir',
   'controlRoot', 'nativeCacheDir']);
 const secretKey = /(?:secret|password|token|credential|apikey|bearer|cdpUrl|bidiUrl)$/i;
 

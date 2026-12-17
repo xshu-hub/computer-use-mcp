@@ -225,7 +225,8 @@ export function createManagementService({
   const principal = `local-user:${identity.identityKey}`;
   const paths = startup?.paths ?? resolveDataPaths(env);
   const resolvedControlRoot = controlRoot || paths.controlRoot;
-  const resolvedConfigFile = configFile || startup?.source.watchPath || paths.configFile;
+  const resolvedConfigFile = configFile || startup?.source.watchPath ||
+    (env.WCU_CONFIG_FILE?.trim() ? path.resolve(env.WCU_CONFIG_FILE.trim()) : paths.configFile);
   const tokens = tokenStore || createDeleteTokenStore({
     tokenFile: path.join(paths.dataRoot, 'cli-delete-tokens.json'),
     now,
@@ -338,6 +339,7 @@ export function createManagementService({
 
     configSet(keyPath, value) {
       if (!keyPath) throw cliError('INVALID_ARGUMENTS', 'Specify a config path to update.');
+      if (!normalizeConfigPathAlias(keyPath)) throw cliError('UNKNOWN_CONFIG_KEY', `Unknown config key: ${keyPath}`, 400);
       const result = setConfigValue(resolvedConfigFile, keyPath, value, {
         managedPolicy,
       });
@@ -1541,6 +1543,7 @@ if (cliStartsServer) {
         return;
       }
       console.log(JSON.stringify(result, null, 2));
+      if (result?.valid === false && result.ok === false) process.exitCode = 1;
     })
     .catch(error => {
       console.error(JSON.stringify({ ok: false, error: error?.code ?? 'CLI_ERROR', message: error?.message ?? String(error) }));

@@ -1,6 +1,5 @@
 // Node validation, CLI commands, and the local UI share these settings.
 import { TOOL_NAMES } from './catalog.mjs';
-import { isDefaultIndicatorText } from './overlay-strings.mjs';
 import {
   BROWSER_SIGNIN_MODES,
   BROWSER_SIGNIN_MATCH_MODES,
@@ -9,13 +8,6 @@ import {
   MAX_SIGNIN_SITE_LENGTH,
   normalizeSignInSites,
 } from './browser-signin-policy.mjs';
-
-// Default activity indicators by locale (CFG-045).
-export const STANDALONE_INDICATOR_DEFAULTS = Object.freeze({
-  zh: 'Computer Use MCP 正在使用你的电脑',
-  en: 'Computer Use MCP is using your computer',
-  ru: 'Computer Use MCP использует ваш компьютер',
-});
 
 // Custom browsers use a Firefox or Chromium executable from browserPath.
 export const BROWSER_APPS = Object.freeze(['default', 'edge', 'chrome', 'firefox', 'custom']);
@@ -69,9 +61,7 @@ export const SETTINGS_SCHEMA = Object.freeze(Object.fromEntries(Object.entries({
   cursorIndicatorEnabled: toggle(true, '鼠标指示 / Pointer indicator'),
   remoteIndicatorVisible: toggle(true, '远程与录屏可见 / Visible in remote sessions and recordings'),
   indicatorStopHint: toggle(true, '在提示条上显示停止键 / Show the stop key on the banner'),
-  indicatorText: { type: 'text', default: STANDALONE_INDICATOR_DEFAULTS.zh, maxLength: 120, description: '提示文字 / Banner text' },
   indicatorPosition: choice(['top', 'bottom'], 'top', '提示位置 / Banner position'),
-  indicatorIdleMs: integer(200, 3000, 800, '结束后隐藏延时（毫秒） / Hide delay (ms)'),
   stopShortcut: shortcut('自定义停止快捷键 / Custom stop shortcut'),
   updateCheck: toggle(true, '自动检查更新 / Auto-check for updates'),
   autoUpdate: toggle(false, '启动时自动更新 / Auto-update at startup'),
@@ -124,9 +114,7 @@ export const FLAT_TO_NESTED_PATH = Object.freeze({
   cursorIndicatorEnabled: 'indicator.cursorEnabled',
   remoteIndicatorVisible: 'indicator.remoteVisible',
   indicatorStopHint: 'indicator.stopHint',
-  indicatorText: 'indicator.text',
   indicatorPosition: 'indicator.position',
-  indicatorIdleMs: 'indicator.idleMs',
   stopShortcut: 'control.stopShortcut',
   updateCheck: 'update.check',
   autoUpdate: 'update.auto',
@@ -142,19 +130,10 @@ export const NESTED_TO_FLAT_KEY = Object.freeze(
 export const CONCURRENCY_ENV_MAP = Object.freeze({
   WCU_BROWSER_SESSION: 'concurrency.defaultBrowserSession',
   WCU_MAX_BROWSER_SESSIONS: 'concurrency.maxBrowserSessions',
-  WCU_MAX_TABS_PER_SESSION: 'concurrency.maxTabsPerSession',
-  WCU_MAX_TOTAL_TABS: 'concurrency.maxTotalTabs',
-  WCU_MAX_BROWSER_PROCESSES: 'concurrency.maxBrowserProcesses',
-  WCU_MAX_INFLIGHT_BROWSER: 'concurrency.maxInFlightBrowserCalls',
-  WCU_MAX_CONCURRENT_SCREENSHOTS: 'concurrency.maxConcurrentScreenshots',
-  WCU_BROWSER_SESSION_IDLE_MS: 'concurrency.browserSessionIdleMs',
   WCU_NAMED_BROWSER_VISIBILITY: 'concurrency.namedBrowserVisibility',
   WCU_CONCURRENT_SIGNIN_POLICY: 'concurrency.signInPolicy',
   WCU_DESKTOP_CONTENTION: 'concurrency.desktopContentionMode',
-  WCU_DESKTOP_QUEUE_TIMEOUT_MS: 'concurrency.desktopQueueTimeoutMs',
-  WCU_DESKTOP_MAX_WAITERS: 'concurrency.desktopMaxWaiters',
   WCU_ARM_ESC_FOR_BROWSER: 'failsafe.armEscForBrowser',
-  WCU_BROKER_MODE: 'concurrency.brokerMode',
 });
 
 export function llmConfigError(detail) {
@@ -206,8 +185,6 @@ Object.assign(rawConfigSchema, {
   'privacy.discovery': choice(['native', 'anonymous'], 'native', '窗口发现隐私模式 / Window discovery privacy mode'),
   'privacy.windowCapture': choice(['standard', 'no-occluded-fallback', 'print-window-only'], 'standard', '窗口截图隐私模式 / Window capture privacy mode'),
   'guard.protectParentHost': toggle(false, '保护父宿主进程 / Protect parent host process'),
-  'guard.hostPid': { type: 'nullableInteger', min: 1, max: 2147483647, default: null, description: '受保护宿主 PID / Protected host PID' },
-  'guard.hostExecutable': { type: 'text', default: '', maxLength: 1024, allowEmpty: true, description: '受保护宿主可执行路径 / Protected host executable' },
   'session.requireInitialPlan': toggle(false, '可信轮次要求首调计划 / Require initial plan on trusted turns'),
   'learning.requireExplicitIntent': toggle(false, 'experience.recent 需要显式意图 / Require explicit intent for experience.recent'),
   'failsafe.cornerEnabled': toggle(true, '启用角落急停 / Enable corner failsafe'),
@@ -219,25 +196,14 @@ Object.assign(rawConfigSchema, {
   'browser.bidiUrl': { type: 'url', protocols: Object.freeze(['ws:', 'wss:']), default: '', maxLength: 2048, allowEmpty: true, description: '外部 WebDriver BiDi 端点 / External WebDriver BiDi endpoint' },
   'concurrency.defaultBrowserSession': { type: 'browserSession', default: '', allowEmpty: true, description: '默认具名浏览器工作区 / Default named browser session' },
   'concurrency.maxBrowserSessions': integer(1, 32, 8, '每连接最大具名工作区 / Max named browser sessions per connection'),
-  'concurrency.maxTabsPerSession': integer(1, 32, 8, '每工作区最大标签数 / Max tabs per session'),
-  'concurrency.maxTotalTabs': integer(1, 128, 32, '每控制器最大总标签数 / Max total tabs per controller'),
-  'concurrency.maxBrowserProcesses': integer(1, 16, 4, '最大临时专用浏览器进程数 / Max ephemeral browser processes'),
-  'concurrency.maxInFlightBrowserCalls': integer(1, 64, 16, '最大在途具名浏览器调用数 / Max in-flight browser calls'),
-  'concurrency.maxConcurrentScreenshots': integer(1, 8, 4, '最大并发具名截图数 / Max concurrent screenshots'),
-  'concurrency.browserSessionIdleMs': integer(60000, 7200000, 600000, '具名工作区空闲回收时间（毫秒） / Idle session TTL (ms)'),
   'concurrency.namedBrowserVisibility': choice(['headless', 'inherit'], 'inherit', '具名临时浏览器可见性 / Named browser visibility'),
   'concurrency.signInPolicy': choice(['share_tabs', 'ephemeral_context'], 'share_tabs', '并发持久登录策略 / Concurrent sign-in policy'),
   'concurrency.desktopContentionMode': choice(['smart_queue', 'fail_fast'], 'smart_queue', '桌面争用排队模式 / Desktop contention mode'),
-  'concurrency.desktopQueueTimeoutMs': integer(0, 60000, 15000, '桌面排队最长等待（毫秒） / Desktop queue timeout (ms)'),
-  'concurrency.desktopMaxWaiters': integer(0, 32, 8, '桌面最大排队数 / Max desktop waiters'),
   'failsafe.armEscForBrowser': toggle(false, '仅后台浏览器活动时武装 Esc / Arm Esc for background browser activity'),
-  'concurrency.brokerMode': choice(['auto', 'off'], 'auto', '本机 Broker 模式 / Local broker mode'),
   'llm.provider': choice(['off', 'openai-compatible'], 'off', '外部文本模型提供者 / External text model provider'),
   'llm.endpoint': { type: 'url', default: '', allowEmpty: true, description: '完整模型端点 / Full chat completions endpoint' },
   'llm.model': { type: 'text', default: '', allowEmpty: true, maxLength: 128, description: '模型名称 / Model name' },
   'llm.credentialRef': choice(['', 'env:WCU_LLM_API_KEY', 'file:llm-key'], '', '凭据引用 / Credential reference'),
-  'llm.maxTokens': integer(1, 4096, 512, '进度摘要最大输出 token / Progress summary max tokens'),
-  'llm.timeoutMs': integer(100, 30000, 8000, '模型超时（毫秒） / Model timeout (ms)'),
 });
 
 export const CONFIG_SCHEMA = Object.freeze(
@@ -274,10 +240,6 @@ function buildDefaultConfig() {
 
 export const DEFAULT_CONFIG = buildDefaultConfig();
 
-export function isKnownDefaultIndicatorText(text) {
-  const trimmed = String(text ?? '').trim();
-  return isDefaultIndicatorText(trimmed) || Object.values(STANDALONE_INDICATOR_DEFAULTS).includes(trimmed);
-}
 
 export function validateFieldDefinition(name, field, value) {
   if (!field) throw new Error('Unknown setting: ' + name);

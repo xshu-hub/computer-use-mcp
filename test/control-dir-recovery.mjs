@@ -27,7 +27,7 @@ try {
   // once, writes its own state file again, and reads the client's files once back.
   const root = path.join(base, 'wcu-control-1-x');
   const configFile = path.join(root, 'settings.json'), activityFile = path.join(root, 'activity.json'), stateFile = path.join(root, 'state.json');
-  atomicJson(configFile, { ...DEFAULT_SETTINGS, indicatorIdleMs: 300 });
+  atomicJson(configFile, { ...DEFAULT_SETTINGS, progressOverlayWidth: 300 });
   atomicJson(activityFile, { active: false, locale: 'en' });
   const lines = [];
   const write = process.stderr.write;
@@ -40,14 +40,14 @@ try {
   control.presentationError = error => { presentationErrors++; presentationError(error); };
   try {
     await control.sync();
-    assert.equal(control.config.indicatorIdleMs, 300);
+    assert.equal(control.config.progressOverlayWidth, 300);
     control.persist('fixture');
     assert.equal(JSON.parse(readFileSync(stateFile, 'utf8')).reason, 'fixture');
 
     rmSync(root, { recursive: true, force: true });
     for (let i = 0; i < 12; i++) await control.sync();
     assert.equal(presentationErrors, 0, 'a missing control file is not a display failure');
-    assert.equal(control.config.indicatorIdleMs, 300, 'the last settings stay in use');
+    assert.equal(control.config.progressOverlayWidth, 300, 'the last settings stay in use');
     const missing = lines.filter(line => /control file .* is missing/.test(line));
     assert.equal(missing.length, 1, `reported once, not on every poll: ${lines.join('')}`);
     assert.match(missing[0], /settings\.json/);
@@ -56,9 +56,9 @@ try {
     assert.equal(JSON.parse(readFileSync(stateFile, 'utf8')).reason, 'fixture');
 
     // The client writes its files again (the adapter does so within 2 s).
-    atomicJson(configFile, { ...DEFAULT_SETTINGS, indicatorIdleMs: 450 });
+    atomicJson(configFile, { ...DEFAULT_SETTINGS, progressOverlayWidth: 450 });
     await control.sync();
-    assert.equal(control.config.indicatorIdleMs, 450, 'settings written again are read at once');
+    assert.equal(control.config.progressOverlayWidth, 450, 'settings written again are read at once');
     assert.equal(lines.filter(line => /are back/.test(line)).length, 0, 'activity.json is still missing');
     atomicJson(activityFile, { active: false, locale: 'en' });
     await control.sync();
@@ -85,7 +85,7 @@ try {
   // A file deleted between its stat and its read counts as missing too.
   const raceRoot = path.join(base, 'race');
   const raceConfig = path.join(raceRoot, 'settings.json');
-  atomicJson(raceConfig, { ...DEFAULT_SETTINGS, indicatorIdleMs: 300 });
+  atomicJson(raceConfig, { ...DEFAULT_SETTINGS, progressOverlayWidth: 300 });
   const raced = new TakeoverControl({ configFile: raceConfig, testMode: true });
   raced.disabledForTest = true; clearTimeout(raced.poll); raced.pollControls = () => {};
   try {
@@ -161,7 +161,7 @@ try {
   const mgr = await createControlDirectoryManager({
     baseDir: base,
     initialFiles: {
-      'settings.json': { ...DEFAULT_SETTINGS, indicatorIdleMs: 500 },
+      'settings.json': { ...DEFAULT_SETTINGS, progressOverlayWidth: 500 },
       'host-ports.json': { ports: ['43123'], pending: false },
     },
     onRecover: ev => healedEvents.push(ev),
@@ -173,7 +173,7 @@ try {
     assert.equal(result.recovered, true);
     assert.ok(result.restoredFiles.includes('settings.json'));
     assert.ok(result.restoredFiles.includes('host-ports.json'));
-    assert.equal(JSON.parse(readFileSync(mgr.filePath('settings.json'), 'utf8')).indicatorIdleMs, 500);
+    assert.equal(JSON.parse(readFileSync(mgr.filePath('settings.json'), 'utf8')).progressOverlayWidth, 500);
     assert.equal(healedEvents.length, 1);
   } finally {
     mgr.close({ remove: true });

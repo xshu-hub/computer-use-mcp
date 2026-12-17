@@ -40,11 +40,11 @@ function nextState(ledger, matches) {
 async function verifyResumedDirectLease(ledger, stopGeneration) {
   // With the Broker disabled, the native session can live outside WCU_DATA_DIR.
   // No input or worker dispatch is needed to prove that both use one generation.
-  const env = cleanTestEnv(process.env, { WCU_DATA_DIR: path.join(root, 'domains'),
+  const env = cleanTestEnv(process.env, { WCU_DATA_DIR: path.join(root, 'domains'), WCU_TEST_DIRECT_ADAPTER: '1',
     WCU_TEST_NATIVE_FIXTURE: fixture, WCU_TEST_STOP_GROUP: 'wcu-test-' + fixture,
     WCU_BROWSER_ENABLED: '1', WCU_BROWSER_EXTENSION_SETUP: '0' });
   const startup = loadStartup({ argv: [], env });
-  assert.equal(startup.config.concurrency.brokerMode, 'off');
+  assert.equal(startup.config.concurrency.brokerMode, undefined);
   assert.notEqual(path.resolve(startup.paths.controlRoot), path.resolve(root));
   const desktop = new DesktopArbiter({ controlRoot: root, fixture, stopLedger: ledger });
   const transportInfo = { principal: 'local-user:fixture', connectionId: 'resumed', transport: 'stdio-legacy' };

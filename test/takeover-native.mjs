@@ -27,7 +27,7 @@ async function saveConfig(value) {
     }
   }
 }
-await saveConfig({ ...DEFAULT_SETTINGS, indicatorEnabled: false, indicatorIdleMs: 200 });
+await saveConfig({ ...DEFAULT_SETTINGS, indicatorEnabled: false });
 const powershell = process.env.WINDOWS_CU_POWERSHELL || 'powershell.exe';
 // Settings are watched concurrently; publish complete JSON with an atomic rename.
 const control = new TakeoverControl({ powershell, configFile, stateFile, testMode: true });
@@ -55,13 +55,13 @@ try {
   // Under Foreground the Windows pointer itself wears the assistant's shape: it is not
   // redrawn at the screen's rate while it stays still, only while it moves.
   // The turn is still running, so a changed setting reaches the helper at once.
-  await saveConfig({...DEFAULT_SETTINGS,desktopTarget:'fast',indicatorEnabled:false,indicatorIdleMs:200});await control.sync();
+  await saveConfig({...DEFAULT_SETTINGS,desktopTarget:'fast',indicatorEnabled:false});await control.sync();
   assert.equal((await control.command('status')).replaceCursor,true,'Foreground replaces the pointer');
   await pause(400);await control.command('test_frames');await pause(150);
   assert.equal((await control.command('test_frames')).frames,0,'Foreground: no frames while the pointer stays still');
   await control.command('test_pointer_source',{x:640,y:420});await pause(150);
   assert.ok((await control.command('test_frames')).frames>=2,'Foreground: frames follow the pointer while it moves');
-  await saveConfig({...DEFAULT_SETTINGS,indicatorEnabled:false,indicatorIdleMs:200});await control.sync();
+  await saveConfig({...DEFAULT_SETTINGS,indicatorEnabled:false});await control.sync();
   assert.equal((await control.command('status')).replaceCursor,false);
   await control.command('test_pointer_source',{x:200,y:200});
   assert.equal((await control.command('test_key', { vk: 0x1b, injected: true })).paused, false, 'Agent Esc must not stop takeover');
@@ -82,14 +82,14 @@ try {
   assert.equal(replacement.paused,false,'Standalone input resumes only after reporting stop and cooldown');
   await replacement.end();
   await replacement.close();
-  await saveConfig({ ...DEFAULT_SETTINGS, indicatorEnabled: false, indicatorIdleMs: 200, resumeToken: 1 });
+  await saveConfig({ ...DEFAULT_SETTINGS, indicatorEnabled: false, resumeToken: 1 });
   await control.sync();
   assert.equal(control.paused, true,'Legacy resumeToken must not authorize input');
   await saveConfig({...DEFAULT_SETTINGS,indicatorEnabled:false,previewToken:1,resumeToken:1});await control.sync();
   assert.equal(control.paused,true,'Preview must not resume a stopped operation');
   await control.resumeOperation();assert.equal((await control.command('status')).cancelled, false);
   let resumeToken=1;
-  const configure=async stopShortcut=>{await saveConfig({...DEFAULT_SETTINGS,indicatorEnabled:false,indicatorIdleMs:200,resumeToken,stopShortcut});await control.sync();};
+  const configure=async stopShortcut=>{await saveConfig({...DEFAULT_SETTINGS,indicatorEnabled:false,resumeToken,stopShortcut});await control.sync();};
   const resume=async stopShortcut=>{await control.end();resumeToken++;await configure(stopShortcut);await control.resumeOperation();assert.equal(control.paused,false);};
   const key=async(vk,extra={})=>control.command('test_key',{vk,...extra});
   await configure('F8');await control.begin();
@@ -121,7 +121,7 @@ try {
   await resume('');await control.begin();assert.equal((await key(0x79)).paused,false,'Cleared shortcut must not stop');await key(0x79,{down:false});
   assert.equal((await key(0x1b)).paused,true,'Esc must remain available after clearing');await key(0x1b,{down:false});
   await resume('');
-  const shown = await control.command('begin', { indicatorEnabled: true, indicatorIdleMs: 200 });
+  const shown = await control.command('begin', { indicatorEnabled: true });
   assert.ok(shown.windows >= 1); assert.equal(shown.foreground, initial.foreground, 'Overlay must not activate');
   assert.equal(shown.overlayCaptureExcluded,false);assert.equal(shown.overlayClickThrough,true);
   const visibleConfig=JSON.parse(await readFile(configFile,'utf8'));
@@ -132,7 +132,7 @@ try {
   const captured=await control.command('capture_begin');assert(captured.overlayCaptureExcluded&&captured.pointerCaptureExcluded);
   await control.command('capture_begin');await control.command('capture_end');assert((await control.command('status')).overlayCaptureExcluded,'Nested capture must keep overlays excluded');
   await control.command('capture_end');assert.equal((await control.command('status')).overlayCaptureExcluded,false,'Capture must restore the user visibility setting');
-  await control.command('preview',{indicatorEnabled:true,indicatorIdleMs:200});await new Promise(r=>setTimeout(r,2050));
+  await control.command('preview',{indicatorEnabled:true});await new Promise(r=>setTimeout(r,2050));
   assert.equal((await control.command('status')).armed,true,'Preview during a lease must not disarm Esc');
   const waitDisplays=async expected=>{const deadline=Date.now()+2500;for(;;){const state=await control.command('status');if(JSON.stringify(state.overlayBounds)===JSON.stringify(expected))return state;if(Date.now()>deadline)throw Error('Display topology did not refresh: '+JSON.stringify(state));await new Promise(r=>setTimeout(r,50));}};
   const virtualScreens=[{left:-1280,top:0,width:1280,height:720},{left:0,top:0,width:1920,height:1080}];
@@ -156,7 +156,7 @@ try {
   const edge=await control.command('test_pointer_layout',{x:1919,y:1079,scale:2});
   assert.equal(edge.left+92,1919);assert.equal(edge.top+88,1079);
   await control.command('end');
-  await new Promise(resolve => setTimeout(resolve, 650));
+  await new Promise(resolve => setTimeout(resolve, 1350));
   assert.equal((await control.command('status')).windows, 0, 'Idle overlay must fade and close');
   assert.equal((await control.command('status')).pointerVisible,false,'Idle marker must also disappear');
   const previewOnly=await control.command('preview',{indicatorEnabled:false,cursorIndicatorEnabled:true});

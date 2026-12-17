@@ -14,7 +14,7 @@ import { userIdentityHash } from '../../../mcp/control-channel.mjs';
 const suite = process.argv[2];
 const root = mkdtempSync(path.join(os.tmpdir(), 'wcu-w0-entry-'));
 const configFile = path.join(root, 'config.json');
-const env = { ...process.env, NODE_ENV: 'test', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROKER_MODE: 'off',
+const env = { ...process.env, NODE_ENV: 'test', WCU_TEST_LEGACY_BACKEND: '1', WCU_TEST_DIRECT_ADAPTER: '1',
   WCU_TEST_NATIVE_FIXTURE: randomBytes(16).toString('hex'),
   WCU_DATA_DIR: root, WCU_CONFIG_FILE: configFile };
 delete env.WCU_SETTINGS_JSON;
@@ -77,7 +77,7 @@ try {
     });
   }
   if (!suite || suite === 'plan') {
-    await withStandaloneSession({ env: { WCU_BROKER_MODE: 'off', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_ENABLED: '0' } },
+    await withStandaloneSession({ env: { WCU_TEST_DIRECT_ADAPTER: '1', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_ENABLED: '0' } },
       async ({ client, control, dataRoot }) => {
         const wait = extra => client.call('wait', { milliseconds: 1, ...extra });
         await control('session.begin', { turn: 4 });
@@ -98,7 +98,7 @@ try {
       });
   }
   if (!suite || suite === 'settlement') {
-    await withStandaloneSession({ env: { WCU_BROKER_MODE: 'off', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_ENABLED: '0', WCU_LEARNING_MODE: 'auto' } },
+    await withStandaloneSession({ env: { WCU_TEST_DIRECT_ADAPTER: '1', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROWSER_ENABLED: '0', WCU_LEARNING_MODE: 'auto' } },
       async ({ client, control, dataRoot }) => {
         const { connectionId } = await control('session.begin', { turn: 5 });
         await client.call('wait', { milliseconds: 1 });

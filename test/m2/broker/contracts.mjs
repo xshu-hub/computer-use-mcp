@@ -50,7 +50,7 @@ const fixture = randomBytes(16).toString('hex');
 const env = { ...process.env, NODE_ENV: 'test', WCU_DATA_DIR: root, WCU_BROKER_FIXTURE_ROOT: root,
   WCU_TEST_NATIVE_FIXTURE: fixture, WCU_RUN_LIVE_DESKTOP: '0', WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '0',
   WCU_TEST_STOP_GROUP: 'wcu-broker-contract-' + fixture,
-  WCU_DESKTOP_MAX_WAITERS: '25', WCU_DESKTOP_QUEUE_TIMEOUT_MS: '3000',
+
 };
 delete env.WCU_SETTINGS_JSON;
 delete env.WCU_CONFIG_FILE;
@@ -425,12 +425,14 @@ async function registrationSecurity() {
 
 async function fifo(fronts) {
   const [a, b, c, d] = fronts;
-  for (let wave = 0; wave < 4; wave++) {
+  const capacity = 8;
+  const waves = 13;
+  for (let wave = 0; wave < waves; wave++) {
     let holder = a;
     let lease = await acquire(a).promise;
     const queue = [];
     const order = [];
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < capacity; i++) {
       const entry = [b, c, d][i % 3];
       const pending = acquire(entry);
       pending.promise.then(() => order.push(i)).catch(() => {});
@@ -447,7 +449,7 @@ async function fifo(fronts) {
       holder = item.entry;
     }
     await release(holder, lease.ticket);
-    assert.deepEqual(order, Array.from({ length: 25 }, (_, i) => i));
+    assert.deepEqual(order, Array.from({ length: capacity }, (_, i) => i));
   }
   const hold = await acquire(a).promise;
   const pending = acquire(b);
@@ -458,6 +460,7 @@ async function fifo(fronts) {
     error => ['WCU_BROKER_DEADLINE', 'COMPUTER_USE_DESKTOP_LOCK_TIMEOUT'].includes(error.code));
   await release(a, hold.ticket);
   await until(async () => !(await status(a)).busy && (await status(a)).queued === 0, 'Cancelled ticket leaked');
+  return capacity * waves;
 }
 
 try {
@@ -564,7 +567,7 @@ try {
     } finally { await stop.close(); }
   }
   phase = 'FIFO';
-  await fifo(fronts);
+  const fifoTickets = await fifo(fronts);
 
   phase = 'hot config and frontend crash';
   await writeFile(configFile, JSON.stringify({ desktopTarget: 'direct', privacy: { discovery: 'anonymous' } }));
@@ -675,7 +678,7 @@ try {
   }
   for (const descriptor of pids.values()) assert.equal((await state(descriptor)).state, 'dead');
   console.log(JSON.stringify({ gateId: full ? 'M2-LEAK-60S' : 'M2-BROKER-4', platform: process.platform,
-    brokerProcesses: pids.size, frontends: 4, coldAttachMs, startupLaunches, fifoTickets: 100, elapsedMs: Math.round(performance.now() - started), passed: true }));
+    brokerProcesses: pids.size, frontends: 4, coldAttachMs, startupLaunches, fifoTickets, elapsedMs: Math.round(performance.now() - started), passed: true }));
 } catch (error) {
   throw new Error('Broker fixture failed during ' + phase, { cause: error });
 } finally {

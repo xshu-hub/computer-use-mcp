@@ -23,8 +23,6 @@ import {
   NESTED_TO_FLAT_KEY,
   CONCURRENCY_ENV_MAP,
   BROWSER_SESSION_PATTERN,
-  STANDALONE_INDICATOR_DEFAULTS,
-  isKnownDefaultIndicatorText,
   llmConfigError,
   validateConfigField,
 } from './settings-schema.mjs';
@@ -47,8 +45,6 @@ export {
   NESTED_TO_FLAT_KEY,
   CONCURRENCY_ENV_MAP,
   BROWSER_SESSION_PATTERN,
-  STANDALONE_INDICATOR_DEFAULTS,
-  isKnownDefaultIndicatorText,
 } from './settings-schema.mjs';
 export {
   BROWSER_SIGNIN_MODES,
@@ -132,7 +128,7 @@ export function normalizeSettings(input = {}) {
     ...Object.fromEntries(
       Object.entries(input)
         .map(([key, v]) => [key, typeof v?.get === 'function' ? v.get() : v])
-        .filter(([, v]) => v !== undefined),
+        .filter(([key, v]) => Object.hasOwn(SETTINGS_SCHEMA, key) && v !== undefined),
     ),
   };
   value.desktopTarget = LEGACY_DESKTOP_TARGETS[value.desktopTarget] ?? value.desktopTarget;
@@ -265,12 +261,6 @@ export function repairStaleConfig(raw) {
     migrated = true;
   }
 
-  if (Object.hasOwn(entries, 'indicator.text') && isKnownDefaultIndicatorText(entries['indicator.text']) && entries['indicator.text'] !== STANDALONE_INDICATOR_DEFAULTS.zh) {
-    // Re-brand untouched legacy default banner during migration/repair without warning.
-    entries['indicator.text'] = STANDALONE_INDICATOR_DEFAULTS.zh;
-    migrated = true;
-  }
-
   const reset = (dotPath, val) => {
     repaired.push(`${dotPath}: ${JSON.stringify(val)}`);
     delete entries[dotPath];
@@ -323,6 +313,16 @@ function normalizeStringList(items, { trim = true, dedupe = true } = {}) {
   return out;
 }
 
+// An obsolete lock must not invalidate the other locks in an existing policy.
+const RETIRED_LOCK_PATHS = new Set([
+  'indicator.text', 'indicator.idleMs', 'indicatorText', 'indicatorIdleMs',
+  'guard.hostPid', 'guard.hostExecutable', 'llm.maxTokens', 'llm.timeoutMs',
+  'concurrency.maxTabsPerSession', 'concurrency.maxTotalTabs', 'concurrency.maxBrowserProcesses',
+  'concurrency.maxInFlightBrowserCalls', 'concurrency.maxConcurrentScreenshots',
+  'concurrency.browserSessionIdleMs', 'concurrency.desktopQueueTimeoutMs',
+  'concurrency.desktopMaxWaiters', 'concurrency.brokerMode',
+]);
+
 // Convert flat or nested config input into a validated canonical nested config object.
 export function normalizeConfig(input = {}, { defaultDesktopTarget = 'quiet', preserveAutoPreset = false } = {}) {
   const base = cloneConfig(DEFAULT_CONFIG);
@@ -366,6 +366,7 @@ export function normalizeConfig(input = {}, { defaultDesktopTarget = 'quiet', pr
     const normalizedLocks = [];
     for (const rawLock of base.policy.lockedSettings) {
       const cleaned = rawLock.replace(/^config\./, '');
+      if (RETIRED_LOCK_PATHS.has(cleaned)) continue;
       const mapped = normalizeConfigPathAlias(cleaned);
       const isSectionPrefix = CONFIG_PATHS.some(p => p.startsWith(cleaned + '.'));
       if (cleaned === '*' || mapped || isSectionPrefix) {

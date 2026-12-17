@@ -24,7 +24,7 @@ import { buildUiSchemaDescriptor, createLocalUiServer as createWizardServer, loa
 const repoRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 // 1. Flat SETTINGS_SCHEMA <-> nested CONFIG_SCHEMA alignment.
-assert.ok(CONFIG_PATHS.length >= 80, `Expected full nested schema, got ${CONFIG_PATHS.length}`);
+assert.ok(CONFIG_PATHS.length === 77, `Expected full nested schema, got ${CONFIG_PATHS.length}`);
 const roundTripped = nestedToFlatSettings(flatToNestedConfig(DEFAULT_SETTINGS));
 for (const key of Object.keys(SETTINGS_SCHEMA)) {
   assert.ok(Object.hasOwn(DEFAULT_SETTINGS, key), `DEFAULT_SETTINGS missing ${key}`);
@@ -37,8 +37,8 @@ for (const key of Object.keys(SETTINGS_SCHEMA)) {
 }
 assert.deepEqual(normalizeSettings({}), { ...DEFAULT_SETTINGS, toolPreset: 'full' });
 assert.ok(CONFIG_SCHEMA['concurrency.maxBrowserSessions']);
-assert.ok(CONFIG_SCHEMA['concurrency.desktopMaxWaiters']);
-assert.ok(CONFIG_SCHEMA['concurrency.brokerMode']);
+assert.ok(!CONFIG_SCHEMA['concurrency.desktopMaxWaiters']);
+assert.ok(!CONFIG_SCHEMA['concurrency.brokerMode']);
 
 // 2. Localization files client/strings/{en,zh}.json validity & key/placeholder parity.
 const en = JSON.parse(readFileSync(path.join(repoRoot, 'client', 'strings', 'en.json'), 'utf8'));
@@ -73,8 +73,6 @@ for (const [locale, strings] of [['zh-CN', zh], ['en', en]]) {
   for (const [path, key] of [
     ['browser.signInIsolation', 'signInIsolationHelp'],
     ['concurrency.defaultBrowserSession', 'browserSessionHelp'],
-    ['concurrency.maxTabsPerSession', 'sessionTabsHelp'],
-    ['concurrency.maxConcurrentScreenshots', 'screenshotLimitHelp'],
     ['concurrency.desktopContentionMode', 'desktopQueueHelp'],
   ]) {
     assert.ok(strings[key], path + ' needs localized help');

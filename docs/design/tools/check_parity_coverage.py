@@ -34,7 +34,7 @@ EXPECTED_IDS = {
     f"{family}-{n:03}"
     for family, indices in {
         "C": [*range(1, 139), *range(149, 192)],
-        "CFG": [1, 3, *range(5, 9), *range(13, 25), *range(26, 53), 55, 56],
+        "CFG": [1, 3, *range(5, 9), *range(13, 25), *range(26, 45), 46, *range(48, 53), 55, 56],
         "ENV": [*range(1, 28), *range(33, 80), *range(87, 93), 94],
     }.items()
     for n in indices
@@ -199,8 +199,8 @@ def check_contract(contract):
     check_keys(contract["paths"], {key for key, field in contract["settings"].items() if not field.get("command")},
                "persistent settings")
     require(len(set(contract["paths"].values())) == len(contract["paths"]), "duplicate setting path")
-    require(len(contract["concurrency"]) == len(set(contract["concurrency"].values())) == 15,
-            "expected 15 distinct concurrency overrides")
+    require(len(contract["concurrency"]) == len(set(contract["concurrency"].values())) == 6,
+            "expected 6 distinct concurrency overrides")
     for path in [*contract["paths"].values(), *contract["concurrency"].values()]:
         require(path in contract["config"], f"undefined configuration path {path}")
     check_keys([key for key in contract["ids"] if key.startswith("CFG-")],
@@ -349,10 +349,10 @@ def negative_cases(actual, contract, variables, text):
            lambda s: s["settings"]["browserSignInSites"].update(maxItems=65))
     mutate("configuration_default", "concurrency.maxBrowserSessions.default",
            lambda s: s["config"]["concurrency.maxBrowserSessions"].update(default=9))
-    mutate("wrong_variable_binding", "WCU_MAX_INFLIGHT_BROWSER",
-           lambda s: s["concurrency"].update(WCU_MAX_INFLIGHT_BROWSER="concurrency.maxTotalTabs"))
-    mutate("invalid_startup_limit", "invalid.concurrency.maxConcurrentScreenshots",
-           lambda s: s["startup"]["invalid"]["concurrency"].update(maxConcurrentScreenshots=9))
+    mutate("wrong_variable_binding", "WCU_MAX_BROWSER_SESSIONS",
+           lambda s: s["concurrency"].update(WCU_MAX_BROWSER_SESSIONS="concurrency.signInPolicy"))
+    mutate("invalid_startup_limit", "invalid.concurrency.maxBrowserSessions",
+           lambda s: s["startup"]["invalid"]["concurrency"].update(maxBrowserSessions=33))
     mutate("browser_setting_precedence", "configured.browser.visible",
            lambda s: s["startup"]["configured"]["browser"].update(visible=True))
     mutate("workflow_inputs_exclusive", "behavior.workflowWithBothInputs",

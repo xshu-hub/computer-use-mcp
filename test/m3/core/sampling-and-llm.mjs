@@ -26,15 +26,15 @@ const loopback = { provider: 'openai-compatible', endpoint: 'http://127.0.0.1/v1
 const remote = { ...loopback, endpoint: 'https://model.invalid/v1/chat/completions' };
 const fauxCredential = 'fixture-key-for-unit-test';
 
-test('six validated schema paths and off by default', () => {
+test('four validated schema paths and off by default', () => {
   const env = { WCU_DATA_DIR: root, WCU_RUN_LIVE_DESKTOP: '0', WCU_LLM_API_KEY: fauxCredential };
   const startup = loadStartup({ argv: [], env });
-  const defaults = { provider: 'off', endpoint: '', model: '', credentialRef: '', maxTokens: 512, timeoutMs: 8000 };
+  const defaults = { provider: 'off', endpoint: '', model: '', credentialRef: '' };
   assert.deepEqual(startup.config.llm, defaults);
-  assert.equal(startup.config.concurrency.brokerMode, 'auto');
+  assert.equal(startup.config.concurrency.brokerMode, undefined);
   assert.equal(resolveLlmConfig(startup.config).getCredential(), '');
-  assert.equal(loadStartup({ argv: [], env: { ...env, WCU_BROKER_MODE: 'off' } }).config.concurrency.brokerMode, 'off');
-  const config = { llm: { ...remote, credentialRef: 'env:WCU_LLM_API_KEY', maxTokens: 4096, timeoutMs: 30000 } };
+  assert.equal(loadStartup({ argv: [], env: { ...env, WCU_BROKER_MODE: 'off' } }).config.concurrency.brokerMode, undefined);
+  const config = { llm: { ...remote, credentialRef: 'env:WCU_LLM_API_KEY' } };
   for (const projected of [
     startup.toStdioEnv(), stdioLaunchConfig(config).env,
     loadStartup({ argv: [], env: { ...env, WCU_SETTINGS_JSON: JSON.stringify(config) } }).toStdioEnv(),
@@ -44,8 +44,7 @@ test('six validated schema paths and off by default', () => {
   assert.ok(!JSON.stringify(redactedConfigSummary(config)).includes(fauxCredential));
   for (const [key, value] of [
     ['provider', 'http'], ['endpoint', 'http://model.invalid'], ['model', 'x'.repeat(129)],
-    ['credentialRef', fauxCredential], ['maxTokens', 0], ['maxTokens', 4097], ['maxTokens', 1.5],
-    ['timeoutMs', 99], ['timeoutMs', 30001],
+    ['credentialRef', fauxCredential],
   ]) {
     const invalid = { llm: { [key]: value } };
     assert.equal(validateConfigObject(invalid).valid, false);
@@ -131,7 +130,6 @@ test('CLI update dynamically dispatches to the D2 command when present', async (
       const { startup, managementService, appFactory, hostPorts, registries, fetchImpl,
         installDir, stageUpdate, verifyInstall, probe, flags } = options;
       return {
-        brokerMode: startup.config.concurrency.brokerMode,
         wired: [typeof appFactory, typeof hostPorts.getPorts, typeof fetchImpl, typeof stageUpdate, typeof verifyInstall, typeof probe],
         registries, installDir, check: flags.check,
         result: await managementService.updateCheck(),
@@ -150,7 +148,7 @@ test('CLI update dynamically dispatches to the D2 command when present', async (
       return { updateAvailable: false };
     },
   });
-  assert.deepEqual(result, { brokerMode: 'auto', wired: Array(6).fill('function'),
+  assert.deepEqual(result, { wired: Array(6).fill('function'),
     registries, installDir: checkout, check: true, result: { updateAvailable: false } });
 });
 

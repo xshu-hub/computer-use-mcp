@@ -308,7 +308,7 @@ for (const [name, command, args, timeout = 180000] of suites) {
       cwd: checkout,
       env: { ...env, TEMP: work, TMP: work, WCU_DATA_DIR: work, NODE_ENV: 'test',
         ...(scratch && { WCU_TEST_OUTPUT: work }),
-        WCU_BROKER_MODE: env.WCU_BROKER_MODE ?? 'off',
+        WCU_TEST_DIRECT_ADAPTER: env.WCU_TEST_DIRECT_ADAPTER ?? '1',
         WCU_BROWSER_HEADLESS: '1', WCU_TEST_NO_TAKEOVER: '1', WCU_INDICATOR: '0',
         ...(effectiveLiveDesktop !== undefined ? { WCU_RUN_LIVE_DESKTOP: effectiveLiveDesktop } : {}),
         ...(selected && effectiveLiveDesktop !== '1' ? { WCU_TEST_NATIVE_FIXTURE: randomBytes(16).toString('hex') } : {}) },

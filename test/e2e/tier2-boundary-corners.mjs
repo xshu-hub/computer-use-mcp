@@ -105,8 +105,7 @@ export const tier2Tests = [
       for (const bad of ['Esc', 'Ctrl', 'F25', 'Ctrl+Ctrl+K']) {
         assert.throws(() => normalizeSettings({ stopShortcut: bad }), /stopShortcut/);
       }
-      assert.throws(() => normalizeSettings({ indicatorText: 'bad\nline' }), /indicatorText/);
-      assert.throws(() => normalizeSettings({ indicatorText: '   ' }), /indicatorText/);
+      assert.ok(!Object.hasOwn(normalizeSettings({ indicatorText: 'obsolete' }), 'indicatorText'));
       assert.throws(() => normalizeSettings({ progressOverlayOpacity: 0 }), /progressOverlayOpacity/);
     },
   },

@@ -79,7 +79,7 @@ Windows 默认运行 `scripts/native/wcu-ipc-netfx.exe`。它与 [脚本入口](
 2. **WSL2 互操作桥**：WSL2 前端经 Windows interop 启动随包 `scripts/win-ipc-bridge.ps1`（独立 argv 传参），支持 `identity`、`probe-process`、`ensure-broker`、`connect broker|control <instanceId>`。`identity` 返回单次 `Identity` JSON；`probe-process` 返回 `ProcessProbe = { state: 'alive' | 'dead' | 'unknown', pidNs: string, processStarted?: string }`。每个 `connect` 进程通过 stdin/stdout 字节流透明转发经身份校验的 Windows 命名管道，stderr 输出诊断，EOF 双向关闭。Windows Broker 由 Windows Node ≥22 启动（标准入口 `node mcp/broker.mjs --from-bridge`，通过私有继承句柄引导）。跨端控制与 Broker 均零监听 TCP。WSL2 缺少 interop、合法 Windows 路径或交互令牌时返回 `WCU_IPC_UNAVAILABLE`，请求保持 `dispatch: 'not-started'`。
 3. **控制根、描述符与防误清**：控制根的 Windows 权威视图位于支持 ACL 的 Windows 用户目录，WSL2 使用映射路径；传给 Windows 侧的实际路径逐项经 `windowsPath()` 转换并按 `WSLENV /w` 传递（清除同名旧 `/p`），管道名与密钥永不投影为路径。描述符 `{ v: 1, instanceId, identityKey, pid, pidNs, processStarted, brokerGeneration?, endpoint, heartbeatAt }` 以私有 ACL 原子写入。`pidNs` 在 Windows 上为 `win:<bootId>`，在 Linux 上为 `linux:<bootId>:<pid namespace inode>`。PID 仅由对应命名空间探针校验；探针返回 `unknown` 时保留描述符，仅确认进程已死或 PID 复用且描述符 CAS 未变时才清理 `.json`/`.token`，管道探测超时不视作进程死亡。 在 Windows 上，服务每 5 秒扫描一次实例记录。清理时通过常驻桥的私有通道发送 `probe-control-owner`，按 PID、启动命名空间和创建时间核对实例。只有旧实例确认退出或 PID 已复用，并且记录内容未变时，才能移除描述符和令牌。桥断开、超时或返回值异常时保留记录。
 4. **选主与启动退避**：Windows 候选进程初始化前获取 `Local\WCU-Broker-v1-<key>` 独占 Named Mutex 并持有至退出，独占创建命名管道首实例；桥进程通过 Windows Job 对象约束 Broker 子进程并按销毁确认顺序释放互斥锁。POSIX 使用原子文件锁与独占 socket 绑定，按进程起始身份回收死主。胜出者持锁读取并原子递增 `broker-generation.json`（新根从 `1` 起，损坏即拒绝启动），完成遗留事务恢复、端点绑定与 StopBus 启动后才发布 ready 描述符。客户端未就绪时以 25–250ms 抖动退避在 `min(5s, 请求剩余预算)` 内重连，超时返回 `WCU_BROKER_UNAVAILABLE`。
-5. **`auto` 模式懒附着与限定降级**：`concurrency.brokerMode = 'auto'` 仅在首次需要域操作或显式控制附着时进入选主，`initialize`、`tools/list` 与资源读取不启动 Broker。仅当 WSL2 已验证 interop、身份、端点与宿主路径，确认无现任或启动中 Broker，且宿主缺失可用 Windows Node ≥22 时，新请求才允许使用 `createDirectAdapter`（走原生仲裁与本地 StopLedger），并在 `health.configNotices` 记录 `Windows Broker unavailable (no Windows Node >=22); using direct native arbitration`。端点未知、启动竞争失败、ACL/验签/版本/代次/指纹错误均严禁降级。最后一个前端离开后，仅当审批、恢复任务及共享租约全部清空才启动 120s 空闲退出计时。
+5. **`auto` 模式懒附着与限定降级**：服务自动协调多个客户端， 仅在首次需要域操作或显式控制附着时进入选主，`initialize`、`tools/list` 与资源读取不启动 Broker。仅当 WSL2 已验证 interop、身份、端点与宿主路径，确认无现任或启动中 Broker，且宿主缺失可用 Windows Node ≥22 时，新请求才允许使用 `createDirectAdapter`（走原生仲裁与本地 StopLedger），并在 `health.configNotices` 记录 `Windows Broker unavailable (no Windows Node >=22); using direct native arbitration`。端点未知、启动竞争失败、ACL/验签/版本/代次/指纹错误均严禁降级。最后一个前端离开后，仅当审批、恢复任务及共享租约全部清空才启动 120s 空闲退出计时。
 6. **WSLg Linux 专用浏览器本地域**：在 WSL2 环境下选中 Linux 专用浏览器（含 WSLg）时，前端在本地持有 `BrowserLane`，保留 Linux 原生 CDP 管道、进程命名空间与 profile 生命周期；Windows 专用浏览器、个人 CDP 连接与 MV3 扩展仍由 Windows Broker 持有。两侧共享 StopBus 与 Windows 原生桌面租约，文件上传在源端校验真实路径与 `allowedUploadRoots`，仅发往 Windows 侧的路径执行 `windowsPath()` 投影。
 7. **桥内通道封装**：监听侧桥进程为每条管道分配 `channelId`，与 Node 之间使用 UTF-8 NDJSON LF 帧转发 `{type:"open", channelId, peer:{identityKey,pid,processStarted,pidNs}}`、`{type:"message", channelId, value:Json}`、`{type:"close", channelId, reason}`。含封装与换行在内，Broker 通道帧上限 36 MiB，Control 通道帧上限 256 KiB；超限前单独关闭违规通道。
 
@@ -187,7 +187,7 @@ type Handler = {
 
 - **域注册与生命周期**：`mcp/broker.mjs` 独占 `registerDomain(name, createDomain)` 并拒绝重名。`desktop` 与 `activity` 由 Broker 内建，`browser`（`mcp/browser-broker-domain.mjs`）与 `vision`（`mcp/vision-broker-domain.mjs`）各自导出 `createDomain(services)` 按需动态加载，每域单例。Handler 的 `prepare` 负责排队、验权与取票，所有副作用必须在复验通过后的 `invoke` 内执行，`release` 保证幂等并在 `finally` 中调用。
 - **配置热更新与即时门禁**：普通配置变更经约 700ms 防抖后提交；一旦检测到持久登录白名单收紧或工作模式（`desktopTarget`/`workMode`）切换，Broker 立即封闭对应派发门并广播 `applying: true`（分别标记 `WCU_BROWSER_SIGNIN_APPLYING`、`WCU_DESKTOP_SWITCHING`）。随后串行调用受影响域的 `applyConfig(next)`，汇总规范点分路径 `restartRequired`，最后原子发布新快照、`configRevision`、指纹与 `sharedConfig`（不含密钥与原始环境变量）。若 `applyConfig` 失败，受影响路径保持受限直至恢复一致快照。
-- **桌面仲裁与 `off` 直连同构**：`runTransaction({ immediate: true }, run)` 忙时立即返回 `COMPUTER_USE_BUSY`；`quiet` 前台输入在租约外执行 `waitForSafeMoment`，升级后持新租约复验目标与写代次。当 `concurrency.brokerMode = 'off'` 时，`createDirectAdapter` 在进程内复用同一组域 Handler 与原生锁，返回 `brokerPid: null` 与本地代次。公共工具保留 `COMPUTER_USE_BUSY`、`COMPUTER_USE_CANCELLED`、`COMPUTER_USE_PREVIOUS_INPUT_INTERRUPTED`；内部诊断使用 `WCU_BROKER_VERSION`、`WCU_BROKER_STALE_GENERATION`、`WCU_BROKER_SCOPE`、`WCU_BROKER_DEADLINE`、`WCU_BROKER_DISCONNECTED`。
+- **桌面仲裁与 `off` 直连同构**：`runTransaction({ immediate: true }, run)` 忙时立即返回 `COMPUTER_USE_BUSY`；`quiet` 前台输入在租约外执行 `waitForSafeMoment`，升级后持新租约复验目标与写代次。在直连测试中，`createDirectAdapter` 在进程内复用同一组域 Handler 与原生锁，返回 `brokerPid: null` 与本地代次。公共工具保留 `COMPUTER_USE_BUSY`、`COMPUTER_USE_CANCELLED`、`COMPUTER_USE_PREVIOUS_INPUT_INTERRUPTED`；内部诊断使用 `WCU_BROKER_VERSION`、`WCU_BROKER_STALE_GENERATION`、`WCU_BROKER_SCOPE`、`WCU_BROKER_DEADLINE`、`WCU_BROKER_DISCONNECTED`。
 
 ### 四域操作表
 
@@ -285,7 +285,7 @@ type ActivityFrame = {
 ```
 
 - **脱敏约束**：前端 `publishActivity` 仅发送脱敏操作标签与计数，最多 8 条步骤（每条 ≤120 字符），可选 `display.text` 上限 512 字符（按有效配置选择 `source` 或 `summary`），禁止携带原始用户提示、截图、URL 查询串、凭据或工具参数。
-- **仲裁与时钟**：Broker 按 `(connectionId, turnId)` 要求 `seq` 严格递增并校验 `Scope`、连接存活与合法状态迁移。`desktopLeaseActive` 由 Broker 依据自身租约表核实，新鲜度与 20s 终态展示均以 Broker 本地单调接收时间计算。展示优先级为：持有桌面租约的活动帧 → 最近收到的其他活动帧 → 最近终态帧（同时间按 `connectionId/turnId` 确定排序）。无新活动 30s 后结束当前槽位，各槽终态仅清理自身，不覆盖其他前端；指示器 `indicator.idleMs` 保持独立。
+- **仲裁与时钟**：Broker 按 `(connectionId, turnId)` 要求 `seq` 严格递增并校验 `Scope`、连接存活与合法状态迁移。`desktopLeaseActive` 由 Broker 依据自身租约表核实，新鲜度与 20s 终态展示均以 Broker 本地单调接收时间计算。展示优先级为：持有桌面租约的活动帧 → 最近收到的其他活动帧 → 最近终态帧（同时间按 `connectionId/turnId` 确定排序）。无新活动 30s 后结束当前槽位，各槽终态仅清理自身，不覆盖其他前端；指示器的隐藏延时独立计时。
 - **唯一写者与外部文件兼容**：Broker 是 `ProgressFrame` 与布局文件的唯一写者。前端断连时撤销其活动帧，已确认终态可保留至原截止时间。直连模式下显式 `WCU_ACTIVITY_FILE` 保持原外部读源；Broker 模式下仅所属前端读取该文件并经同一脱敏规则发布至自身槽位，不覆盖用户文件也不替代其他连接。
 
 ## 7. 浏览器与工作流回放独占租约
@@ -343,7 +343,7 @@ type SampleMessage = (input: {
 ```
 
 - **请求级 Sampling 注入**：仅当当前真实连接已协商出 Sampling（或现代协议等价多轮能力）且反向传输可用时，应用层在构造 `RequestContext` 时注入 `sampleMessage`，并绑定当前已认证连接与原始 typed `requestId`。legacy 传输（含 legacy HTTP SSE 会话）使用独立关联的 `sampling/createMessage` ID 与取消/回包校验；modern 传输使用 SDK 本次请求的反向句柄。句柄仅在父请求生命周期内有效，绝不跨客户端、工作区或请求复用。客户端拒绝、取消、超时或能力缺失分别映射为 `WCU_SAMPLING_DENIED`、`COMPUTER_USE_CANCELLED`、`WCU_SAMPLING_TIMEOUT` 与 `WCU_SAMPLING_UNAVAILABLE`。
-- **显式外部 LLM 配置（`llm.*`）**：以下 6 项配置键已纳入 `mcp/settings-schema.mjs` 注册表（共 92 条路径）与管理 UI 校验，默认关闭：
+- **显式外部 LLM 配置（`llm.*`）**：以下 4 项配置键已纳入 `mcp/settings-schema.mjs` 注册表（共 77 条路径）与管理 UI 校验，默认关闭：
 
 | 配置键 | 类型、默认值与边界 |
 | --- | --- |
@@ -351,7 +351,5 @@ type SampleMessage = (input: {
 | `llm.endpoint` | URL 或空字符串，默认 `''`。必须为完整 chat-completions HTTPS URL；仅本机字面回环 `127.0.0.1` 或 `[::1]` 允许 HTTP，禁止携带用户信息、查询串、片段及重定向。 |
 | `llm.model` | 1–128 字符模型名，默认 `''`。 |
 | `llm.credentialRef` | `'' \| 'env:WCU_LLM_API_KEY' \| 'file:llm-key'`，默认 `''`。`file:llm-key` 对应 `<controlRoot>/credentials/llm-key`（UTF-8 单行去首尾空白，拒绝符号链接与宽 ACL）。生产日志、配置导出、诊断、端口与镜像投影均不泄露凭据。 |
-| `llm.maxTokens` | 整数 `1..4096`，默认 `512`（进度摘要使用更小的用途上限）。 |
-| `llm.timeoutMs` | 整数 `100..30000`，默认 `8000`（受请求及用途剩余预算约束）。 |
 
 - **提供者解析与回退规则**：启用 `openai-compatible` 时必须配置合法 `endpoint` 与 `model`；非本机回环 HTTPS 必须具备可解析的非空凭据，否则抛出 `WCU_LLM_CONFIG_INVALID`。关联请求内的进度摘要（`mcp/progress-summary.mjs`）与学习复盘（`mcp/experience-learner.mjs`）优先使用显式外部 HTTP provider，其次使用本次请求的 `sampleMessage`；若用户或客户端明确拒绝或取消，则不降级改走其他模型。请求外定时学习复盘仅使用显式外部 provider。无可用模型能力时，进度浮窗自动回退至 `source` 原文模式，学习复盘保留待处理状态，手动 `learn review` 入口继续可用。摘要保持 1.5s/10s/8s 节流与最近 8 条窗口，学习复盘保持 `daily`/`weekly`/`tasks20` 调度、至少 5 轮阈值与失败 1 小时退避。

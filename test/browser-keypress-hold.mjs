@@ -462,7 +462,7 @@ const server = http.createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-const fixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off', {
+const fixture = await browserFixture(process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off', {
   WCU_BROWSER_PROFILE: path.join(tempRoot, 'mcp-profile'),
 });
 const client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], {

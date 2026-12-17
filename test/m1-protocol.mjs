@@ -300,7 +300,7 @@ test('FIX2: the first stdio call is settled even when it initializes the runtime
   const client = new McpTestClient(process.execPath, [
     fileURLToPath(new URL('../mcp/server.mjs', import.meta.url)), '--config', config, '--protocol', 'legacy',
   ], { env: { ...clean, NODE_ENV: 'test', WCU_DATA_DIR: root, WCU_EXPERIENCE_DIR: root,
-    WCU_TEST_NO_TAKEOVER: '1', WCU_TEST_LEGACY_BACKEND: '1', WCU_BROKER_MODE: 'off' } });
+    WCU_TEST_NO_TAKEOVER: '1', WCU_TEST_LEGACY_BACKEND: '1', WCU_TEST_DIRECT_ADAPTER: '1' } });
   try {
     const [, result] = await Promise.all([client.init(), client.call('batch', { testCase: { operation: 'list_drafts' } })]);
     assert.equal(result.isError, undefined, JSON.stringify(result));

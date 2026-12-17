@@ -178,6 +178,11 @@ export function resolveBrokerIdentity({ env = process.env, powershell } = {}) {
     ? probeWindowsIdentity({ env, powershell }) : posixIdentity();
 }
 
+// Exercise the in-process adapter in isolated test fixtures only.
+export function useDirectFixture(env) {
+  return env?.NODE_ENV === 'test' && env.WCU_TEST_DIRECT_ADAPTER === '1';
+}
+
 export function createConfiguredDomainAdapter(options) {
   const { startup } = options;
   const configProvider = options.configProvider ?? {
@@ -185,7 +190,7 @@ export function createConfiguredDomainAdapter(options) {
       env: options.env ?? process.env, revision: 1 }),
     subscribe: () => () => {},
   };
-  const factory = startup.config.concurrency.brokerMode === 'off' ? createDirectAdapter : createBrokerAdapter;
+  const factory = useDirectFixture(options.env ?? process.env) ? createDirectAdapter : createBrokerAdapter;
   return factory({ ...options, configProvider });
 }
 

@@ -35,7 +35,7 @@ async function fixtureEnv(label, mode, extra = {}) {
     computerUseEnabled: false, browser: { enabled: true, extension: false, visible: false, attachUser: false },
     ...extra,
   }));
-  return { cwd, env: buildZeroInjectionEnv(cwd, { WCU_BROKER_MODE: mode, WCU_CONFIG_FILE: config }) };
+  return { cwd, env: buildZeroInjectionEnv(cwd, { WCU_TEST_DIRECT_ADAPTER: mode === 'off' ? '1' : '0', WCU_CONFIG_FILE: config }) };
 }
 
 const call = (request, tool, args = {}) =>

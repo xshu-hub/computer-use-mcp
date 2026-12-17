@@ -841,9 +841,7 @@
     "cursorIndicatorEnabled": "indicator.cursorEnabled",
     "remoteIndicatorVisible": "indicator.remoteVisible",
     "indicatorStopHint": "indicator.stopHint",
-    "indicatorText": "indicator.text",
     "indicatorPosition": "indicator.position",
-    "indicatorIdleMs": "indicator.idleMs",
     "stopShortcut": "control.stopShortcut",
     "updateCheck": "update.check",
     "autoUpdate": "update.auto",
@@ -857,19 +855,10 @@
   "concurrency": {
     "WCU_BROWSER_SESSION": "concurrency.defaultBrowserSession",
     "WCU_MAX_BROWSER_SESSIONS": "concurrency.maxBrowserSessions",
-    "WCU_MAX_TABS_PER_SESSION": "concurrency.maxTabsPerSession",
-    "WCU_MAX_TOTAL_TABS": "concurrency.maxTotalTabs",
-    "WCU_MAX_BROWSER_PROCESSES": "concurrency.maxBrowserProcesses",
-    "WCU_MAX_INFLIGHT_BROWSER": "concurrency.maxInFlightBrowserCalls",
-    "WCU_MAX_CONCURRENT_SCREENSHOTS": "concurrency.maxConcurrentScreenshots",
-    "WCU_BROWSER_SESSION_IDLE_MS": "concurrency.browserSessionIdleMs",
     "WCU_NAMED_BROWSER_VISIBILITY": "concurrency.namedBrowserVisibility",
     "WCU_CONCURRENT_SIGNIN_POLICY": "concurrency.signInPolicy",
     "WCU_DESKTOP_CONTENTION": "concurrency.desktopContentionMode",
-    "WCU_DESKTOP_QUEUE_TIMEOUT_MS": "concurrency.desktopQueueTimeoutMs",
-    "WCU_DESKTOP_MAX_WAITERS": "concurrency.desktopMaxWaiters",
-    "WCU_ARM_ESC_FOR_BROWSER": "failsafe.armEscForBrowser",
-    "WCU_BROKER_MODE": "concurrency.brokerMode"
+    "WCU_ARM_ESC_FOR_BROWSER": "failsafe.armEscForBrowser"
   },
   "settings": {
     "computerUseEnabled": {"draft": true, "type": "boolean", "default": true},
@@ -952,9 +941,7 @@
     "cursorIndicatorEnabled": {"draft": true, "type": "boolean", "default": true},
     "remoteIndicatorVisible": {"draft": true, "type": "boolean", "default": true},
     "indicatorStopHint": {"draft": true, "type": "boolean", "default": true},
-    "indicatorText": {"draft": true, "type": "text", "default": "Computer Use MCP 正在使用你的电脑", "maxLength": 120},
     "indicatorPosition": {"draft": true, "type": "enum", "values": ["top", "bottom"], "default": "top"},
-    "indicatorIdleMs": {"draft": true, "type": "integer", "min": 200, "max": 3000, "default": 800},
     "stopShortcut": {"draft": true, "type": "shortcut", "default": ""},
     "updateCheck": {"draft": true, "type": "boolean", "default": true},
     "autoUpdate": {"draft": true, "type": "boolean", "default": false},
@@ -1195,14 +1182,6 @@
     "indicator.cursorEnabled": {"path": "indicator.cursorEnabled", "draft": true, "type": "boolean", "default": true, "legacyKey": "cursorIndicatorEnabled"},
     "indicator.remoteVisible": {"path": "indicator.remoteVisible", "draft": true, "type": "boolean", "default": true, "legacyKey": "remoteIndicatorVisible"},
     "indicator.stopHint": {"path": "indicator.stopHint", "draft": true, "type": "boolean", "default": true, "legacyKey": "indicatorStopHint"},
-    "indicator.text": {
-      "path": "indicator.text",
-      "draft": true,
-      "type": "text",
-      "default": "Computer Use MCP 正在使用你的电脑",
-      "maxLength": 120,
-      "legacyKey": "indicatorText"
-    },
     "indicator.position": {
       "path": "indicator.position",
       "draft": true,
@@ -1210,15 +1189,6 @@
       "values": ["top", "bottom"],
       "default": "top",
       "legacyKey": "indicatorPosition"
-    },
-    "indicator.idleMs": {
-      "path": "indicator.idleMs",
-      "draft": true,
-      "type": "integer",
-      "min": 200,
-      "max": 3000,
-      "default": 800,
-      "legacyKey": "indicatorIdleMs"
     },
     "control.stopShortcut": {"path": "control.stopShortcut", "draft": true, "type": "shortcut", "default": "", "legacyKey": "stopShortcut"},
     "update.check": {"path": "update.check", "draft": true, "type": "boolean", "default": true, "legacyKey": "updateCheck"},
@@ -1259,8 +1229,6 @@
       "default": "standard"
     },
     "guard.protectParentHost": {"path": "guard.protectParentHost", "type": "boolean", "default": false},
-    "guard.hostPid": {"path": "guard.hostPid", "type": "nullableInteger", "min": 1, "max": 2147483647, "default": null},
-    "guard.hostExecutable": {"path": "guard.hostExecutable", "type": "text", "default": "", "maxLength": 1024, "allowEmpty": true},
     "session.requireInitialPlan": {"path": "session.requireInitialPlan", "type": "boolean", "default": false},
     "learning.requireExplicitIntent": {"path": "learning.requireExplicitIntent", "type": "boolean", "default": false},
     "failsafe.cornerEnabled": {"path": "failsafe.cornerEnabled", "type": "boolean", "default": true},
@@ -1286,12 +1254,6 @@
     },
     "concurrency.defaultBrowserSession": {"path": "concurrency.defaultBrowserSession", "type": "browserSession", "default": "", "allowEmpty": true},
     "concurrency.maxBrowserSessions": {"path": "concurrency.maxBrowserSessions", "type": "integer", "min": 1, "max": 32, "default": 8},
-    "concurrency.maxTabsPerSession": {"path": "concurrency.maxTabsPerSession", "type": "integer", "min": 1, "max": 32, "default": 8},
-    "concurrency.maxTotalTabs": {"path": "concurrency.maxTotalTabs", "type": "integer", "min": 1, "max": 128, "default": 32},
-    "concurrency.maxBrowserProcesses": {"path": "concurrency.maxBrowserProcesses", "type": "integer", "min": 1, "max": 16, "default": 4},
-    "concurrency.maxInFlightBrowserCalls": {"path": "concurrency.maxInFlightBrowserCalls", "type": "integer", "min": 1, "max": 64, "default": 16},
-    "concurrency.maxConcurrentScreenshots": {"path": "concurrency.maxConcurrentScreenshots", "type": "integer", "min": 1, "max": 8, "default": 4},
-    "concurrency.browserSessionIdleMs": {"path": "concurrency.browserSessionIdleMs", "type": "integer", "min": 60000, "max": 7200000, "default": 600000},
     "concurrency.namedBrowserVisibility": {"path": "concurrency.namedBrowserVisibility", "type": "enum", "values": ["headless", "inherit"], "default": "inherit"},
     "concurrency.signInPolicy": {"path": "concurrency.signInPolicy", "type": "enum", "values": ["share_tabs", "ephemeral_context"], "default": "share_tabs"},
     "concurrency.desktopContentionMode": {
@@ -1300,16 +1262,11 @@
       "values": ["smart_queue", "fail_fast"],
       "default": "smart_queue"
     },
-    "concurrency.desktopQueueTimeoutMs": {"path": "concurrency.desktopQueueTimeoutMs", "type": "integer", "min": 0, "max": 60000, "default": 15000},
-    "concurrency.desktopMaxWaiters": {"path": "concurrency.desktopMaxWaiters", "type": "integer", "min": 0, "max": 32, "default": 8},
     "failsafe.armEscForBrowser": {"path": "failsafe.armEscForBrowser", "type": "boolean", "default": false},
-    "concurrency.brokerMode": {"path": "concurrency.brokerMode", "type": "enum", "values": ["auto", "off"], "default": "auto"},
     "llm.provider": {"path": "llm.provider", "type": "enum", "values": ["off", "openai-compatible"], "default": "off"},
     "llm.endpoint": {"path": "llm.endpoint", "type": "url", "default": "", "allowEmpty": true},
     "llm.model": {"path": "llm.model", "type": "text", "default": "", "allowEmpty": true, "maxLength": 128},
-    "llm.credentialRef": {"path": "llm.credentialRef", "type": "enum", "values": ["", "env:WCU_LLM_API_KEY", "file:llm-key"], "default": ""},
-    "llm.maxTokens": {"path": "llm.maxTokens", "type": "integer", "min": 1, "max": 4096, "default": 512},
-    "llm.timeoutMs": {"path": "llm.timeoutMs", "type": "integer", "min": 100, "max": 30000, "default": 8000}
+    "llm.credentialRef": {"path": "llm.credentialRef", "type": "enum", "values": ["", "env:WCU_LLM_API_KEY", "file:llm-key"], "default": ""}
   },
   "startup": {
     "defaults": {
@@ -1317,18 +1274,9 @@
       "concurrency": {
         "defaultBrowserSession": "",
         "maxBrowserSessions": 8,
-        "maxTabsPerSession": 8,
-        "maxTotalTabs": 32,
-        "maxBrowserProcesses": 4,
-        "maxInFlightBrowserCalls": 16,
-        "maxConcurrentScreenshots": 4,
-        "browserSessionIdleMs": 600000,
         "namedBrowserVisibility": "inherit",
         "signInPolicy": "share_tabs",
-        "desktopContentionMode": "smart_queue",
-        "desktopQueueTimeoutMs": 15000,
-        "desktopMaxWaiters": 8,
-        "brokerMode": "auto"
+        "desktopContentionMode": "smart_queue"
       },
       "armEscForBrowser": false,
       "tools": {
@@ -1371,18 +1319,9 @@
       "concurrency": {
         "defaultBrowserSession": "Orders.batch-2",
         "maxBrowserSessions": 3,
-        "maxTabsPerSession": 5,
-        "maxTotalTabs": 23,
-        "maxBrowserProcesses": 2,
-        "maxInFlightBrowserCalls": 13,
-        "maxConcurrentScreenshots": 1,
-        "browserSessionIdleMs": 120000,
         "namedBrowserVisibility": "inherit",
         "signInPolicy": "ephemeral_context",
-        "desktopContentionMode": "fail_fast",
-        "desktopQueueTimeoutMs": 4000,
-        "desktopMaxWaiters": 7,
-        "brokerMode": "off"
+        "desktopContentionMode": "fail_fast"
       },
       "armEscForBrowser": true,
       "tools": {"mode": "full", "preset": "custom", "enabledTools": ["health", "wait", "tools"]},
@@ -1428,9 +1367,7 @@
     "CFG-042": "cursorIndicatorEnabled",
     "CFG-043": "remoteIndicatorVisible",
     "CFG-044": "indicatorStopHint",
-    "CFG-045": "indicatorText",
     "CFG-046": "indicatorPosition",
-    "CFG-047": "indicatorIdleMs",
     "CFG-048": "stopShortcut",
     "CFG-049": "updateCheck",
     "CFG-050": "autoUpdate",
@@ -1543,6 +1480,7 @@
     "WCU_PRIV_TARGET",
     "WCU_PRIV_VERIFY_PARENT",
     "WCU_RUN_LIVE_DESKTOP",
+    "WCU_TEST_DIRECT_ADAPTER",
     "WCU_TEST_LEGACY_BACKEND",
     "WCU_TEST_NATIVE_FIXTURE",
     "WCU_TEST_UIA_TRACE",

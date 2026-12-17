@@ -90,7 +90,7 @@ try{
   await lane.send(tab,'Runtime.evaluate',{expression:"document.getElementById('remote').remove()"});await delay(100);
   await assert.rejects(lane.run('set_value',{elementId:fresh,value:'must not write'},{}),/STALE/);checks.push('frame-removal-invalidates-id');
   // The public MCP path must keep frame output untrusted and use page pixels.
-  const serverFixture = await browserFixture(process.env.WCU_BROKER_MODE ?? 'off', { WCU_BROWSER_APP: 'edge' });
+  const serverFixture = await browserFixture(process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off', { WCU_BROWSER_APP: 'edge' });
   const client = new McpTestClient(process.execPath, [path.resolve(import.meta.dirname,'../mcp/server.mjs')], { env: serverFixture.env });
   try{
     await client.init();

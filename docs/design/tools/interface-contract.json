@@ -614,7 +614,7 @@
             "additionalProperties": false,
             "required": ["operation"],
             "properties": {
-              "operation": {"type": "string", "enum": ["list", "save", "forget", "recent"]},
+              "operation": {"type": "string", "enum": ["list", "save", "forget", "recent", "use"]},
               "note": {"type": "string", "minLength": 1, "maxLength": 200},
               "kind": {"type": "string", "enum": ["do", "avoid"]},
               "id": {"type": "string", "pattern": "^[a-f0-9]{8}$"}

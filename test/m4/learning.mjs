@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { withSite } from './fixture-site.mjs';
 import { element, withClient } from './tools-client.mjs';
 import { flowName, saveForm } from './saved-form.mjs';
+import { appForUrl, readApp, readTraces, saveNote } from '../../mcp/experience.mjs';
 
 const rule = '先核对 Test entry 的回显，看到 Saved 后不要再次提交。';
 const report = await withSite(async site => {
@@ -60,4 +61,44 @@ const report = await withSite(async site => {
   assert.equal(site.submissions.size, 1);
   return result;
 });
-console.log(JSON.stringify({ ...report, submissions: 1 }));
+// Real browser evidence must survive workspace cleanup and a server restart.
+const auto = await withSite(async site => {
+  let env;
+  const app = appForUrl(site.url + '/form/1');
+  const options = {
+    config: { learning: { mode: 'auto' }, llm: { provider: 'off' } },
+    prepare: async options => {
+      env = options.env;
+      await saveNote(app, { text: rule, source: 'auto' }, env);
+    },
+  };
+  return withClient(options, async ({ open, call }) => {
+    for (const session of ['checked', 'unverified']) {
+      const browserTab = await open(session, site.url + '/form/2');
+      const observe = () => call('accessibility_tree', session, { browserTab });
+      const first = await observe();
+      assert.deepEqual(first.meta.experience.notes, [rule]);
+      const id = first.meta.experience.ids[0];
+      const used = await call('batch', session, { browserTab, experience: { operation: 'use', id } });
+      assert.equal(used.meta.used, id);
+      await call('set_value', session, { browserTab, elementId: element(first.page, /textbox "Test entry"/), value: 'private-fixture' });
+      await call('click', session, { browserTab, elementId: element((await observe()).page, /button "Commit"/) });
+      if (session === 'checked') {
+        const result = await call('batch', session, { browserTab, steps: [
+          { action: 'expect', arguments: { target: { controlType: 'heading', text: 'Saved private-fixture' }, count: 1 } },
+        ] });
+        assert.equal(result.meta.ok, true);
+      }
+      await call('close_window', session);
+    }
+  }, async ({ open, call }) => {
+    const traces = await readTraces(env);
+    assert.deepEqual(traces.map(tr => tr.outcome).sort(), ['done', 'unknown']);
+    assert.ok(traces.every(tr => tr.steps[0].tool === 'navigate' && tr.steps[1].tool === 'set_value'));
+    assert.doesNotMatch(JSON.stringify(traces), /private-fixture/);
+    const [note] = (await readApp(app.key, env)).notes;
+    assert.deepEqual([note.shown, note.wins, note.losses], [2, 1, 0]);
+    return { outcomeChecked: true };
+  });
+});
+console.log(JSON.stringify({ ...report, submissions: 1, auto }));

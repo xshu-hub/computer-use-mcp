@@ -319,7 +319,8 @@ export class BrowserWorkspaces {
     if (!ref || ref.tab.closed || ref.workspace.connectionId !== workspace.connectionId || ref.workspace.principal !== workspace.principal) {
       throw missing(element);
     }
-    if (ref.workspace.name !== workspace.name) throw browserError('BROWSER_SESSION_MISMATCH', 'the browser reference belongs to a different workspace');
+    if (ref.workspace.name !== workspace.name) throw browserError('BROWSER_SESSION_MISMATCH',
+      'the browser reference belongs to a different workspace. Repeat the browserSession used to open this tab, or omit it if the tab was opened without one.');
     if (!this.visible(ref.tab, workspace)) throw missing(element);
     return ref.tab;
   }

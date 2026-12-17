@@ -9,6 +9,7 @@ import { createControlChannelServer, createPreAuthStore, createHostPortRegistry,
 import { createControlDirectoryManager } from './control-directory.mjs';
 import { createDesktopArbiter } from './desktop-arbiter.mjs';
 import { createStandaloneLearner, reviewerFromModule } from './experience-learner.mjs';
+import { targetScope } from './experience.mjs';
 import { createPolicyGate, withBrowserPolicyTabs } from './policy.mjs';
 import { createScopedStateStore, normalizeContext } from './scoped-state.mjs';
 import { nestedToFlatSettings } from './settings.mjs';
@@ -310,7 +311,8 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
     if (context.turnId == null || !entry.tool) return;
     let current = turnScopes.get(context.turnId);
     if (!current) turnScopes.set(context.turnId, current = { scopes: new Map() });
-    const { scopeKey, principal } = context.state?.scopeKey ? context.state : normalizeContext(context);
+    const { scopeKey: baseScope, principal } = context.state?.scopeKey ? context.state : normalizeContext(context);
+    const scopeKey = targetScope(baseScope, context.learningTarget);
     let scope = current.scopes.get(scopeKey);
     if (!scope) {
       // The principal and connection can change before the turn drains.
@@ -320,7 +322,19 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
     if (context.trustedTurn || typeof context.turnId !== 'string') return;
     const stopped = entry.error === 'COMPUTER_USE_STOPPED_BY_USER' || context.stoppedByUser;
     const outcome = stopped ? 'stopped' : entry.ok ? 'done' : 'failed';
-    if (scope.outcome !== 'stopped') scope.outcome = outcome;
+    // A successful transport call is not a successful task. Only a final
+    // checked assertion or explicit host settlement can award a win.
+    if (scope.outcome !== 'stopped') {
+      if (stopped) scope.outcome = 'stopped';
+      else if (!entry.passive) {
+        if (entry.target != null) {
+          scope.target ??= entry.target;
+          if (scope.target !== entry.target) scope.multipleTargets = true;
+        }
+        scope.outcome = scope.multipleTargets ? 'unknown' :
+          !entry.ok ? 'failed' : entry.verified ? 'done' : 'unknown';
+      } else scope.outcome ??= 'unknown';
+    }
     // Activity still finishes once per turn. Only learning has a per-scope outcome.
     if (current.activityOutcome !== 'stopped') current.activityOutcome = outcome;
     if (context.turnId !== implicitTurn || closing) return;
@@ -371,7 +385,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       externalActivityFile: activityAdapter && useExternalActivity ? activityFile : undefined,
       onDisconnect: () => transitionTurn(async () => {
         await settleImplicit();
-        await settle(binding.turnId, 'done');
+        await settle(binding.turnId, 'unknown');
         await finishActivity(binding.turnId, 'done');
         await activity.flush();
       }),
@@ -424,7 +438,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
             if (params.turn !== undefined && params.turn === turn && binding.trustedTurn) return controlSession(params);
             if (params.turn !== undefined && params.turn < turn) throw errorWithCode('INVALID_ARGUMENTS', 'Turn has already been settled.');
             const previous = binding.turnId;
-            await settle(previous, 'done');
+            await settle(previous, 'unknown');
             await finishActivity(previous, 'done');
             turn = params.turn ?? turn + 1;
             binding = { turnId: String(turn), trustedTurn: true,

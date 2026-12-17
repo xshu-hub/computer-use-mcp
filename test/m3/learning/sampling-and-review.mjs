@@ -25,6 +25,7 @@ import {
   PROGRESS_LINGER_MS,
   createActivityTracker
 } from '../../../mcp/activity.mjs';
+import { DESKTOP_IDLE_MS } from '../../../mcp/takeover.mjs';
 import * as learning from '../../../mcp/experience.mjs';
 import {
   REVIEW_MAX_TOKENS,
@@ -895,10 +896,14 @@ try {
     try {
       const c1 = timingTracker.onCallStart({ connectionId: 'conn-timing', turnId: 't-idle', requestId: 'r-i1', tool: 'click', args: {} });
       timingTracker.onCallEnd({ callKey: c1.callKey, ok: true });
-      timerClock += ACTIVITY_IDLE_MS - 1;
-      assert.equal(timingTracker.getState().active, true, 'Owner remains active right before 30s idle cutoff');
+      timerClock += DESKTOP_IDLE_MS - 1;
+      assert.equal(timingTracker.getState().active, true, 'Desktop indicator visible before the presentation timeout');
       timerClock += 1;
-      assert.equal(timingTracker.getState().active, false, 'Owner expires at 30s idle cutoff');
+      assert.equal(timingTracker.getState().active, false, 'Idle desktop indicator hidden');
+      timerClock += ACTIVITY_IDLE_MS - DESKTOP_IDLE_MS - 1;
+      assert.equal(timingTracker.getState().turnId, 't-idle', 'Hidden desktop retains its turn until 30s');
+      timerClock += 1;
+      assert.equal(timingTracker.getState().turnId, null, 'Owner expires at 30s idle cutoff');
 
       timingTracker.beginTurn({ connectionId: 'conn-timing', turnId: 't-linger', trustedTurn: true });
       const c2 = timingTracker.onCallStart({ connectionId: 'conn-timing', turnId: 't-linger', requestId: 'r-i2', tool: 'click', args: {} });

@@ -246,7 +246,7 @@ try {
   } else {
     await check('modern-http-elicitation-binds-client-grant-and-publishes-activity', async () => {
       const env = makeEnv(path.join(scratch, 'approval'), { WCU_SETTINGS_JSON: JSON.stringify({
-        computerUseEnabled: true, policy: { approvalMode: 'prompt', approvalChannel: 'elicitation' },
+        computerUseEnabled: true, learning: { mode: 'auto' }, policy: { approvalMode: 'prompt', approvalChannel: 'elicitation' },
       }) });
       const readStartup = () => loadStartup({ argv: [], env });
       const startup = readStartup();

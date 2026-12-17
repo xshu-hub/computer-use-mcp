@@ -66,14 +66,14 @@ function check(schema, value, key) {
   }
 }
 
-const validated = await withClient({ config: { computerUseEnabled: true } }, async ({ tools, instructions }) => {
+const validated = await withClient({ config: { computerUseEnabled: true, learning: { mode: 'auto' } } }, async ({ tools, instructions }) => {
   assert.equal(tools.length, 26);
   assert.equal(tools.filter(t => t.inputSchema.properties.browserSession).length, 20);
   assert.match(instructions, /browserSession/);
   assert.match(instructions, /agent:new-tab/);
   assert.match(instructions, /without Resources or Prompts/);
   assert.match(instructions, /experience\.operation=recent/);
-  assert.match(tools.find(t => t.name === 'batch').description, /only operation in experience/);
+  assert.match(tools.find(t => t.name === 'batch').description, /only operation inside experience/);
   for (const { name, arguments: args } of wikiCalls) {
     const definition = tools.find(tool => tool.name === name);
     assert.ok(definition, name);

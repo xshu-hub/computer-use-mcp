@@ -644,14 +644,14 @@ try {
       dirNames.add(d);
     }
 
-    const store = createScopedStateStore();
+    const store = createScopedStateStore({ env: { WCU_LEARNING_MODE: 'auto' } });
     const ctxA1 = { connectionId: 'conn-A', principal: 'user1', browserSession: 'worker-1', turnId: 1 };
     const ctxA2 = { connectionId: 'conn-A', principal: 'user1', browserSession: 'Worker-1', turnId: 1 };
     const ctxB1 = { connectionId: 'conn-B', principal: 'user1', browserSession: 'worker-1', turnId: 1 };
 
-    await store.recordCall(ctxA1, { tool: 'set_value', app: 'web:a.test', ok: true });
-    await store.recordCall(ctxA2, { tool: 'click', app: 'web:a2.test', ok: true });
-    await store.recordCall(ctxB1, { tool: 'find', app: 'web:b.test', ok: true });
+    await store.recordCall(ctxA1, { tool: 'set_value', app: 'web:a.test', ok: true }, { appendToChannel: false });
+    await store.recordCall(ctxA2, { tool: 'click', app: 'web:a2.test', ok: true }, { appendToChannel: false });
+    await store.recordCall(ctxB1, { tool: 'find', app: 'web:b.test', ok: true }, { appendToChannel: false });
 
     assert.deepEqual(store.readRecent(ctxA1).actions.map((a) => a.app), ['web:a.test']);
     assert.deepEqual(store.readRecent(ctxA2).actions.map((a) => a.app), ['web:a2.test']);

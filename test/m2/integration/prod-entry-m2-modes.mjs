@@ -30,6 +30,7 @@ async function verifyPackage(pkg, label, mode) {
   await writeFile(configFile, JSON.stringify({
     computerUseEnabled: false, browser: { enabled: true, visible: false, attachUser: false, extension: false },
     vision: { enabled: true, fallbackMode: 'explicit' },
+    learning: { mode: 'auto' },
     policy: { approvalMode: 'full-access' },
   }));
   const env = buildZeroInjectionEnv(data, { WCU_CONFIG_FILE: configFile, WCU_BROKER_MODE: mode, WCU_BROWSER_LANE: 'on' });

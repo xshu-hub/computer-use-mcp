@@ -156,6 +156,18 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
       assert.equal(actual.resetVisible, true);
       assert.deepEqual(actual.options, ids);
       assert.deepEqual(fieldPaths(actual), section.fields.map(field => field.path));
+      const menus = await evaluate(`[...document.querySelectorAll('.field-row cu-picker')].map(picker => ({
+        path: picker.closest('.field-row').dataset.path,
+        choices: picker.options.map(({ value, node }) => [value, node.textContent]),
+        value: picker.value, caption: picker.caption.textContent
+      }))`);
+      const enums = section.fields.filter(field => field.type === 'enum');
+      assert.deepEqual(menus.map(menu => menu.path), enums.map(field => field.path));
+      for (const [index, field] of enums.entries()) {
+        const menu = menus[index];
+        assert.deepEqual(menu.choices, field.values.map(value => [value, field.valueLabels[value]]), field.path);
+        assert.equal(menu.caption, field.valueLabels[menu.value], field.path);
+      }
       assert.ok(!actual.clipped, id + ' overflows at ' + pageWidth);
       assert.deepEqual(actual.clippedText, [], id + ' cuts off a default value at ' + pageWidth);
       assert.deepEqual(actual.blocked, [], id + ' has unreachable controls at ' + pageWidth);
@@ -164,6 +176,11 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
     assert.deepEqual(seen.sort(), schema.fields.map(field => field.path).sort());
   }
   await open('browser');
+  if (initial.language === 'zh-CN') {
+    await set('#settings-search', '临时隔离环境');
+    await waitFor('.field-row[data-path="concurrency.signInPolicy"]');
+    assert.deepEqual(fieldPaths(await inspect()), ['concurrency.signInPolicy']);
+  }
   await set('#settings-search', 'concurrency.maxBrowserSessions');
   await waitFor('.field-row[data-path="concurrency.maxBrowserSessions"]');
   assert.deepEqual(fieldPaths(await inspect()), ['concurrency.maxBrowserSessions']);

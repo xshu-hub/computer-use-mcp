@@ -25,7 +25,7 @@
     "mcp/management-ui.mjs": "9efc4ce2372dac17308b7672bf9afdc3f1b549ccec9f9dc614577658dd17d57f",
     "mcp/overlay-strings.mjs": "53451a175817e11bba316659d832d469710c536020286bdbf2c52e67a16256c5",
     "mcp/settings-schema.mjs": "6efde271f72afd55ed9dd6ec11ccb2bb02f0697860caa954a21bac79abc54117",
-    "mcp/settings.mjs": "7af91b7be183dff4be75e5c9516ec10c312e1e38f06048f1ae19ec6667a1b5d9",
+    "mcp/settings.mjs": "ee63dad4a6546d1366975052be8f6cee21a225a4effe989ee6da1bebd9303b67",
     "screenshots.json": "725f8c9a2ca8ad57d1ff38fd16f823982e15cc4c9f2580dabd89e26675f51ad4"
   },
   "outputs": {

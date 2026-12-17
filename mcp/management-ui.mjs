@@ -126,6 +126,46 @@ const SECTION_ORDER = Object.freeze([
   'guard',
 ]);
 
+// Basic settings and advanced search share the same localized choices.
+// Values remain the configuration protocol, including the empty credential reference.
+const browserOptions = { default: 'browserApp_default', edge: 'optionEdge', chrome: 'optionChrome' };
+const toolModes = { full: 'full', lite: 'lite', lazy: 'lazy' };
+const FIELD_OPTION_KEYS = Object.freeze({
+  'session.defaultEnabled': { on: 'optionOn', off: 'optionOff' },
+  'vision.fallbackMode': { auto: 'visualFallback_auto', explicit: 'visualFallback_explicit' },
+  desktopTarget: { quiet: 'modeQuiet', fast: 'modeFast', direct: 'basicDirect' },
+  'browser.app': { ...browserOptions, firefox: 'optionFirefox', custom: 'browserApp_custom' },
+  'browser.attachApp': browserOptions,
+  'browser.signInMode': { all: 'signInModeAll', allowlist: 'signInModeAllowlist' },
+  'browser.signInMatch': { subdomains: 'signInMatchSubdomains', exact: 'signInMatchExact' },
+  'browser.signInIsolation': { isolated: 'basicIsolated', shared: 'basicShared' },
+  taskListMode: { plan: 'taskListPlan', auto: 'taskListAuto' },
+  'overlay.progressMode': { source: 'progressModeSource', summary: 'progressModeSummary' },
+  'overlay.progressPosition': {
+    'top-right': 'progress_topRight', 'top-left': 'progress_topLeft',
+    'bottom-right': 'progress_bottomRight', 'bottom-left': 'progress_bottomLeft', custom: 'progress_custom',
+  },
+  'tools.mode': toolModes,
+  'tools.preset': { ...toolModes, auto: 'basicAuto', custom: 'custom' },
+  'indicator.position': { top: 'top', bottom: 'bottom' },
+  'learning.mode': { off: 'learning_off', explicit: 'learning_explicit', auto: 'learning_auto' },
+  'learning.frequency': { daily: 'frequency_daily', weekly: 'frequency_weekly', tasks20: 'frequency_tasks20' },
+  imageMode: { inline: 'imageInline', file: 'imageFile' },
+  'policy.mode': { standard: 'optionStandard', guarded: 'policyGuarded', strict: 'policyStrict' },
+  'policy.approvalMode': { prompt: 'basicAsk', 'full-access': 'basicFullAccess' },
+  'policy.approvalChannel': { auto: 'basicAuto', elicitation: 'approvalClient', native: 'approvalNative' },
+  'privacy.discovery': { native: 'discoveryNative', anonymous: 'discoveryAnonymous' },
+  'privacy.windowCapture': {
+    standard: 'optionStandard', 'no-occluded-fallback': 'captureNoOccluded', 'print-window-only': 'captureWindowOnly',
+  },
+  'concurrency.namedBrowserVisibility': { headless: 'browserHeadless', inherit: 'browserInherit' },
+  'concurrency.signInPolicy': { share_tabs: 'concurrentShareTabs', ephemeral_context: 'concurrentTemporary' },
+  'concurrency.desktopContentionMode': { smart_queue: 'desktopQueue', fail_fast: 'desktopFailFast' },
+  'concurrency.brokerMode': { auto: 'optionAuto', off: 'optionOff' },
+  'llm.provider': { off: 'llmProvider_off', 'openai-compatible': 'llmProvider_openai-compatible' },
+  'llm.credentialRef': { '': 'llmCredentialRef_none', 'env:WCU_LLM_API_KEY': 'llmCredentialRef_env', 'file:llm-key': 'llmCredentialRef_file' },
+});
+
 const FIELD_HELP_KEYS = Object.freeze({
   'browser.signInIsolation': 'signInIsolationHelp',
   'concurrency.defaultBrowserSession': 'browserSessionHelp',
@@ -256,6 +296,9 @@ export function buildUiSchemaDescriptor(locale = 'en') {
       type: def.type,
       default: Array.isArray(def.default) ? [...def.default] : def.default,
       ...(def.values ? { values: [...def.values] } : {}),
+      ...(def.type === 'enum' && { valueLabels: Object.fromEntries(def.values.map(value => [
+        value, strings[FIELD_OPTION_KEYS[dotPath]?.[value]] ?? (value || strings.basicDefault),
+      ])) }),
       ...(def.min !== undefined ? { min: def.min } : {}),
       ...(def.max !== undefined ? { max: def.max } : {}),
       ...(def.maxLength !== undefined ? { maxLength: def.maxLength } : {}),
@@ -843,18 +886,6 @@ function learningPanel(host) {
   void update();
 }
 
-const displayOptions = {
-  desktopTarget: { quiet: 'modeQuiet', fast: 'modeFast', direct: 'basicDirect' },
-  'browser.signInMode': { all: 'signInModeAll', allowlist: 'signInModeAllowlist' },
-  'browser.signInIsolation': { isolated: 'basicIsolated', shared: 'basicShared' },
-  'tools.preset': { auto: 'basicAuto', full: 'full', lite: 'lite', lazy: 'lazy', custom: 'custom' },
-  'policy.approvalMode': { prompt: 'basicAsk', 'full-access': 'basicFullAccess' },
-};
-function basicOption(path, opt) {
-  const prefix = { 'browser.app': 'browserApp_', 'learning.mode': 'learning_', 'learning.frequency': 'frequency_' }[path];
-  const key = prefix ? prefix + opt : displayOptions[path]?.[opt];
-  return key ? t(key) : opt;
-}
 function showField(path) {
   switch (path) {
     case 'desktopTarget': return valueOfField('computerUseEnabled');
@@ -1007,7 +1038,7 @@ function renderFieldRow(field, simple) {
   } else if (field.type === 'enum') {
     input = document.createElement('cu-picker');
     for (const opt of field.values || []) {
-      input.add(simple ? basicOption(field.path, opt) : (opt === '' ? t('basicDefault') : opt), opt);
+      input.add(field.valueLabels[opt], opt);
     }
     input.value = val;
     input.onchange = () => queueDebouncedSave(field.path, input.value);
@@ -1228,7 +1259,7 @@ function renderFields() {
   } else host.append(h2, desc);
   const fields = simple
     ? basicFields[ACTIVE_TAB].filter(showField).map(key => SCHEMA.fields.find(field => field.path === key))
-    : query ? SCHEMA.fields.filter(field => [field.label, field.path, field.description, field.help].some(
+    : query ? SCHEMA.fields.filter(field => [field.label, field.path, field.description, field.help, ...Object.values(field.valueLabels ?? {})].some(
         text => text && text.toLowerCase().includes(query))) : section.fields;
   const groups = {
     general: { computerUseEnabled: 'groupDesktop', 'browser.enabled': 'groupWeb', 'overlay.progressEnabled': 'groupOverlay' },

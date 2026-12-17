@@ -59,6 +59,14 @@ for (const [locale, strings] of [['zh-CN', zh], ['en', en]]) {
   assert.equal(loadUiStrings(locale.slice(0, 2)), dictionary);
   assert.deepEqual(dictionary, strings);
   const schema = buildUiSchemaDescriptor(locale);
+  for (const field of schema.fields.filter(field => field.type === 'enum')) {
+    const labels = field.values.map(value => field.valueLabels[value]);
+    assert.equal(new Set(labels).size, field.values.length, field.path + ' needs distinct option labels');
+    for (const label of labels) {
+      assert.ok(label?.trim(), field.path + ' has an empty label');
+      if (locale === 'zh-CN') assert.match(label, /\p{Script=Han}/u, field.path + ' needs a Chinese label');
+    }
+  }
   const titles = schema.sections.map(section => section.title);
   assert.equal(new Set(titles).size, titles.length, 'Settings navigation should distinguish each section');
   assert.equal(schema.sections.find(s => s.id === 'concurrency').title, strings.sectionConcurrency);

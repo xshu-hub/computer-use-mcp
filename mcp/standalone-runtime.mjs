@@ -89,13 +89,16 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
     };
   }
 
+  const chromiumApp = app => ['default', 'chrome', 'edge'].includes(app);
+  const canSwitchApp = browser => chromiumApp(startup.config.browser.app) && chromiumApp(browser.app);
   const watcher = createConfigWatcher({
     configFile: startup.source.watchPath ?? startup.source.path ?? startup.source.defaultPath,
     initialConfig: config,
     readCandidate: readStartup,
     onApply: async (next, { desktopSwitch, workMode, generation }) => {
-      const restartRequired = ['app', 'path', 'visible', 'attachUser', 'attachApp', 'profileDir', 'downloadsDir', 'cdpUrl', 'bidiUrl']
+      const restartRequired = ['path', 'visible', 'attachUser', 'attachApp', 'profileDir', 'downloadsDir', 'cdpUrl', 'bidiUrl']
         .filter(field => next.browser[field] !== startup.config.browser[field]).map(field => 'browser.' + field);
+      if (!canSwitchApp(next.browser) && next.browser.app !== startup.config.browser.app) restartRequired.push('browser.app');
       for (const field of ['enabled', 'fallbackMode']) {
         if (next.vision[field] === startup.config.vision[field] || field === 'fallbackMode' && !startup.config.vision.enabled) continue;
         restartRequired.push('vision.' + field);
@@ -105,6 +108,10 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       await updateDesktop(next, { desktopSwitch, workMode: workMode ?? runtimeWorkMode });
       runtimeWorkMode = workMode ?? runtimeWorkMode;
       const loaded = getLoadedBrowser();
+      if (loaded && canSwitchApp(next.browser) && loaded.env.WCU_BROWSER_APP !== next.browser.app) {
+        loaded.env.WCU_BROWSER_APP = next.browser.app;
+        loaded.refreshBrowserSelection();
+      }
       loaded?.applySignInPolicy(next.browser);
       if (loaded) Object.assign(loaded.env, managedPolicyEnv(next));
       config = next;
@@ -376,7 +383,8 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
       },
       getBinding: () => ({ turnId: implicitTurn, configRevision, ...binding }), checkConfig, getConfig: () => config,
       defaultBrowserSession: config.concurrency.defaultBrowserSession },
-    browserPolicyEnv: () => managedPolicyEnv(config),
+    browserPolicyEnv: () => ({ ...managedPolicyEnv(config),
+      ...(canSwitchApp(config.browser) && { WCU_BROWSER_APP: config.browser.app }) }),
     browserOptions: () => ({ concurrency: () => config.concurrency, stopBus, controlDirectory: startup.paths.controlRoot,
       withNativeBrowserConsent: desktop && ((context, connect) => desktop.runBrowserConsent(context, connect)),
       onWorkspaceClosed: ({ connectionId, principal, name }) => state.closeWorkspace(connectionId, name, principal),

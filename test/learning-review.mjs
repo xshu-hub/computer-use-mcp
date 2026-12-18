@@ -58,6 +58,41 @@ try {
       { tool: 'click' },
     ].map(step => ({ ...step, kind: 'call', app: app.key, route: page, ok: true })),
   });
+  // A successful click followed by a malformed verification is not evidence
+  // against that click. Older automatic mistakes must not bootstrap more advice.
+  {
+    const invalidEnv = environment('invalid-call');
+    const invalidRun = makeRun(stock, 'done', 'West');
+    const invalid = { app: app.key, route: stock, tool: 'batch', ok: false, error: 'INVALID_ARGUMENTS' };
+    invalidRun.steps.push(invalid, { app: app.key, route: stock, tool: 'expect', ok: true });
+    const older = { id: 'auto', route: stock, text: 'Click fails with INVALID_ARGUMENTS.', source: 'auto', kind: 'avoid' };
+    const user = { ...older, id: 'manual', source: 'user' };
+    assert.deepEqual(learning.notesForModel({ ...app, notes: [older, user] }, 3, stock).notes, [user]);
+    const gap = learning.reviewInput([invalidRun], [{ ...app, notes: [older] }]);
+    assert.doesNotMatch(gap, /INVALID_ARGUMENTS|FAILED/);
+    assert.match(gap, /click.*….*expect/);
+    assert.equal(invalidRun.steps.at(-2).error, 'INVALID_ARGUMENTS');
+    assert.match(learning.reviewInput([{ ...invalidRun, steps: [{ ...invalid, error: 'CONTROL_NOT_FOUND' }] }], []),
+      /FAILED CONTROL_NOT_FOUND/);
+    const rejectedOnly = learning.planReview([{ ...invalidRun, steps: [invalid] }]);
+    assert.equal(rejectedOnly.contexts.get(app.key).runs[0].outcome, 'unknown');
+    for (let i = 0; i < 2; i++) await learning.appendTrace({ ...invalidRun, at: 100 + i }, invalidEnv);
+    let reviewed = 0;
+    const filtered = reviewer(invalidEnv, async input => {
+      reviewed++;
+      assert.doesNotMatch(input, /INVALID_ARGUMENTS/);
+      return JSON.stringify({ notes: [
+        { app: app.key, kind: 'avoid', text: older.text },
+        { app: app.key, kind: 'do', text: 'Use West and verify the heading.' },
+      ] });
+    });
+    await filtered.reviewNow();
+    await filtered.settled();
+    assert.equal(reviewed, 1);
+    const corrected = await learning.readApp(app.key, invalidEnv);
+    assert.deepEqual(corrected.notes.map(n => n.text), ['Use West and verify the heading.']);
+  }
+
   const large = makeRun(stock, 'done', 'West', 84);
   assert.equal(large.steps.length, 40);
   assert.equal(learning.planReview([large]).groups.size, 1);

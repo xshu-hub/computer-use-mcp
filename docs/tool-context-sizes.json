@@ -1,12 +1,12 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "measurement": "JSON.stringify({tools: tools/list.tools}); instructions measured separately; no token estimate",
   "modes": [
     {
       "mode": "full",
       "tools": 26,
-      "utf16CodeUnits": 37837,
-      "utf8Bytes": 37851,
+      "utf16CodeUnits": 37848,
+      "utf8Bytes": 37862,
       "instructionsUtf16CodeUnits": 5582
     },
     {
@@ -42,8 +42,8 @@
     {
       "mode": "desktopOnly",
       "tools": 26,
-      "utf16CodeUnits": 31884,
-      "utf8Bytes": 31896,
+      "utf16CodeUnits": 31895,
+      "utf8Bytes": 31907,
       "instructionsUtf16CodeUnits": 2033
     },
     {

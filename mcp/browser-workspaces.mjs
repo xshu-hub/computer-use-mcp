@@ -320,7 +320,9 @@ export class BrowserWorkspaces {
       throw missing(element);
     }
     if (ref.workspace.name !== workspace.name) throw browserError('BROWSER_SESSION_MISMATCH',
-      'the browser reference belongs to a different workspace. Repeat the browserSession used to open this tab, or omit it if the tab was opened without one.');
+      ref.workspace.named
+        ? 'This tab belongs to a named workspace. Repeat the browserSession used when opening it on every call, including batch.'
+        : 'This tab was opened in the default workspace. Omit browserSession on every call for this tab.');
     if (!this.visible(ref.tab, workspace)) throw missing(element);
     return ref.tab;
   }

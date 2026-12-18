@@ -181,9 +181,9 @@ try {
   const planApp = createServerConnection({ getConfig: () => planConfig, getBinding: () => ({ trustedTurn: true, turnId: '5' }),
     browser: { health: async () => ({ enabled: true }) } });
   try {
-    const send = tool => planApp.executor.callTool(planApp.createContext({}), tool, {});
+    const send = (tool, args = {}) => planApp.executor.callTool(planApp.createContext({}), tool, args);
     assert.equal((await send('health')).isError, undefined);
-    assert.equal((await send('wait')).error.message, PLAN_REQUIRED);
+    assert.equal((await send('wait', { milliseconds: 1 })).error.message, PLAN_REQUIRED);
   } finally { await planApp.close(); }
 
   for (const locale of ['zh-CN', 'en-US', 'ru-RU', '']) {

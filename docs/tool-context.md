@@ -35,7 +35,7 @@
 | 参数 | 行为 |
 | --- | --- |
 | `{"operation":"list"}` | 列出所有操作工具及其 `available`（策略允许）与 `enabled`（当前已加载）状态。 |
-| `{"operation":"describe","names":["snapshot"]}` | 返回单个工具的完整说明与参数定义（不启动 PowerShell，不触碰桌面）。 |
+| `{"operation":"describe","names":["snapshot"]}` | 一次可查询多个工具的说明和参数。查询一个时直接返回该工具，查询多个时按顺序返回 `tools` 数组。 |
 | `{"operation":"enable","names":["list_windows","set_value","snapshot"]}` | 加载指定工具；传入单独的 `["*"]` 可加载全部允许的操作工具。 |
 | `{"operation":"disable","names":["snapshot"]}` | 临时卸载指定工具；传入单独的 `["*"]` 可卸载全部操作工具（始终保留管理工具本身）。 |
 | `{"operation":"reset"}` | 恢复启动时的工具集合（不接受 `names` 参数）。 |
@@ -56,13 +56,13 @@
 
 | 配置 | 工具数 | `tools/list` UTF-8 字节 | `tools/list` UTF-16 字符 | `instructions` UTF-16 字符 |
 | --- | ---: | ---: | ---: | ---: |
-| `full` | 26 | 34,812 | 34,794 | 5,659 |
-| `lite` | 12 | 17,664 | 17,646 | 4,288 |
-| `lazy` | 1 | 682 | 682 | 6,106 |
-| `browserOnly` | 23 | 16,330 | 16,314 | 4,099 |
-| `browserOnlyLazy` | 1 | 680 | 680 | 4,460 |
-| `desktopOnly` | 26 | 29,090 | 29,074 | 2,198 |
-| `disabled` | 1 | 494 | 494 | 1,103 |
+| `full` | 26 | 37,851 | 37,837 | 5,582 |
+| `lite` | 12 | 18,935 | 18,923 | 4,123 |
+| `lazy` | 1 | 705 | 705 | 6,029 |
+| `browserOnly` | 23 | 16,451 | 16,439 | 3,915 |
+| `browserOnlyLazy` | 1 | 703 | 703 | 4,276 |
+| `desktopOnly` | 26 | 31,896 | 31,884 | 2,033 |
+| `disabled` | 1 | 494 | 494 | 830 |
 
 注意：按需加载会把能力引导放进 `initialize.instructions`，且实际使用时需额外发起 `enable` 调用并刷新工具列表（可能影响提示词缓存命中）；计算真实 token 消耗请使用目标模型分词器与客户端实际请求。
 
@@ -77,7 +77,7 @@ npm run bench:startup -- --cold-runs=32
 npm run bench:golden
 ```
 
-- `node test/measure-tool-context.mjs` 在隔离临时目录中依次启动上述 7 种配置，输出 `tools`、`utf8Bytes`、`utf16CodeUnits` 与 `instructionsUtf16CodeUnits`；附加 `--write` 会同步刷新 [tool-context-sizes.json](tool-context-sizes.json)。
+- `node test/measure-tool-context.mjs` 在隔离临时目录中依次启动上述 7 种配置，输出 `tools`、`utf8Bytes`、`utf16CodeUnits` 与 `instructionsUtf16CodeUnits`；附加 `--write` 会同步刷新上表和 [tool-context-sizes.json](tool-context-sizes.json)。
 - `npm run bench:startup -- --cold-runs=32` 在全新进程与独立数据目录中交替启动命令行入口与服务入口，测量首次返回 `tools/list` 的冷启动耗时，并校验两个入口的初始化响应与工具定义摘要完全一致。
 - `npm run bench:golden` 使用[项目基线](../test/tool-baseline.json)对比 `full` / `lite` / `lazy` 工具定义字节数、10 次冷启动中位数与 5 组各 50 次预热调用合并后的 P95（默认回归预算 15%，工具定义超限即失败；附加 `-- --enforce-latency` 同时对延迟超限返回失败）。真实浏览器并发测量见[浏览器并发性能](impl/browser-performance.md)。
 

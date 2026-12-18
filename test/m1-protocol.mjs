@@ -97,6 +97,19 @@ test('C-174 / CFG-026 relaxed discovery keeps canonical describe, nested arrays 
   assert.equal(testCase.properties.parameters.additionalProperties, undefined);
   assert.equal(testCase.properties.values.additionalProperties, undefined);
   assert.equal(schema('keypress').properties.thenKeys.items.type, 'array');
+  for (const name of ['accessibility_tree', 'close_window', 'set_value', 'batch']) {
+    assert.equal(schema(name).properties.windowId.type, 'string');
+  }
+  for (const args of [
+    { windowId: 'wrong' }, { windowId: 'uia:hwnd:1:pid:2', processId: 3 },
+    { windowId: 'uia:hwnd:1:pid:2', nativeWindowHandle: 3 },
+    { windowId: 'uia:hwnd:1:pid:2', scope: 'desktop' },
+    { windowId: 'uia:hwnd:1:pid:2', browserTab: 'tab' },
+    { windowId: 'uia:hwnd:9007199254740992:pid:2' }, { windowTitle: '   ' },
+  ]) {
+    const result = (await protocol.handle(tool(42, 'accessibility_tree', args))).result;
+    assert.match(result.content[0].text, /INVALID_ARGUMENTS/);
+  }
   assert.match((await protocol.handle(tool(3, 'health', { unexpected: true }))).result.content[0].text, /INVALID_ARGUMENTS/);
 });
 

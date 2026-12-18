@@ -52,8 +52,16 @@ try {
   // Requests with metadata use the regular tool executor.
   assert.deepEqual((await request(['health'], {}, {})).result, first);
   assert.deepEqual((await request(['health', 'health'])).result, first);
-  assert.match((await request([])).result.content[0].text, /requires exactly one name/);
-  assert.match((await request(['health', 'click'])).result.content[0].text, /requires exactly one name/);
+  assert.match((await request([])).result.content[0].text, /requires at least one name/);
+  const multi = (await request(['health', 'click', 'health'])).result;
+  assert.deepEqual(JSON.parse(multi.content[0].text).tools, [
+    JSON.parse(first.content[0].text), JSON.parse((await request(['click'])).result.content[0].text),
+  ]);
+  assert.deepEqual((await request(['health', 'click'], {}, {})).result, multi);
+  assert.match((await request(['health', 'missing'])).result.content[0].text, /^Unknown tool:/);
+  const wait = JSON.parse((await request(['wait'])).result.content[0].text);
+  assert.deepEqual(wait.inputSchema.required, ['milliseconds']);
+  assert.equal(wait.inputSchema.properties.milliseconds.default, undefined);
   assert.match((await request(['missing'])).result.content[0].text, /^Unknown tool:/);
   assert.match((await request(['*'])).result.content[0].text, /^INVALID_ARGUMENTS/);
   assert.match((await request(['health'], { unknown: true })).result.content[0].text, /unknown property/);

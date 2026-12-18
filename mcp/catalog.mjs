@@ -51,7 +51,7 @@ export const LITE_TOOL_NAMES = Object.freeze(TOOL_CATALOG.filter(tool=>tool.lite
 export const DESKTOP_ONLY_TOOLS = new Set(TOOL_CATALOG.filter(tool=>tool.desktopOnly).map(tool=>tool.name));
 export const BROWSER_CAPABLE_TOOLS = new Set(TOOL_CATALOG.filter(tool=>tool.browserCapable).map(tool=>tool.name));
 export const DESKTOP_SHARED_PROPS = new Set([
-  'observationToken', 'windowTitle', 'processId', 'nativeWindowHandle', 'activate',
+  'observationToken', 'windowId', 'windowTitle', 'processId', 'nativeWindowHandle', 'activate',
   'viewMode', 'includeOffscreen', 'visualRegion', 'vision',
   'detailLevel', 'treeTimeoutMs', 'maxBytes'
 ]);

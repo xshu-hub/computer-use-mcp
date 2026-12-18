@@ -48,6 +48,12 @@ try {
       },
       async request(domain, op, payload, ctx) {
         requests.push({ domain, op, payload, ctx });
+        if (state.rotateOnRequest) {
+          state.rotateOnRequest--;
+          state.updateConfig({ revision: ctx.configRevision + 1, applying: false, blocked: [], sharedConfig: {} });
+          throw Object.assign(new Error('WCU_BROKER_CONFIG_STALE'), { code: 'WCU_BROKER_CONFIG_STALE' });
+        }
+        if (op === 'health') return { resolvedApp: 'edge' };
         if (ctx.requestId === 12) return { content: [{ type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }] };
         const key = JSON.stringify([ctx.connectionId, ctx.requestId]);
         const barrier = pending.get(key);
@@ -140,6 +146,21 @@ try {
   localConfig = { ...localConfig, imageMode: 'inline' };
   assert.equal((await invoke(b, 13)).result.content[0].text, 'domain result');
   assert.equal(requests.at(-1).payload.imageMode, 'inline');
+  // A browser switch can commit between admission and the broker's read.
+  // Retry the complete discovery against one revision, never a mutation.
+  const state = controls.get('b');
+  const beforeSwitch = requests.length;
+  state.rotateOnRequest = 1;
+  const afterSwitch = await b.legacy.handle(tool(41, 'health', {}));
+  assert.equal(afterSwitch.result.isError, undefined, afterSwitch.result.content[0].text);
+  assert.equal(JSON.parse(afterSwitch.result.content[0].text).browserLane.resolvedApp, 'edge');
+  assert.deepEqual(requests.slice(beforeSwitch).map(call => call.ctx.configRevision), [1, 2]);
+  state.rotateOnRequest = 2;
+  assert.match((await b.legacy.handle(tool(42, 'health', {}))).result.content[0].text, /WCU_BROKER_CONFIG_STALE/);
+  assert.equal(state.rotateOnRequest, 0);
+  state.rotateOnRequest = 1;
+  assert.match((await invoke(b, 43)).result.content[0].text, /WCU_BROKER_CONFIG_STALE/);
+  assert.equal(requests.length - beforeSwitch, 5);
   controls.get('b').updateStop({ seq: 2, stopGeneration: 1, latched: true, cooldownUntilMs: 0 });
   assert.match((await invoke(b, 10)).result.content[0].text, /COMPUTER_USE_STOPPED_BY_USER/);
   await application.close();

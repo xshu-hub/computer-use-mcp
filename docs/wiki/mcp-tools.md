@@ -54,7 +54,7 @@ Firefox-family browsers can opt into a separate WebDriver BiDi backend, using he
 - **Sampled pointer point (`at`)**: physical pointer `move`, `click`, and `double_click` (`SendInput`) include `at: { x, y }` in physical pixels sampled right after dispatch (before restoring the user's pointer), when cursor sampling succeeds. `at` reports the sampled cursor position and does not prove the target application handled the click. Background UIA/PostMessage actions omit `at`.
 - **Browser tools (`browserTab`)** use **CSS viewport pixels** of the current page screenshot, independent of Windows display scaling.
 
-Prefer scoped UIA observations. find supplements an empty sparse (at most 20 nodes, a heuristic) or incomplete search with OCR, unless ocrFallback:false or controlType is specified. OCR candidates are recognized text and physical screen coordinates, not UIA ids. Inspect ocr.lines if a literal query misses a placeholder.
+Prefer scoped UIA observations. `find` checks visible text with OCR when the tree is small (up to 20 nodes), incomplete, or exposes only a document shell. Setting `ocrFallback:false` or specifying `controlType` keeps the search within UIA. OCR candidates carry physical screen coordinates. Inspect `ocr.lines` if a literal query misses a placeholder.
 
 Chromium-based windows (Electron, Chrome/Edge, CEF, WebView2) build a page's accessibility tree only after a UIA client reads a property of the page root, the first child of each `Chrome_RenderWidgetHostHWND` window. The control view skips that empty root, so a tree walk alone can leave such a window at its frame and layout panes. Before a window-scoped `snapshot`, `accessibility_tree`, `find`, or element `wait_for`, the backend reads that root for each visible renderer window and waits for the page tree: at most 1.5 seconds and half of `treeTimeoutMs` per call. The result then carries `webContent` with `renderers`, `ready`, `waitedMs`, `state` (`ready`, `partial`, `starting`, or `unavailable` when no page tree appears after 30 seconds of observations or a renderer is unresponsive), and `contentState` (`content`, `empty`, or `unknown`). `element_info` by point and OCR `resolveControl` warm the window the same way before hit-testing. In window-scoped trees, unnamed Chromium layout panes do not count toward `maxDepth`, so default depths reach the page; reported depth values stay structural. Desktop-scoped trees neither warm pages nor change depth counting, so they remain an overview of every window.
 
@@ -109,13 +109,14 @@ Foreground physical input (`SendInput` mouse/keyboard, `SetCursorPos`, drag, for
 
 Shared optional targeting fields across tool schemas (omitted when the corresponding component is disabled):
 
+- **`windowId`** accepts the Windows `id` from `list_windows`. Pass it on every desktop read and action. If the window closes or its owner changes, refresh the window list before continuing. Read a page with `accessibility_tree({browserTab})`. A batch must specify one operation (`steps`, `testCase` or, when enabled, `experience`).
 - **`observationToken`**: 32-character lowercase hex token (`^[0-9a-f]{32}$`) from `windowObservation.token`, accepted on window-targeted desktop tools to compensate coordinates for target window movement since that observation. Without a token, `x`/`y` are current physical screen coordinates with no implicit compensation.
 - **`browserSession`**: optional named browser workspace (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`) accepted on all 20 browser-capable tools (`snapshot`, `accessibility_tree`, `list_windows`, `find`, `element_info`, `click`, `double_click`, `move`, `drag`, `scroll`, `type_text`, `keypress`, `focus`, `invoke`, `set_value`, `activate_window`, `screenshot`, `wait_for`, `close_window`, `batch`).
 - **`browserTab`**: tab ID from `list_windows` or `new-tab`'s `opened.id` (or `"desktop"` with an explicit Windows target for desktop fallback), accepted on page-targeted tools (`snapshot`, `accessibility_tree`, `find`, `click`, `double_click`, `move`, `drag`, `scroll`, `type_text`, `keypress`, `set_value`, `activate_window`, `screenshot`, `wait_for`, `close_window`, `batch`). `element_info`, `focus`, and `invoke` accept a page `elementId` (`t1a2b:57`) directly.
 
 ### tools — discovery and on-demand loading
 
-`full` is the default preset and exposes all 26 tools. `lite` exposes 12 tools (11 common tools plus `tools`). `lazy` exposes 1 tool (`tools` alone) and enables permitted actions on demand. `custom` uses the selected list (`tools.enabledTools` or `WCU_ENABLED_TOOLS`). `tools` accepts `operation: list | describe | enable | disable | reset` and optional `names`, an array of tool names (or `["*"]` on `enable`/`disable` to select all allowed action tools). `describe` requires exactly one name and returns its original full description and schema. `enable`/`disable` require `names` and send `notifications/tools/list_changed` on changes. `reset` takes no names and restores the startup set. Invalid names never partially change the list. Discovery does not start PowerShell.
+`full` is the default preset and exposes all 26 tools. `lite` exposes 12 tools (11 common tools plus `tools`). `lazy` exposes 1 tool (`tools` alone) and enables permitted actions on demand. `custom` uses the selected list (`tools.enabledTools` or `WCU_ENABLED_TOOLS`). `tools` accepts `operation: list | describe | enable | disable | reset` and optional `names`, an array of tool names (or `["*"]` on `enable`/`disable` to select all allowed action tools). `describe` takes at least one name. A single name returns the full description and schema. Multiple distinct names return a `tools` array in request order. `enable`/`disable` require `names` and send `notifications/tools/list_changed` on changes. `reset` takes no names and restores the startup set. Invalid names never partially change the list. Discovery does not start PowerShell.
 
 When the startup set is the management entry alone and at least one desktop or browser tool is allowed (`lazy` startup), `initialize` returns `instructions` describing the available capabilities and the requirement to enable tools first; that entry's own description states the capability too. Other startup sets omit `instructions`, including a `custom` selection that allows no action tool.
 
@@ -135,6 +136,7 @@ Capture a screenshot and a UI Automation tree for the active window or desktop. 
 | Argument | Type | Default / bounds |
 |---|---|---|
 | scope | string | active_window/desktop; default: "active_window" |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -157,6 +159,7 @@ Read the UI Automation tree without taking a screenshot. In a Chromium-based win
 | Argument | Type | Default / bounds |
 |---|---|---|
 | scope | string | active_window/desktop; default: "active_window" |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -187,12 +190,13 @@ List top-level windows visible to Windows UI Automation, in Z order. Minimized w
 
 ### find
 
-Find UIA elements by name, automation id, class, value or type. When UIA is sparse or incomplete and no match is found, the default OCR fallback reads visible text. If a controlType was requested, ocrSkipped:'controlType' explains why the search kept the UIA type filter. OCR candidates have SCREEN coordinates and source:'ocr', not UIA element ids. If the literal query misses, inspect ocr.lines and reformulate using the visible text (a search box may say '大家都在搜').
+Find UIA elements by name, automation id, class, value or type. If UIA returns no match in a sparse or incomplete tree, OCR checks visible text. A large ribbon can surround a document whose body has no text in UIA. In that case visible text also takes priority over a partial class or type match such as `Status` inside `StatusBar`. Those UIA alternatives carry `matchedBy: "metadata"`. If a controlType was requested, ocrSkipped:'controlType' explains why the search kept the UIA type filter. OCR candidates have SCREEN coordinates and source:'ocr', not UIA element ids. If the literal query misses, inspect ocr.lines and reformulate using the visible text (a search box may say '大家都在搜').
 
 | Argument | Type | Default / bounds |
 |---|---|---|
 | query | string | required |
 | scope | string | active_window/desktop; default: "active_window" |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -213,6 +217,7 @@ Return UI Automation information for an element id or a screen point.
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string |  |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -231,6 +236,7 @@ Click a screen coordinate or the center of a UI Automation element. `dispatch: "
 |---|---|---|
 | elementId | string |  |
 | observationToken | string | 32-char hex; explicit movement compensation |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -252,6 +258,7 @@ Double click a screen coordinate or the center of a UI Automation element. Suppo
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string |  |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -270,6 +277,7 @@ Move the mouse pointer to a screen coordinate or the center of an element.
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string |  |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -285,6 +293,7 @@ Drag through a path of screen coordinates.
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -299,6 +308,7 @@ Scroll at a screen coordinate or an element. An element scrolls in the backgroun
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string |  |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -318,6 +328,7 @@ method:'sendinput' queues Unicode keystrokes without using the clipboard. The ta
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -333,6 +344,7 @@ Press a key or key chord, such as Ctrl+L, Enter, Alt+F4, or Shift+Tab. The Windo
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -360,6 +372,7 @@ Set keyboard focus to a UI Automation element.
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string | required |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -374,6 +387,7 @@ Invoke a UI Automation element in the background: BM_CLICK on a Win32 button, el
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string | required |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -390,6 +404,7 @@ Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automa
 | Argument | Type | Default / bounds |
 |---|---|---|
 | elementId | string | required |
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -406,6 +421,7 @@ Bring a top-level window to the foreground by title substring, process id, or na
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -413,13 +429,15 @@ Bring a top-level window to the foreground by title substring, process id, or na
 
 ### wait
 
-Wait for a short period before observing the UI again.
+Pass an explicit duration, e.g. `{"milliseconds":300}`. Use `wait_for` to wait for a condition.
 
 | Argument | Type | Default / bounds |
 |---|---|---|
-| milliseconds | integer | default: 500; min: 1; max: 30000 |
+| milliseconds | integer | required, 1–30000 |
 
 ### ocr
+
+OCR ignores case and whitespace. An all-digit query must match a complete number, so searching for `72945` skips `729450`. Check the returned text and its position before acting. When a large heading is missing, the reader can retry the same frame at a smaller scale. The returned boxes stay in screen coordinates.
 
 With an explicit native window target, `region` accepts normalized `[left, top, right, bottom]` edges from 0 to 1. OCR processes that crop of the captured window. Returned word centers still use screen coordinates.
 
@@ -427,6 +445,7 @@ Read visible text with Windows.Media.Ocr, independent of UIA by default. Returns
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -450,6 +469,7 @@ Capture a window or desktop without querying UIA. Returns an image plus bounds a
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -463,6 +483,7 @@ Wait for a window, a UIA element, or literal visible OCR text to appear/disappea
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -486,6 +507,7 @@ Close a window gracefully by posting WM_CLOSE (the app can veto with a save dial
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -497,6 +519,7 @@ Move (not resize) a window to signed physical screen coordinates without activat
 
 | Argument | Type | Default / bounds |
 |---|---|---|
+| windowId | string | Windows ID from `list_windows` |
 | windowTitle | string |  |
 | processId | integer | min: 1 |
 | nativeWindowHandle | integer | min: 1 |
@@ -649,6 +672,8 @@ Targets work with click, double_click, move, focus, invoke, set_value and scroll
 
 - `count` is a number from 0 to 50, or `{min, max}`. By default it is at least one.
 - `timeoutMs` is from 0 to 15000; by default the page is read once. Transient navigation/frame errors retry within `timeoutMs`; dialogs stop immediately with `stopReason: "dialog"`.
+- In browser batches `role` names the accessibility role and is accepted as `controlType`. If both fields are present, they must agree.
+- A target with `match: "one"` requires exactly one result. Use `count` alone for any other cardinality. Conflicting values are rejected before the batch runs.
 - When the count does not hold, the plan stops with `stopReason: "expectation"` and the step reports the count it saw.
 - Once satisfied, `expect` refreshes the batch's page baseline on the same document so later steps on a newly navigated page continue cleanly.
 

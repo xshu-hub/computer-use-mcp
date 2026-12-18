@@ -318,7 +318,7 @@ export async function installExtensionHost({ pluginRoot, executable = process.ex
   await write(path.join(paths.host, 'host.mjs'), await readFile(path.join(pluginRoot, 'extension-host', 'host.mjs'), 'utf8'));
   // Keep the native host and its secret together in the user's private MCP data directory.
   if (!existsSync(paths.secretFile)) await writeFile(paths.secretFile, randomBytes(32), { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
-  await write(paths.config, JSON.stringify({ pipe, secretFile: paths.secretFile, extensionDir: paths.installFolder }, null, 1) + '\n');
+  await write(paths.config, JSON.stringify({ pipe, secretFile: paths.secretFile }, null, 1) + '\n');
   // Electron-based clients use ELECTRON_RUN_AS_NODE to run the host script.
   // That stays as the fallback; the small compiled host is preferred.
   await write(path.join(paths.host, 'host.cmd'), `@set ELECTRON_RUN_AS_NODE=1&& "${executable}" "%~dp0host.mjs" %*\r\n`);

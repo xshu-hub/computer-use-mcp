@@ -13,7 +13,7 @@
 - **浏览器**可选择浏览器、显示窗口、保留登录状态或连接个人浏览器扩展。
 - **工具与学习**可开启[自学习](learning.md)。开启后才显示复盘频率和统计。点「工具预设」可调整工具清单。
 - **权限与急停**可调整审批模式和角落急停。点「浮窗与快捷键」可修改进度显示和停止快捷键。
-- **高级设置**先列出非默认项。按需选择桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型或软件更新。选择自定义工具、自定义浮窗位置或启用外部模型后，才显示相应细项。
+- **高级设置**先列出非默认项。按需选择桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私或外部模型。选择自定义工具、自定义浮窗位置或启用外部模型后，才显示相应细项。
 
 桌面排队时长、浏览器进程数、截图并发和空闲回收由服务统一管理。排障时可输入完整路径定位设置，例如 `concurrency.desktopContentionMode`。
 
@@ -56,10 +56,10 @@ cu-mcp doctor
 
 ## 数据目录、优先级与升级
 
-- **配置文件与目录**：Windows 默认数据根目录为 `%LOCALAPPDATA%\computer-use-mcp`，配置文件为 `%LOCALAPPDATA%\computer-use-mcp\config.json`。设置绝对路径 `WCU_DATA_DIR` 可指定完整数据根目录；设置 `WCU_CONFIG_FILE` 可仅指定配置文件；命令行 `--config <文件>` 优先级高于环境变量与默认文件。
+- **配置文件与目录**：Windows 默认数据根目录为 `%LOCALAPPDATA%\computer-use-mcp`，配置文件为 `%LOCALAPPDATA%\computer-use-mcp\config.json`。设置绝对路径 `WCU_DATA_DIR` 可指定完整数据根目录。不同数据目录各自启动后台服务，同一目录仍会拒绝冲突的配置。设置 `WCU_CONFIG_FILE` 可仅指定配置文件；命令行 `--config <文件>` 优先级高于环境变量与默认文件。
 - **加载优先级**：默认值 -> 配置文件 -> `WCU_SETTINGS_JSON` -> 专用环境变量 -> 命令行参数；受管策略锁定的路径（`policy.lockedSettings`）始终拥有最终优先级。环境变量覆盖仅作用于对应进程。
 - **子目录用途**：数据根目录下，`agent-browser` 保存专用浏览器配置，`downloads` 保存下载文件，`test-cases` 与 `experience` 保存工作流和本地经验，`control` 保存实例控制信息。`WCU_BROWSER_PROFILE`（或 `browser.profileDir`）与 `WCU_BROWSER_DOWNLOADS`（或 `browser.downloadsDir`）可分别改写浏览器配置与下载目录。Windows 原生编译缓存保留在本机文件系统。
-- **升级步骤**：升级前先完成运行中的任务，退出正在运行的客户端、本机代理与相关专用浏览器，再同步更新 MCP 服务与原生组件，避免不同进程混用输入互斥量或浏览器锁。个人标签页连接需使用 **Computer Use MCP 扩展 0.1.5**，请在扩展工具栏应用更新或在浏览器扩展管理页重新加载。
+- **升级步骤**：升级前先完成运行中的任务，退出正在运行的客户端、本机代理与相关专用浏览器，再运行 `npm install -g @xshu/computer-use-mcp@latest` 并重启客户端，避免不同进程混用输入互斥量或浏览器锁。个人标签页连接需使用 **Computer Use MCP 扩展 0.1.5**，请在扩展工具栏应用更新或在浏览器扩展管理页重新加载。
 - **数据导入（可选）**：服务启动时只读取当前独立数据根目录，不会自动扫描其他目录。如需从备份或既有数据目录导入配置与本地数据，先备份并用 `--dry-run` 预览（源目录须包含 `config.json` 或 `settings.json`，可用 `--to` 指定目标目录；迁移命令亦接受绝对路径 `WCU_LEGACY_DATA_DIR` 作为来源，常规启动不读取该变量）：
 
 ```powershell
@@ -98,15 +98,15 @@ cu-mcp config show
 | 策略与审批 | `policy.mode` 默认 `standard`（可选 `guarded`、`strict`）；`policy.approvalMode` 默认 `prompt`（可选 `full-access`）；`policy.approvalChannel` 默认 `auto`（可选 `elicitation`、`native`）；`policy.approvalTimeoutMs` 默认 `45000`。 |
 | 应用与隐私 | `policy.allowedApps`、`policy.allowedLaunchPrograms`、`policy.allowLaunchArguments`、`policy.blockedHotkeys`、`policy.allowTemporaryPaste` 控制应用与输入边界；`guard.protectParentHost` 保护父进程；`privacy.discovery` 支持 `native` / `anonymous`；`privacy.windowCapture` 支持 `standard` / `no-occluded-fallback` / `print-window-only`。 |
 | 急停与恢复 | `failsafe.cornerEnabled` 默认 `true`；`failsafe.armEscForBrowser` 默认 `false`；`control.stopShortcut` 设置自定义停止键；`policy.stopLatchUntilResume` 开启后急停须显式 `resume`。 |
-| 自我学习、外部模型与更新 | `learning.mode` 默认关闭（`off`），开启时为 `auto`；`learning.frequency` 默认 `weekly`（可选 `daily`、`weekly`、`tasks20`）；`learning.requireExplicitIntent` 默认 `false`。`llm.provider` 默认 `off`（可选 `openai-compatible`，通过 `llm.credentialRef` 引用 `env:WCU_LLM_API_KEY` 或 `file:llm-key`）。`update.check` 默认 `true`，`update.auto` 默认 `false`。 |
+| 自我学习与外部模型 | `learning.mode` 默认关闭（`off`），开启时为 `auto`；`learning.frequency` 默认 `weekly`（可选 `daily`、`weekly`、`tasks20`）；`learning.requireExplicitIntent` 默认 `false`。`llm.provider` 默认 `off`（可选 `openai-compatible`，通过 `llm.credentialRef` 引用 `env:WCU_LLM_API_KEY` 或 `file:llm-key`）。 |
 
 默认 Windows 模式下，第一次前台操作会显示接管提示条。操作间会归还系统鼠标，蓝色光圈标记最近操作的可见控件，仍可按 Esc 急停。客户端明确结束任务后，提示条在约 0.8 秒后开始收起。对于没有回合结束信号的客户端，桌面操作结束后空闲约 8 秒收起浮窗，保留 30 秒的任务上下文。工具执行中的等待不计入空闲时间。纯浏览器任务不会触发桌面提示条。
 
-完整字段类型、取值范围与默认值定义见 [settings-schema.mjs](../mcp/settings-schema.mjs)（共 77 个规范配置路径，并兼容 43 个持久化平铺键；另有 `previewToken` 与 `progressPreviewToken` 两个临时预览命令令牌，预览浮窗与提示条请直接运行 `cu-mcp overlay preview` 或 `cu-mcp overlay preview --progress`）。
+完整字段类型、取值范围与默认值定义见 [settings-schema.mjs](../mcp/settings-schema.mjs)（共 75 个规范配置路径，并兼容 41 个持久化平铺键；另有 `previewToken` 与 `progressPreviewToken` 两个临时预览命令令牌，预览浮窗与提示条请直接运行 `cu-mcp overlay preview` 或 `cu-mcp overlay preview --progress`）。
 
 ## 常用运维与诊断命令
 
 - **会话与急停**：`cu-mcp session status` 查看运行实例；`cu-mcp stop --instance <实例>` 停止指定实例，或 `stop --session <工作区>` 停止具名浏览器工作区；确认停止原因和目标后再执行 `cu-mcp resume --instance <实例> --generation <代次>`。
 - **浏览器与扩展**：`cu-mcp browser extension status` 检查扩展连接；`cu-mcp browser signins list` 查看保留登录的配置，清理前先用 `browser signins prepare-clear` 确认影响范围。
 - **诊断与视觉**：`cu-mcp doctor --vision` 检查本地视觉依赖；`cu-mcp doctor --export <路径>` 导出诊断报告（分享前请移除本地私密路径与敏感环境信息）。
-- **工作流、笔记与更新**：`cu-mcp workflows list` 与 `cu-mcp notes list` 查看本地工作流与经验笔记（详见[工作流指南](workflow-recording-design.md)）；`cu-mcp update --check` 检查可用更新。
+- **工作流与笔记**：`cu-mcp workflows list` 与 `cu-mcp notes list` 查看本地工作流与经验笔记（详见[工作流指南](workflow-recording-design.md)）。

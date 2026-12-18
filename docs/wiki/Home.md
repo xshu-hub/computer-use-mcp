@@ -23,7 +23,7 @@
 
 - **Parallel browser tasks**: use a distinct `browserSession` per concurrent task, open dedicated tabs with `set_value` (`elementId: "agent:new-tab"`), reuse each returned `browserTab` inside its own workspace, and read the [parallel task rules](mcp-tools.md#parallel-tasks) before sharing a browser or persistent profile.
 - **Scoped desktop observation**: prefer a scoped UIA query (`active_window` or an explicit `nativeWindowHandle`). If UIA is sparse or truncated, `find` supplements empty results with OCR when `controlType` is unset. Inspect actual visible text when a literal query misses. Use `screenshot` for visual controls, preserve focus after coordinate clicks (`focusMode: "preserve"`), and confirm outcomes with `wait_for` or a follow-up observation.
-- **Local settings and management**: run `cu-mcp ui` to open the loopback management interface, which organizes common options into 4 groups (with two home switches for desktop and browser access) alongside searchable advanced settings while the full configuration API retains all 77 paths. Self-learning (`learning.mode`) defaults to `off`.
+- **Local settings and management**: run `cu-mcp ui` to open the loopback management interface, which organizes common options into 4 groups (with two home switches for desktop and browser access) alongside searchable advanced settings while the full configuration API retains all 75 paths. Self-learning (`learning.mode`) defaults to `off`.
 
 ## Built-in MCP resources
 

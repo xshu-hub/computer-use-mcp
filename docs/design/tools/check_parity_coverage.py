@@ -33,8 +33,8 @@ PROFILES = {
 EXPECTED_IDS = {
     f"{family}-{n:03}"
     for family, indices in {
-        "C": [*range(1, 139), *range(149, 192)],
-        "CFG": [1, 3, *range(5, 9), *range(13, 25), *range(26, 45), 46, *range(48, 53), 55, 56],
+        "C": [*range(1, 139), *range(149, 189), 190, 191],
+        "CFG": [1, 3, *range(5, 9), *range(13, 25), *range(26, 45), 46, 48, 51, 52, 55, 56],
         "ENV": [*range(1, 28), *range(33, 80), *range(87, 93), 94],
     }.items()
     for n in indices

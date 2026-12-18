@@ -49,7 +49,7 @@ type Failure = {
 | `mcp/experience-learner.mjs` | 导出 `createManagementHandlers({env?,paths?,owner?,learner?,getSettings?,getLocale?,now?,review?,getLlmConfig?})`。`paths` 默认取 `resolveDataPaths(env)`，`owner` 绑定两步删除与作用域校验。提供 `workflows.{list,show,edit,enable,disable,clearRecheck,prepareDelete,confirmDelete,deleteLegacy}`、`notes.{list,showApp,show,edit,enable,disable,prepareDelete,confirmDelete,deleteLegacy}`、`learn.{status,reviewNow,settleTurn,settled}`。版本冲突抛出 `WORKFLOW_CONFLICT` / `EXPERIENCE_CONFLICT`（CLI 映射 409），并在详情返回锁内实测的 `actualRevision` 与原 `revision` 回执；删除令牌与修订在锁内原子消费。 |
 | `mcp/mcp-http.mjs` | 导出 `serveHttp({startup,host,port,protocol,appFactory,managementService,hostPorts,signal}) -> Promise<{url,host,port,instanceId,close(): Promise<void>}>`（`protocol` 为 `legacy\|modern`）及 `createHttpPairingStore({controlRoot,now?,env?}) -> {pair,list,revoke,authenticate}`。`revoke` 幂等返回 `{clientId,revokedAt}`，`authenticate` 返回 `{clientId}` 或 `null`。管理服务在账本提交后触发跨进程撤销通知。 |
 | `mcp/management-ui.mjs` | 导出 `createLocalUiServer({managementService,startup,host,port,locale,hostPorts,signal,...}) -> Promise<{url,launchUrl,port,sessionToken,close(): Promise<void>}>`、`buildUiSchemaDescriptor`、`validateUiConfigField`、`validateLlmConfig`。 |
-| `mcp/cli-commands/{http,ui,doctor,update}.mjs` | 各自导出 `run({managementService,startup,appFactory,hostPorts,paths,flags,positionals,env,signal}) -> Promise<CliCommandResult>`。`paths` 来自 `resolveDataPaths`，`flags` 保留原始 kebab-case 键。返回普通 JSON 回执或 `{result: Json, close(): Promise<void>}`，由 CLI 统一序列化并在退出时释放监听器。 |
+| `mcp/cli-commands/{http,ui,doctor}.mjs` | 各自导出 `run({managementService,startup,appFactory,hostPorts,paths,flags,positionals,env,signal}) -> Promise<CliCommandResult>`。`paths` 来自 `resolveDataPaths`，`flags` 保留原始 kebab-case 键。返回普通 JSON 回执或 `{result: Json, close(): Promise<void>}`，由 CLI 统一序列化并在退出时释放监听器。 |
 
 ### 内部点分管理命令集
 
@@ -57,7 +57,7 @@ type Failure = {
 
 - 配置与会话：`config.{show,get,set,reset,validate,migrate}`、`session.{status,set,begin,end}`、`stop`、`resume`、`approve`、`overlay.preview`
 - 工作流与笔记：`workflows.{list,show,edit,enable,disable,clearRecheck,prepareDelete,confirmDelete}`、`notes.{list,showApp,show,edit,enable,disable,prepareDelete,confirmDelete}`、`learn.{status,reviewNow}`、`workflow.{import,values,intent,inspectDraft}`
-- 浏览器、视觉与运维：`browser.{check,extension,signins.list,signins.prepareClear,signins.clear}`、`vision.prepare`、`diagnostics.recent`、`http.{pair,list,revoke,stop}`、`update.{check,apply}`
+- 浏览器、视觉与运维：`browser.{check,extension,signins.list,signins.prepareClear,signins.clear}`、`vision.prepare`、`diagnostics.recent`、`http.{pair,list,revoke,stop}`
 
 公开 CLI 命令保留简明拼写并映射至内部方法（例如 `workflows recheck` → `workflows.clearRecheck`、`notes show` → `notes.showApp`、`notes delete` → `notes.confirmDelete`、`learn review` → `learn.reviewNow`）。
 
@@ -343,7 +343,7 @@ type SampleMessage = (input: {
 ```
 
 - **请求级 Sampling 注入**：仅当当前真实连接已协商出 Sampling（或现代协议等价多轮能力）且反向传输可用时，应用层在构造 `RequestContext` 时注入 `sampleMessage`，并绑定当前已认证连接与原始 typed `requestId`。legacy 传输（含 legacy HTTP SSE 会话）使用独立关联的 `sampling/createMessage` ID 与取消/回包校验；modern 传输使用 SDK 本次请求的反向句柄。句柄仅在父请求生命周期内有效，绝不跨客户端、工作区或请求复用。客户端拒绝、取消、超时或能力缺失分别映射为 `WCU_SAMPLING_DENIED`、`COMPUTER_USE_CANCELLED`、`WCU_SAMPLING_TIMEOUT` 与 `WCU_SAMPLING_UNAVAILABLE`。
-- **显式外部 LLM 配置（`llm.*`）**：以下 4 项配置键已纳入 `mcp/settings-schema.mjs` 注册表（共 77 条路径）与管理 UI 校验，默认关闭：
+- **显式外部 LLM 配置（`llm.*`）**：以下 4 项配置键已纳入 `mcp/settings-schema.mjs` 注册表（共 75 条路径）与管理 UI 校验，默认关闭：
 
 | 配置键 | 类型、默认值与边界 |
 | --- | --- |

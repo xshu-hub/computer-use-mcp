@@ -27,7 +27,7 @@ for (const locale of ['zh', 'en']) {
   assert.ok(signInStepHidden.includes(browserVisible), `${locale} sign-in guide must use the window toggle label`);
 }
 
-// Required M3 wizard / LLM / Overlay / Updater bilingual keys
+// Required M3 wizard / LLM / Overlay bilingual keys
 const requiredM3Keys = [
   'localeLabel', 'localeEn', 'localeZh', 'localeSwitched',
   'basicGeneral', 'basicBrowser', 'basicTools', 'basicSafety', 'basicAdvanced',
@@ -36,10 +36,9 @@ const requiredM3Keys = [
   'extensionNeedsServer', 'extensionNeedsUpdate', 'extensionUpdatePending',
   'sectionTools', 'sectionPolicy', 'sectionConcurrency', 'sectionPrivacy', 'sectionFailsafe', 'sectionGuard',
   'sectionGeneral', 'sectionBrowser', 'sectionExtension',
-  'sectionVision', 'sectionLlm', 'sectionOverlay', 'sectionUpdate',
+  'sectionVision', 'sectionLlm', 'sectionOverlay',
   'llmProvider', 'llmEndpoint', 'llmModel', 'llmCredentialRef',
   'overlayLayoutTitle', 'overlayProgressPreviewBtn', 'progressModeSource', 'progressModeSummary',
-  'updateStageBtn', 'updateApplyBtn', 'updateRollbackBtn', 'updateStatusBtn', 'updateAutoDisabledNote',
 ];
 for (const key of requiredM3Keys) {
   assert.ok(key in dict.en && key in dict.zh, `Missing required M3 UI key: ${key}`);
@@ -52,7 +51,7 @@ function checkProjectLinks(text, context) {
   }
 }
 for (const [locale, entries] of Object.entries(dict)) {
-  assert.equal(entries.updateHelpUrl, pkg.homepage);
+  assert.ok(!Object.hasOwn(entries, 'updateStageBtn'));
   assert.ok(entries.indicatorDefault.startsWith('Computer Use MCP '));
   for (const [key, value] of Object.entries(entries)) {
     let limit;
@@ -140,12 +139,12 @@ async function checkNavigation({ inspect, open, schema, page, evaluate, waitFor,
   const hidden = new Set(['overlay.progressX', 'overlay.progressY', 'tools.enabledTools',
     'llm.endpoint', 'llm.model', 'llm.credentialRef']);
   const all = schema.advanced.flatMap(s => s.paths);
-  assert.equal(all.length, 31);
+  assert.equal(all.length, 29);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(schema.fields.length, 77);
+  assert.equal(schema.fields.length, 75);
   assert.ok(all.every(key => schema.fields.some(f => f.path === key)));
   assert.deepEqual(fieldPaths((await open('changed')).actual), []);
-  assert.equal(ids.length, 7);
+  assert.equal(ids.length, 6);
   for (const pageWidth of [390, 1180]) {
     for (const [tab, fields] of Object.entries(basicFields)) {
       const { actual } = await open(tab, { basic: true, pageWidth });

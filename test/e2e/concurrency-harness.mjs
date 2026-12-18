@@ -152,8 +152,8 @@ export function capabilityMetrics(report, { negatives = false } = {}) {
     return { negativeCases };
   }
   const required = {
-    covered: 307, total: 307, tools: 26, browserSessionTools: 20, settings: 45,
-    configPaths: 77, concurrencyOverrides: 6, startupModes: 10,
+    covered: 304, total: 304, tools: 26, browserSessionTools: 20, settings: 43,
+    configPaths: 75, concurrencyOverrides: 6, startupModes: 10,
   };
   for (const [name, expected] of Object.entries(required)) {
     if (report[name] !== expected) throw new Error(`Incomplete capability coverage for ${name}: expected ${expected}, got ${report[name]}.`);

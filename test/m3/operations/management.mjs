@@ -1,30 +1,21 @@
-// Offline real-loopback operations test suite for M3 D2 (C-188, C-189, CFG-049, CFG-050, contracts-m2 §8).
+// Offline real-loopback operations test suite for M3 D2 (C-188, contracts-m2 §8).
 // Covers:
 //   1. Real loopback Management UI (port 0): zh/en bilingual switching, schema-driven per-key
-//      validation/save/debounced batch-set/reset, Browser/Vision/Extension/LLM/Overlay/Update
+//      validation/save/debounced batch-set/reset, Browser/Vision/Extension/LLM/Overlay
 //      wizards, overlay layout preview endpoint, and strict MCP HTTP cross-token isolation.
-//   2. Real temporary managed install directory + local loopback mock mirror HTTP servers:
-//      3-mirror fallback (503 -> 502 -> 200), SRI/SHA-1 integrity & path-traversal rejection,
-//      stage/sign-off/tamper detection/apply, explicit rollback, running occupancy lock refusal,
-//      post-swap failure automatic rollback, real zero-injection CLI subprocess, and
-//      update.check=false / update.auto=false / offline / dev-checkout guards.
-//   3. Legacy HTTP SSE reverse sampling/createMessage (normal reply, cross-principal rejection,
+//   2. Legacy HTTP SSE reverse sampling/createMessage (normal reply, cross-principal rejection,
 //      WCU_SAMPLING_DENIED, WCU_SAMPLING_TIMEOUT, parent cancel COMPUTER_USE_CANCELLED, stale
 //      handle cleanup, absent capability) and Modern HTTP multi-round sampleMessage forwarding.
 //
 // Safety: WCU_RUN_LIVE_DESKTOP=0, port 0, unique temp dirs, zero external network, zero desktop calls.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 
 import { createApplication } from '../../../mcp/app-runtime.mjs';
 import { loadStartup } from '../../../mcp/config.mjs';
@@ -33,17 +24,9 @@ import { createManagementService } from '../../../mcp/management-service.mjs';
 import { createLocalUiServer } from '../../../mcp/management-ui.mjs';
 import { createHttpPairingStore, serveHttp } from '../../../mcp/mcp-http.mjs';
 import { createModernHttpAdapter } from '../../../mcp/mcp-http-modern.mjs';
-import {
-  applyStandaloneUpdate,
-  extractTarballTgz,
-} from '../../../mcp/npm-update.mjs';
 import { isBlockedRuntimeRequestUrl } from '../../../mcp/policy.mjs';
-import { acquireUpdateLock } from '../../../mcp/update-guard.mjs';
 import { run as runUiCommand } from '../../../mcp/cli-commands/ui.mjs';
-import { run as runUpdateCommand } from '../../../mcp/cli-commands/update.mjs';
 
-const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
-const CLI_PATH = path.join(REPO_ROOT, 'mcp', 'cli.mjs');
 const scratch = await mkdtemp(path.join(os.tmpdir(), 'wcu-m3-d2-ops-'));
 const checks = [];
 
@@ -51,30 +34,6 @@ async function check(name, fn) {
   const t0 = Date.now();
   await fn();
   checks.push({ name, passed: true, durationMs: Date.now() - t0 });
-}
-
-function runCliAsync(args, env, timeoutMs = 30000) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI_PATH, ...args], {
-      cwd: REPO_ROOT,
-      env,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`CLI subprocess timed out: ${args.join(' ')}`));
-    }, timeoutMs);
-    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
-    child.once('error', error => { clearTimeout(timer); reject(error); });
-    child.once('close', status => {
-      clearTimeout(timer);
-      resolve({ status, stdout, stderr });
-    });
-  });
 }
 
 function makeEnv(dir, extra = {}) {
@@ -92,55 +51,6 @@ function makeEnv(dir, extra = {}) {
     WCU_BROWSER_LANE: 'off',
     WCU_TEST_DIRECT_ADAPTER: '1',
     ...extra,
-  };
-}
-
-// Pure-JS POSIX ustar .tgz builder for real offline tarball integrity & extraction tests.
-function buildTgz(files) {
-  const blocks = [];
-  for (const [entryName, content] of Object.entries(files)) {
-    const body = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
-    const header = Buffer.alloc(512, 0);
-    header.write(entryName, 0, Math.min(100, Buffer.byteLength(entryName)), 'utf8');
-    header.write('0000644\0', 100, 8, 'ascii');
-    header.write('0000000\0', 108, 8, 'ascii');
-    header.write('0000000\0', 116, 8, 'ascii');
-    header.write(body.length.toString(8).padStart(11, '0') + '\0', 124, 12, 'ascii');
-    header.write(Math.floor(Date.now() / 1000).toString(8).padStart(11, '0') + '\0', 136, 12, 'ascii');
-    header.fill(0x20, 148, 156); // checksum placeholder spaces
-    header[156] = '0'.charCodeAt(0);
-    header.write('ustar\0', 257, 6, 'ascii');
-    header.write('00', 263, 2, 'ascii');
-    let sum = 0;
-    for (let i = 0; i < 512; i++) sum += header[i];
-    header.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
-    blocks.push(header);
-    if (body.length > 0) {
-      blocks.push(body);
-      const rem = body.length % 512;
-      if (rem !== 0) blocks.push(Buffer.alloc(512 - rem, 0));
-    }
-  }
-  blocks.push(Buffer.alloc(1024, 0)); // EOF markers
-  return gzipSync(Buffer.concat(blocks));
-}
-
-async function startMockRegistryServer(handler) {
-  const requests = [];
-  const server = http.createServer((req, res) => {
-    requests.push({ method: req.method, url: req.url });
-    handler(req, res, server.address().port);
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  return {
-    url: `http://127.0.0.1:${port}`,
-    port,
-    requests,
-    close: () => new Promise(resolve => {
-      server.closeAllConnections?.();
-      server.close(() => resolve());
-    }),
   };
 }
 
@@ -317,7 +227,6 @@ try {
         return { ok: true, triggered: true, progress: Boolean(opts.progress) };
       },
       onVisionCheck: async () => ({ ok: true, python: '3.11.9', modelsReady: false }),
-      updateOptions: { offline: true },
     });
 
     try {
@@ -326,7 +235,7 @@ try {
       // Strict MCP isolation: /mcp -> 404, Authorization header -> 403 WCU_CROSS_TOKEN_REJECTED
       assert.equal((await fetch(`${ui.url}/mcp`, { method: 'POST', body: '{}' })).status, 404);
       assert.equal((await fetch(`${ui.url}/mcp/stream`, { method: 'GET' })).status, 404);
-      for (const endpoint of ['/api/config', '/api/schema', '/api/wizards/llm', '/api/overlay/layout', '/api/update/status']) {
+      for (const endpoint of ['/api/config', '/api/schema', '/api/wizards/llm', '/api/overlay/layout']) {
         const cross = await fetch(`${ui.url}${endpoint}`, {
           headers: { ...apiHeaders, authorization: `Bearer ${paired.token}` },
         });
@@ -363,7 +272,7 @@ try {
       assert.equal(loc0.locale, 'zh');
       const schemaZh = await (await fetch(`${ui.url}/api/schema?locale=zh`, { headers: apiHeaders })).json();
       assert.equal(schemaZh.ok, true);
-      assert.ok(schemaZh.count === 77, `Expected full schema + 4 llm.* keys, got ${schemaZh.count}`);
+      assert.ok(schemaZh.count === 75, `Expected full schema + 4 llm.* keys, got ${schemaZh.count}`);
 
       const locSwitched = await (await fetch(`${ui.url}/api/locale`, {
         method: 'POST',
@@ -528,7 +437,7 @@ try {
       assert.equal(layoutPostJson.overlay.progressX, -240);
       assert.equal(previewEvents.length, 1);
 
-      // Full reset restores defaults including update.check=true and update.auto=false
+      // Full reset restores defaults without retired settings.
       const resetAll = await fetch(`${ui.url}/api/config`, {
         method: 'POST',
         headers: apiHeaders,
@@ -536,15 +445,13 @@ try {
       });
       assert.equal(resetAll.status, 200);
       const afterResetAll = await (await fetch(`${ui.url}/api/config`, { headers: apiHeaders })).json();
-      assert.equal(afterResetAll.config.update.check, true);
-      assert.equal(afterResetAll.config.update.auto, false);
+      assert.equal(Object.hasOwn(afterResetAll.config, 'update'), false);
       assert.equal(afterResetAll.config.overlay.progressMode, 'source');
 
-      const updStatus = await (await fetch(`${ui.url}/api/update/status`, { headers: apiHeaders })).json();
-      assert.equal(updStatus.ok, true);
-      assert.equal(updStatus.policy.check, true);
-      assert.equal(updStatus.policy.auto, false);
-      assert.equal(updStatus.autoSchedule.autoUpdateScheduled, false);
+      for (const endpoint of ['/api/update', '/api/update/status', '/api/update-ready']) {
+        const removed = await fetch(ui.url + endpoint, { headers: apiHeaders });
+        assert.equal(removed.status, 404, endpoint);
+      }
     } finally {
       await ui.close();
       await mgmt.close();
@@ -553,348 +460,7 @@ try {
   });
 
   // =========================================================================
-  // 2. Managed Updater + Real Temp Managed Dir + Loopback Mock Mirror Servers
-  //    (C-189, CFG-049, CFG-050)
-  // =========================================================================
-  await check('managed-updater-mirror-fallback-stage-apply-lock-rollback-and-policy-guards', async () => {
-    const work = path.join(scratch, 'updater');
-    const dataDir = path.join(work, 'data');
-    const managedDir = path.join(work, 'managed-install');
-    mkdirSync(path.join(managedDir, 'mcp'), { recursive: true });
-    writeFileSync(path.join(managedDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }, null, 2));
-    writeFileSync(path.join(managedDir, 'mcp', 'marker.txt'), 'release-0.1.0');
-
-    // Build real .tgz for v0.2.0 with valid SRI sha512 and SHA-1 shasum
-    const v2Tgz = buildTgz({
-      'package/package.json': JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }, null, 2),
-      'package/mcp/marker.txt': 'release-0.2.0',
-    });
-    const v2Sri = 'sha512-' + createHash('sha512').update(v2Tgz).digest('base64');
-    const v2Shasum = createHash('sha1').update(v2Tgz).digest('hex');
-
-    // Verify path-traversal tarball is strictly rejected before anything touches disk
-    const traversalTgz = buildTgz({
-      'package/../escape.txt': 'pwned',
-      'package/package.json': JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }),
-    });
-    assert.throws(
-      () => extractTarballTgz(traversalTgz, path.join(work, 'traversal-check')),
-      err => err.code === 'UPDATE_INTEGRITY_FAILED',
-    );
-
-    // 3 loopback mock mirror HTTP servers:
-    //   Mirror 1 -> always 503
-    //   Mirror 2 -> always 502
-    //   Mirror 3 -> healthy 200 serving manifest + tarball (with tamper toggle for negative check)
-    let serveTamperedTarball = false;
-    const mirror1 = await startMockRegistryServer((_req, res) => {
-      res.writeHead(503, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: 'mirror1-down' }));
-    });
-    const mirror2 = await startMockRegistryServer((_req, res) => {
-      res.writeHead(502, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: 'mirror2-down' }));
-    });
-    const mirror3 = await startMockRegistryServer((req, res, port) => {
-      if (req.url === '/%40xshu%2Fcomputer-use-mcp/latest') {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({
-          name: '@xshu/computer-use-mcp',
-          version: '0.2.0',
-          repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git',
-          dist: {
-            tarball: `http://127.0.0.1:${port}/@xshu/computer-use-mcp/-/computer-use-mcp-0.2.0.tgz`,
-            integrity: v2Sri,
-            shasum: v2Shasum,
-          },
-        }));
-        return;
-      }
-      if (req.url === '/@xshu/computer-use-mcp/-/computer-use-mcp-0.2.0.tgz') {
-        res.writeHead(200, { 'content-type': 'application/octet-stream' });
-        res.end(serveTamperedTarball ? Buffer.from('corrupted-tarball-bytes') : v2Tgz);
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-
-    const registries = [mirror1.url, mirror2.url, mirror3.url];
-    const env = makeEnv(dataDir);
-    const startup = loadStartup({ argv: [], env });
-
-    try {
-      // 2a. Status on managed install shows default CFG-049/CFG-050 policy (check=true, auto=false)
-      const status0 = await runUpdateCommand({
-        startup,
-        flags: { status: true, 'install-dir': managedDir },
-        env,
-      });
-      assert.equal(status0.ok, true);
-      assert.equal(status0.managed, true);
-      assert.equal(status0.currentVersion, '0.1.0');
-      assert.equal(status0.policy.check, true);
-      assert.equal(status0.policy.auto, false);
-      assert.equal(status0.autoSchedule.autoUpdateScheduled, false);
-      assert.equal(status0.rollback.available, false);
-
-      // 2b. Mirror fallback across 3 loopback HTTP mirrors (503 -> 502 -> 200)
-      const checked = await runUpdateCommand({
-        startup,
-        flags: { check: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(checked.ok, true);
-      assert.equal(checked.updateAvailable, true);
-      assert.equal(checked.currentVersion, '0.1.0');
-      assert.equal(checked.latestVersion, '0.2.0');
-      assert.equal(checked.source, mirror3.url);
-      assert.equal(checked.attemptedSources.length, 3);
-      assert.equal(mirror1.requests.length, 1);
-      assert.equal(mirror2.requests.length, 1);
-      assert.equal(mirror3.requests.length, 1);
-
-      // 2c. Integrity mismatch rejects before staging commits
-      serveTamperedTarball = true;
-      await assert.rejects(
-        () => runUpdateCommand({
-          startup,
-          flags: { stage: true, 'install-dir': managedDir },
-          registries,
-          env,
-        }),
-        err => err.code === 'UPDATE_INTEGRITY_FAILED',
-      );
-      serveTamperedTarball = false;
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.1.0');
-
-      // 2d. Stage with SRI sign-off -> tamper staged dir -> apply detects tampering!
-      const staged = await runUpdateCommand({
-        startup,
-        flags: { stage: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(staged.ok, true);
-      assert.equal(staged.staged, true);
-      assert.equal(staged.targetVersion, '0.2.0');
-      assert.ok(staged.contentDigest && staged.contentDigest.length === 64);
-
-      const statusStaged = await runUpdateCommand({ startup, flags: { status: true, 'install-dir': managedDir }, env });
-      assert.equal(statusStaged.staged?.available, true);
-      assert.equal(statusStaged.staged?.version, '0.2.0');
-
-      writeFileSync(path.join(staged.stagedDir, 'mcp', 'marker.txt'), 'tampered-after-signoff');
-      await assert.rejects(
-        () => runUpdateCommand({
-          startup,
-          flags: { apply: true, 'from-staged': true, 'install-dir': managedDir },
-          env,
-        }),
-        err => err.code === 'UPDATE_INTEGRITY_FAILED',
-      );
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.1.0');
-
-      // 2e. Re-stage cleanly & apply atomically -> rollback backup retained -> explicit rollback restores 0.1.0
-      await runUpdateCommand({
-        startup,
-        flags: { stage: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      const applied = await runUpdateCommand({
-        startup,
-        flags: { apply: true, 'from-staged': true, 'install-dir': managedDir },
-        env,
-      });
-      assert.equal(applied.ok, true);
-      assert.equal(applied.installedVersion, '0.2.0');
-      assert.equal(applied.rollbackAvailable, true);
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.2.0');
-      assert.equal(readFileSync(path.join(managedDir, 'mcp', 'marker.txt'), 'utf8'), 'release-0.2.0');
-
-      const rolled = await runUpdateCommand({
-        startup,
-        flags: { rollback: true, 'install-dir': managedDir },
-        env,
-      });
-      assert.equal(rolled.ok, true);
-      assert.equal(rolled.rolledBack, true);
-      assert.equal(rolled.restoredVersion, '0.1.0');
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.1.0');
-      assert.equal(readFileSync(path.join(managedDir, 'mcp', 'marker.txt'), 'utf8'), 'release-0.1.0');
-
-      // 2f. Running occupancy lock (both exclusive update lock and probeReplaceable EBUSY) refuses update
-      const heldLock = acquireUpdateLock(managedDir);
-      try {
-        await assert.rejects(
-          () => runUpdateCommand({
-            startup,
-            flags: { apply: true, 'install-dir': managedDir },
-            registries,
-            env,
-          }),
-          err => err.code === 'UPDATE_LOCKED',
-        );
-      } finally {
-        heldLock.release();
-      }
-
-      await assert.rejects(
-        () => runUpdateCommand({
-          startup,
-          flags: { apply: true, 'install-dir': managedDir },
-          registries,
-          probe: async () => ({ ready: false, checked: true, code: 'EBUSY' }),
-          env,
-        }),
-        err => err.code === 'UPDATE_LOCKED',
-      );
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.1.0');
-
-      // 2g. Post-swap verification failure automatically rolls back to original 0.1.0 intact
-      await assert.rejects(
-        () => applyStandaloneUpdate({
-          installDir: managedDir,
-          targetVersion: '0.2.0',
-          registries,
-          keepBackup: true,
-          verifyLive: async () => { throw new Error('post-swap smoke check failed'); },
-        }),
-        /post-swap smoke check failed/,
-      );
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.1.0');
-      assert.equal(readFileSync(path.join(managedDir, 'mcp', 'marker.txt'), 'utf8'), 'release-0.1.0');
-
-      // 2h. Real zero-injection CLI subprocess (`node mcp/cli.mjs update --apply ...` & `--rollback`)
-      const subApply = await runCliAsync(
-        ['update', '--apply', '--install-dir', managedDir, '--registries', registries.join(',')],
-        env,
-      );
-      assert.equal(subApply.status, 0, subApply.stderr || subApply.stdout);
-      const subApplyJson = JSON.parse(subApply.stdout);
-      assert.equal(subApplyJson.ok, true);
-      assert.equal(subApplyJson.installedVersion, '0.2.0');
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.2.0');
-
-      const subRollback = await runCliAsync(
-        ['update', '--rollback', '--install-dir', managedDir],
-        env,
-      );
-      assert.equal(subRollback.status, 0, subRollback.stderr || subRollback.stdout);
-      assert.equal(JSON.parse(subRollback.stdout).restoredVersion, '0.1.0');
-      assert.equal(JSON.parse(readFileSync(path.join(managedDir, 'package.json'), 'utf8')).version, '0.1.0');
-
-      // 2i. CFG-049 (update.check=false) & CFG-050 (update.auto=false) & offline & dev-checkout guards
-      const reqCountBefore = mirror3.requests.length;
-
-      // Default update.auto=false blocks auto-scheduling with ZERO network calls
-      const autoOff = await runUpdateCommand({
-        startup: { ...startup, config: { ...startup.config, update: { check: true, auto: false } } },
-        flags: { auto: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(autoOff.scheduled, false);
-      assert.equal(autoOff.reason, 'disabled_by_config');
-      assert.equal(mirror3.requests.length, reqCountBefore);
-
-      // update.check=false blocks scheduled check AND auto-update with ZERO network calls
-      const checkOffStartup = { ...startup, config: { ...startup.config, update: { check: false, auto: true } } };
-      const schedCheckOff = await runUpdateCommand({
-        startup: checkOffStartup,
-        flags: { check: true, scheduled: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(schedCheckOff.skipped, true);
-      assert.equal(schedCheckOff.reason, 'check_disabled');
-
-      const autoCheckOff = await runUpdateCommand({
-        startup: checkOffStartup,
-        flags: { auto: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(autoCheckOff.scheduled, false);
-      assert.equal(autoCheckOff.reason, 'check_disabled');
-      assert.equal(mirror3.requests.length, reqCountBefore);
-
-      // Offline flag disables auto-update with ZERO network calls
-      const autoEnabledStartup = { ...startup, config: { ...startup.config, update: { check: true, auto: true } } };
-      const autoOffline = await runUpdateCommand({
-        startup: autoEnabledStartup,
-        flags: { auto: true, offline: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(autoOffline.scheduled, false);
-      assert.equal(autoOffline.reason, 'offline');
-      assert.equal(mirror3.requests.length, reqCountBefore);
-
-      // Dev .git checkout disables auto-update and refuses --apply with ZERO network calls
-      const devDir = path.join(work, 'dev-repo');
-      mkdirSync(path.join(devDir, '.git'), { recursive: true });
-      writeFileSync(path.join(devDir, 'package.json'), JSON.stringify({ name: '@xshu/computer-use-mcp', version: '0.1.0' }));
-      const autoDev = await runUpdateCommand({
-        startup: autoEnabledStartup,
-        flags: { auto: true, 'install-dir': devDir },
-        registries,
-        env,
-      });
-      assert.equal(autoDev.scheduled, false);
-      assert.equal(autoDev.reason, 'dev_checkout');
-      await assert.rejects(
-        () => runUpdateCommand({ startup: autoEnabledStartup, flags: { apply: true, 'install-dir': devDir }, registries, env }),
-        err => err.code === 'DEV_CHECKOUT_UNSUPPORTED',
-      );
-      assert.equal(mirror3.requests.length, reqCountBefore);
-
-      // Explicit update.check=true + update.auto=true on managed install schedules & applies!
-      const autoOn = await runUpdateCommand({
-        startup: autoEnabledStartup,
-        flags: { auto: true, 'install-dir': managedDir },
-        registries,
-        env,
-      });
-      assert.equal(autoOn.ok, true);
-      assert.equal(autoOn.scheduled, true);
-      assert.equal(autoOn.updated, true);
-      assert.equal(autoOn.installedVersion, '0.2.0');
-
-      // Roll back via Management UI /api/update endpoint!
-      const mgmt = createManagementService({ startup, env });
-      const ui = await createLocalUiServer({
-        managementService: mgmt,
-        startup,
-        env,
-        updateOptions: { installDir: managedDir, registries },
-      });
-      try {
-        const headers = { 'x-wcu-request': '1', 'x-wcu-session': ui.sessionToken, 'content-type': 'application/json' };
-        const uiStatus = await (await fetch(`${ui.url}/api/update/status`, { headers })).json();
-        assert.equal(uiStatus.currentVersion, '0.2.0');
-        assert.equal(uiStatus.rollback.available, true);
-
-        const uiRb = await (await fetch(`${ui.url}/api/update`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ op: 'rollback' }),
-        })).json();
-        assert.equal(uiRb.ok, true);
-        assert.equal(uiRb.restoredVersion, '0.1.0');
-      } finally {
-        await ui.close();
-        await mgmt.close();
-      }
-    } finally {
-      await Promise.all([mirror1.close(), mirror2.close(), mirror3.close()]);
-    }
-  });
-
-  // =========================================================================
-  // 3. HTTP Reverse sampleMessage Channel (Legacy SSE + Modern SDK, §8)
+  // 2. HTTP Reverse sampleMessage Channel (Legacy SSE + Modern SDK, §8)
   // =========================================================================
   await check('legacy-http-sse-reverse-sampling-reply-deny-timeout-cancel-and-modern-forwarding', async () => {
     const dir = path.join(scratch, 'http-sampling');
@@ -1276,7 +842,7 @@ try {
     }
   });
 
-  console.log(JSON.stringify({ suite: 'm3-operations-ui-and-updater', passed: true, checks }, null, 2));
+  console.log(JSON.stringify({ suite: 'm3-operations-management', passed: true, checks }, null, 2));
 } finally {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
 }

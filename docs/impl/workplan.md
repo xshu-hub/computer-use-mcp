@@ -19,11 +19,11 @@
 
 - **实现范围**：
   - 提供独立配置加载（`loadStartup({ argv, env })`），支持无配置（`direct`）与有配置（`quiet`）双起点、嵌套与扁平 JSON 覆盖、配置修复通告、`config migrate --from` 幂等迁移、运行中配置热监听与收紧门禁。
-  - 当前配置注册表包含 **77 条配置路径**（`mcp/settings-schema.mjs` 的 `CONFIG_PATHS`），兼容层提供 **43 个可持久化客户端设置**（`FLAT_TO_NESTED_PATH`）与 **2 个临时命令令牌**（`progressPreviewToken`、`previewToken`），以及 **6 项并发环境变量**映射（`CONCURRENCY_ENV_MAP`）。
+  - 当前配置注册表包含 **75 条配置路径**（`mcp/settings-schema.mjs` 的 `CONFIG_PATHS`），兼容层提供 **41 个可持久化客户端设置**（`FLAT_TO_NESTED_PATH`）与 **2 个临时命令令牌**（`progressPreviewToken`、`previewToken`），以及 **6 项并发环境变量**映射（`CONCURRENCY_ENV_MAP`）。
   - 提供同用户本地控制通道（Windows 命名管道 / POSIX 私有 Unix Socket），支持按实例和会话定位、`session status|set|begin|end`、`stop` / `resume`、`approve`、`overlay preview`、工作流与经验笔记管理及诊断导出。
   - 提供标准审批适配器，按客户端能力与配置选择 MCP Elicitation 或 Windows 原生弹窗，并在原生桌面槽与停止代次约束下完成审批交互。
-- **源码路径**：`mcp/{cli,config,control-directory,control-channel,data-paths,settings,settings-schema,stdio-config,approval,activity,progress-summary,diagnostics,npm-update,update-guard}.mjs`、`client/strings/{en,zh}.json`。
-- **专项测试**：`test/{m1-config,m1-approval,m1-control,settings-schema,settings-matrix,control-dir-recovery,data-paths,activity-series,activity-unicode,progress-summary,diagnostics,host-settings-integration,host-settings-legacy,legacy-settings,client-settings-contract,update-guard,npm-update-links}.mjs`。
+- **源码路径**：`mcp/{cli,config,control-directory,control-channel,data-paths,settings,settings-schema,stdio-config,approval,activity,progress-summary,diagnostics}.mjs`、`client/strings/{en,zh}.json`。
+- **专项测试**：`test/{m1-config,m1-approval,m1-control,settings-schema,settings-matrix,control-dir-recovery,data-paths,activity-series,activity-unicode,progress-summary,diagnostics,host-settings-integration,host-settings-legacy,legacy-settings,client-settings-contract,release-identity}.mjs`。
 
 ## 3. 桌面仲裁、急停与取消
 

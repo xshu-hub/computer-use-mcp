@@ -221,7 +221,6 @@
 | `C-186` | 排障信息 | 导出运行环境、配置摘要和脱敏的最近调用记录。 | [diagnostics.mjs](../../mcp/diagnostics.mjs) |
 | `C-187` | 扩展存储检查 | 检查浏览器扩展的安装目录和本地存储状态。 | [check-extension-storage.ps1](../../scripts/check-extension-storage.ps1) |
 | `C-188` | 图形设置 | 使用本地设置页面编辑和校验选项，支持保存和重置。 | [management-ui.mjs](../../mcp/management-ui.mjs) |
-| `C-189` | 更新管理 | 按配置检查版本并由用户控制安装，处理离线及受管场景。 | [npm-update.mjs](../../mcp/npm-update.mjs) |
 | `C-190` | 构建与发布检查 | 验证构建产物、分发文件范围及包内必需资源。 | [check-build.mjs](../../scripts/check-build.mjs) |
 | `C-191` | 许可清单 | 随分发包提供项目许可和第三方组件许可说明。 | [THIRD_PARTY.md](../../THIRD_PARTY.md) |
 
@@ -270,8 +269,6 @@
 | `CFG-044` | `indicatorStopHint` | `indicator.stopHint` | 布尔值，默认 `true` |
 | `CFG-046` | `indicatorPosition` | `indicator.position` | top / bottom，默认 `"top"` |
 | `CFG-048` | `stopShortcut` | `control.stopShortcut` | 快捷键，默认 `""` |
-| `CFG-049` | `updateCheck` | `update.check` | 布尔值，默认 `true` |
-| `CFG-050` | `autoUpdate` | `update.auto` | 布尔值，默认 `false` |
 | `CFG-051` | `learningMode` | `learning.mode` | off / auto，默认 `"off"` |
 | `CFG-052` | `learningFrequency` | `learning.frequency` | daily / weekly / tasks20，默认 `"weekly"` |
 | `CFG-055` | `previewToken` | 接管横幅预览命令 | 0–9007199254740991，默认 `0` |

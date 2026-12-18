@@ -20,7 +20,7 @@ import {
 assert.deepEqual(normalizeSettings({}).enabledTools, TOOL_NAMES);
 assert.equal(DEFAULT_SETTINGS.taskListMode, 'auto');
 assert.equal(DEFAULT_SETTINGS.indicatorText, undefined);
-assert.equal(CONFIG_PATHS.length, 77);
+assert.equal(CONFIG_PATHS.length, 75);
 assert.equal(Object.keys(CONCURRENCY_ENV_MAP).length, 6);
 for (const key of ['showChatControls', 'chatDefaultSince', 'compactWindowEnabled', 'communityNote', 'resumeToken']) {
   assert.ok(!Object.hasOwn(SETTINGS_SCHEMA, key));

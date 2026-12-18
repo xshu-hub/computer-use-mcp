@@ -272,7 +272,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 ### 8.3 配置注册表与热更新
 
-- **完整注册表（[mcp/settings-schema.mjs](../../mcp/settings-schema.mjs)）**：包含 **77 个规范配置路径**（`CONFIG_SCHEMA` / `CONFIG_PATHS`），覆盖桌面、会话、视觉、浏览器（19 项）、浮窗与提示（15 项）、工具目录（3 项）、策略与隐私（13 项）、宿主防护（1 项）、急停（2 项）、并发（5 项）、外部 LLM（4 项）、学习与更新（5 项）等全部能力；同时保留 43 项持久化 + 2 项临时预览令牌的客户端平铺兼容映射（`SETTINGS_SCHEMA`）。
+- **完整注册表（[mcp/settings-schema.mjs](../../mcp/settings-schema.mjs)）**：包含 **75 个规范配置路径**（`CONFIG_SCHEMA` / `CONFIG_PATHS`），覆盖桌面、会话、视觉、浏览器（19 项）、浮窗与提示（15 项）、工具目录（3 项）、策略与隐私（13 项）、宿主防护（1 项）、急停（2 项）、并发（5 项）、外部 LLM（4 项）、学习（3 项）等全部能力；同时保留 41 项持久化 + 2 项临时预览令牌的客户端平铺兼容映射（`SETTINGS_SCHEMA`）。
 - **加载优先级（低 → 高）**：Schema 默认值 → `config.json`（`--config` > `WCU_CONFIG_FILE` > 默认数据根目录）→ `WCU_SETTINGS_JSON` → 专用 `WCU_*` 环境变量（含 6 项并发覆写 `CONCURRENCY_ENV_MAP`）→ 显式 CLI 参数 → 受管锁定 `policy.lockedSettings`（全量 `config reset` 保留锁定项及锁定值，环境投影显式清空被锁空白名单）。
 - **热重载与同步门禁（[mcp/config.mjs](../../mcp/config.mjs)、[mcp/broker.mjs](../../mcp/broker.mjs)）**：
   - 普通配置改动默认 **700ms 防抖**监听，合并并发候选并绑定各自代次应答，已提交快照经 `ConfigProvider` 与 Broker `config` 主题同步至所有订阅者与 `BrowserLane`。
@@ -280,7 +280,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 - **外部 LLM 安全约束**：`llm.provider` 默认 `off`；启用 `openai-compatible` 时，`llm.endpoint` 仅允许 HTTPS 或字面回环 `127.0.0.1` / `[::1]` 的 HTTP（禁止 userinfo、query、fragment 与重定向），凭据仅通过 `llm.credentialRef`（`env:WCU_LLM_API_KEY` 或私有 ACL 的 `file:llm-key`）按需解析，不写入日志与配置摘要。
 - **数据目录与显式迁移**：Windows 默认 `%LOCALAPPDATA%\computer-use-mcp`，Linux/WSL 默认 `~/.local/share/computer-use-mcp`（支持 `WCU_DATA_DIR`）。常规启动不扫描外部目录；需要导入既有数据时通过 `config migrate --from <目录> [--to <目录>] [--dry-run]` 显式执行，采用无覆盖原子发布并逐项报告跳过与冲突。
 
-### 8.4 本机管理 UI（常用设置 4 组 + 高级页 7 分区）
+### 8.4 本机管理 UI（常用设置 4 组 + 高级页 6 分区）
 
 运行 `cu-mcp ui` 启动独立回环管理页（[mcp/management-ui.mjs](../../mcp/management-ui.mjs)）：
 
@@ -291,14 +291,13 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
     2. `browser`（浏览器）：专用浏览器选择、窗口可见性、保留登录及按站隔离、浏览器扩展；
     3. `tools`（工具与学习）：自学习开关、开启后的复盘频率和工具预设入口；
     4. `failsafe`（权限与急停）：审批模式、角落急停和浮窗与快捷键入口。
-  - **高级页（7 分区）**按任务组织为桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型、软件更新。默认配置下共展示 25 项，按需显示 6 项。完整配置接口保留 77 个路径，排障时可用完整路径精确搜索。
+  - **高级页（6 分区）**按任务组织为桌面与工具、浏览器文件与扩展、并行任务、浮窗与快捷键、权限与隐私、外部模型。默认配置下共展示 23 项，按需显示 6 项。完整配置接口保留 75 个路径，排障时可用完整路径精确搜索。
 
-### 8.5 安装、原生组件、诊断与安全更新
+### 8.5 安装、原生组件与诊断
 
 - **原生组件构建与校验（[scripts/build-native.ps1](../../scripts/build-native.ps1)、[scripts/native-loader.ps1](../../scripts/native-loader.ps1)）**：发布包随附 4 个预编译 .NET Framework 4 DLL、通信程序 `wcu-ipc-netfx.exe`、桌面协调、急停与进度程序 `wcu-control-netfx.exe` 及 [scripts/native/manifest.json](../../scripts/native/manifest.json)（记录源码与产物 SHA-256）；设置 `WCU_DISABLE_PRECOMPILED=1` 时，DLL 使用受私有 ACL 保护的本机编译缓存，两个辅助程序改用随包脚本。
 - **发布包审计（[scripts/check-build.mjs](../../scripts/check-build.mjs)）**：强制 `package.json:files` 无通配符精确清单、校验 4 个 DLL 与两个辅助程序的完整性、核对 6 份 Wiki + `ATTRIBUTION.md` 白名单、扫描默认入口零第三方静态导入图、验证外置 MPL-2.0 PSL 与 MIT 许可声明，以及三端扩展标识一致性。
 - **诊断导出（[mcp/diagnostics.mjs](../../mcp/diagnostics.mjs)、[mcp/cli-commands/doctor.mjs](../../mcp/cli-commands/doctor.mjs)）**：`doctor [--instance <id>] [--vision] [--export <path>]` 汇总系统/浏览器/扩展/视觉环境，并经控制通道跨同用户存活实例归并最近 30 条脱敏调用与 200 行日志，导出前执行二次正则与结构脱敏。
-- **受管自更新（[mcp/npm-update.mjs](../../mcp/npm-update.mjs)、[mcp/update-guard.mjs](../../mcp/update-guard.mjs)、[mcp/cli-commands/update.mjs](../../mcp/cli-commands/update.mjs)）**：默认 `update.check=true`、`update.auto=false`；支持 `status`/`check`/`stage`/`apply`/`rollback`，具备纯 JS SemVer、官方 npm → 腾讯 → 淘宝三镜像回退、SRI/SHA-1 校验、`probeReplaceable` 占用探测、原子替换与失败自动回滚。
 
 ---
 
@@ -306,13 +305,13 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 | 子系统 | 核心文件 |
 | --- | --- |
-| CLI、入口路由与管理服务 | [mcp/cli.mjs](../../mcp/cli.mjs)、[mcp/entrypoint.mjs](../../mcp/entrypoint.mjs)、[mcp/management-service.mjs](../../mcp/management-service.mjs)、[mcp/control-channel.mjs](../../mcp/control-channel.mjs)、[mcp/cli-commands/http.mjs](../../mcp/cli-commands/http.mjs)、[mcp/cli-commands/ui.mjs](../../mcp/cli-commands/ui.mjs)、[mcp/cli-commands/doctor.mjs](../../mcp/cli-commands/doctor.mjs)、[mcp/cli-commands/update.mjs](../../mcp/cli-commands/update.mjs) |
+| CLI、入口路由与管理服务 | [mcp/cli.mjs](../../mcp/cli.mjs)、[mcp/entrypoint.mjs](../../mcp/entrypoint.mjs)、[mcp/management-service.mjs](../../mcp/management-service.mjs)、[mcp/control-channel.mjs](../../mcp/control-channel.mjs)、[mcp/cli-commands/http.mjs](../../mcp/cli-commands/http.mjs)、[mcp/cli-commands/ui.mjs](../../mcp/cli-commands/ui.mjs)、[mcp/cli-commands/doctor.mjs](../../mcp/cli-commands/doctor.mjs) |
 | MCP 运行时、目录与协议 | [mcp/server.mjs](../../mcp/server.mjs)、[mcp/app-runtime.mjs](../../mcp/app-runtime.mjs)、[mcp/catalog.mjs](../../mcp/catalog.mjs)、[mcp/protocol.mjs](../../mcp/protocol.mjs)、[mcp/mcp-stdio-modern.mjs](../../mcp/mcp-stdio-modern.mjs)、[mcp/mcp-http.mjs](../../mcp/mcp-http.mjs)、[mcp/mcp-http-legacy.mjs](../../mcp/mcp-http-legacy.mjs)、[mcp/mcp-http-modern.mjs](../../mcp/mcp-http-modern.mjs)、[mcp/schema-compat.mjs](../../mcp/schema-compat.mjs) |
 | 配置、路径与本机管理 UI | [mcp/settings-schema.mjs](../../mcp/settings-schema.mjs)、[mcp/settings.mjs](../../mcp/settings.mjs)、[mcp/config.mjs](../../mcp/config.mjs)、[mcp/data-paths.mjs](../../mcp/data-paths.mjs)、[mcp/management-ui.mjs](../../mcp/management-ui.mjs)、[client/strings/zh.json](../../client/strings/zh.json)、[client/strings/en.json](../../client/strings/en.json) |
 | Broker、桌面仲裁与原生引擎 | [mcp/broker.mjs](../../mcp/broker.mjs)、[mcp/broker-client.mjs](../../mcp/broker-client.mjs)、[mcp/broker-protocol.mjs](../../mcp/broker-protocol.mjs)、[mcp/desktop-arbiter.mjs](../../mcp/desktop-arbiter.mjs)、[mcp/stop-ledger.mjs](../../mcp/stop-ledger.mjs)、[mcp/takeover.mjs](../../mcp/takeover.mjs)、[mcp/background-desktop.mjs](../../mcp/background-desktop.mjs)、[scripts/win-ipc-bridge.ps1](../../scripts/win-ipc-bridge.ps1)、[scripts/windows-uia.ps1](../../scripts/windows-uia.ps1)、[scripts/windows-takeover.cs](../../scripts/windows-takeover.cs)、[scripts/windows-clipboard.cs](../../scripts/windows-clipboard.cs) |
 | Browser Lane 与 MV3 扩展 | [mcp/browser-broker-domain.mjs](../../mcp/browser-broker-domain.mjs)、[mcp/browser.mjs](../../mcp/browser.mjs)、[mcp/browser-target-queue.mjs](../../mcp/browser-target-queue.mjs)、[mcp/browser-workspaces.mjs](../../mcp/browser-workspaces.mjs)、[mcp/browser-profile-lock.mjs](../../mcp/browser-profile-lock.mjs)、[mcp/browser-signin-policy.mjs](../../mcp/browser-signin-policy.mjs)、[mcp/browser-signin-store.mjs](../../mcp/browser-signin-store.mjs)、[mcp/browser-bidi.mjs](../../mcp/browser-bidi.mjs)、[mcp/browser-wsl.mjs](../../mcp/browser-wsl.mjs)、[mcp/browser-extension.mjs](../../mcp/browser-extension.mjs)、[mcp/browser-extension-install.mjs](../../mcp/browser-extension-install.mjs)、[extension/manifest.json](../../extension/manifest.json)、[extension-host/host.mjs](../../extension-host/host.mjs) |
 | 工作流、学习与进度摘要 | [mcp/workflow-schema.mjs](../../mcp/workflow-schema.mjs)、[mcp/test-cases.mjs](../../mcp/test-cases.mjs)、[mcp/workflow-recorder.mjs](../../mcp/workflow-recorder.mjs)、[mcp/workflow-refs.mjs](../../mcp/workflow-refs.mjs)、[mcp/devtools-importer.mjs](../../mcp/devtools-importer.mjs)、[mcp/experience.mjs](../../mcp/experience.mjs)、[mcp/experience-learner.mjs](../../mcp/experience-learner.mjs)、[mcp/learned-index.mjs](../../mcp/learned-index.mjs)、[mcp/scoped-state.mjs](../../mcp/scoped-state.mjs)、[mcp/activity.mjs](../../mcp/activity.mjs)、[mcp/progress-summary.mjs](../../mcp/progress-summary.mjs) |
-| 策略、审批、视觉、诊断与更新 | [mcp/policy.mjs](../../mcp/policy.mjs)、[mcp/approval.mjs](../../mcp/approval.mjs)、[mcp/observation-budget.mjs](../../mcp/observation-budget.mjs)、[mcp/visual-controls.mjs](../../mcp/visual-controls.mjs)、[mcp/vision-broker-domain.mjs](../../mcp/vision-broker-domain.mjs)、[mcp/diagnostics.mjs](../../mcp/diagnostics.mjs)、[mcp/npm-update.mjs](../../mcp/npm-update.mjs)、[mcp/update-guard.mjs](../../mcp/update-guard.mjs)、[scripts/check-build.mjs](../../scripts/check-build.mjs) |
+| 策略、审批、视觉、诊断 | [mcp/policy.mjs](../../mcp/policy.mjs)、[mcp/approval.mjs](../../mcp/approval.mjs)、[mcp/observation-budget.mjs](../../mcp/observation-budget.mjs)、[mcp/visual-controls.mjs](../../mcp/visual-controls.mjs)、[mcp/vision-broker-domain.mjs](../../mcp/vision-broker-domain.mjs)、[mcp/diagnostics.mjs](../../mcp/diagnostics.mjs)、[scripts/check-build.mjs](../../scripts/check-build.mjs) |
 
 ---
 
@@ -326,7 +325,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 | Schema 负例自检 | `npm run test:parity:negatives` | 验证非法必填字段、越权 `browserSession`、约束篡改、嵌套字段篡改与非法注解均被精准拦截。 |
 | 阶段严格门禁 | `npm run test:m1:strict` | 打包闭包、离线解包烟测、协议与客户端矩阵、并发隔离、故障恢复与核心回归。 |
 | 阶段严格门禁 | `npm run test:m2:strict` | Broker 选主与四域并发、Win32 原生共享与硬终止 DPAPI 恢复、60s 泄漏压力、双时代 HTTP 与扩展安装隔离。 |
-| 阶段严格门禁 | `npm run test:m3:strict` | 继承 M2 离线门禁，叠加 Firefox BiDi 并发、双语 UI、关联 Sampling / LLM 复盘、原生钩子与受管更新回归。 |
+| 阶段严格门禁 | `npm run test:m3:strict` | 继承 M2 离线门禁，叠加 Firefox BiDi 并发、双语 UI、关联 Sampling / LLM 复盘、原生钩子回归。 |
 | 性能与上下文基准 | `npm run bench:golden` | 核对工具 Schema 字节数、冷启动中位数与预热调用 P95。 |
 | 零桌面安全全集 | `npm run test:safe` | 运行零桌面副作用隔离回归套件（`test/run-tests.mjs --tier=zero-desktop`）。 |
 | 打包与原生完整性 | `npm run check:pack` · `powershell -NoProfile -File scripts/build-native.ps1 -Check` | 校验 `package.json:files` 零通配符清单、零必装运行时依赖、6 份 Wiki、4 个预编译 DLL 与两个辅助程序的源码和产物哈希。 |

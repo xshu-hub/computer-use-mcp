@@ -28,7 +28,7 @@
 | --- | --- |
 | `npm run check:docs` | 检查页面链接、示例、命令和数据表。 |
 | `npm run check:assets` | 离线校验配图清单、源文件、图像尺寸和内容。 |
-| `npm run test:parity` | 校验 26 项公开工具的名称、顺序、JSON Schema 与 4 项注解、20 项白名单工具的可选 `browserSession`、配置注册表（77 条路径、43 个可持久化客户端设置与 2 个临时命令令牌）、6 项并发环境变量及内部功能清单覆盖，退出码 `0`。 |
+| `npm run test:parity` | 校验 26 项公开工具的名称、顺序、JSON Schema 与 4 项注解、20 项白名单工具的可选 `browserSession`、配置注册表（75 条路径、41 个可持久化客户端设置与 2 个临时命令令牌）、6 项并发环境变量及内部功能清单覆盖，退出码 `0`。 |
 | `npm run test:parity:negatives` | 运行 18 项契约与行为负例突变自检（覆盖工具参数、嵌套字段、设置范围、并发与会话行为等），验证每项均被精准拦截，退出码 `0`。 |
 | `npm run check:pack` | 校验 4 个原生 DLL 与两个辅助程序的源码和产物哈希、精确 `package.json:files`（无通配符）、零必装运行时依赖、静态导入图零第三方包、6 份 Wiki 资源与 `ATTRIBUTION.md` 白名单、外置 MPL-2.0 PSL、MIT 许可与项目署名（详见 [LICENSE](../../LICENSE)）及扩展独立身份，退出码 `0`。 |
 | `npm pack` + `npm run test:smoke -- ./xshu-computer-use-mcp-0.1.0.tgz` | 在隔离临时目录通过离线 `npm exec` 启动打包产物，完成 `initialize`、`notifications/initialized`、`tools/list`（26 项）、6 项 Wiki 资源读取与离线 `health` 校验，stdin 关闭后正常退出。 |

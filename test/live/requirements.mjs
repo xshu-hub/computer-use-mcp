@@ -59,8 +59,6 @@ export const manualRequirements = Object.freeze({
   },
   'M3-LIVE-OPS': {
     ...repeat(['zh', 'en'], facts('localWizard', 'preview', 'savedSettings')),
-    ...facts('isolatedManagedRoot', 'busyRefusal', 'offlineRecovery', 'checkDisabledNoNetwork',
-      'officialMirror', 'tencentMirror', 'taobaoMirror', 'verifiedRollback', 'oldVersionUsable'),
     writesOutsideFixture: none,
   },
   'M3-LIVE-LEARNING': {

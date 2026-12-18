@@ -487,12 +487,12 @@ try {
     }
   });
 
-  // 3. cli-commands/ui.mjs + management-ui.mjs isolation, API routing, signal shutdown, and update.auto=false
-  await check('cli-ui-command-isolation-and-update-semantics', async () => {
+  // 3. cli-commands/ui.mjs + management-ui.mjs isolation, API routing, and signal shutdown
+  await check('cli-ui-command-isolation', async () => {
     const dir = path.join(scratch, 'ui-ops');
     const env = makeSubprocessEnv(dir);
     const startup = loadStartup({ argv: [], env });
-    assert.equal(startup.config.update.auto, false, 'update.auto must remain false by default');
+    assert.equal(Object.hasOwn(startup.config, 'update'), false);
 
     const store = createHttpPairingStore({ controlRoot: startup.paths.controlRoot, env });
     const paired = await store.pair({ label: 'UI Cross-Token Check' });
@@ -550,16 +550,6 @@ try {
     }
     assert.equal(isBlockedRuntimeRequestUrl(uiRes.baseUrl, { hostPortFile: startup.paths.hostPortFile }).blocked, false);
 
-    // update --check semantics remain intact
-    const upd = await runCli(['update', '--check'], {
-      env,
-      version: '0.1.0',
-      registries: ['https://offline.invalid'],
-      fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ name: '@xshu/computer-use-mcp', version: '0.1.9', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) }),
-    });
-    assert.equal(upd.ok, true);
-    assert.equal(upd.updateAvailable, true);
-    assert.equal(upd.latestVersion, '0.1.9');
   });
 
   console.log(JSON.stringify({ suite: 'm2-transport-diagnostics-ops', passed: true, checks }, null, 2));

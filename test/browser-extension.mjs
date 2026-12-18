@@ -1,14 +1,16 @@
-// Computer Use MCP end to end, headless. Edge loads a temporary copy
+// Computer Use MCP end to end, headless. Edge (or Chrome for Testing) loads a temporary copy
 // of extension/; the extension starts the prototype host through native
 // messaging (a test-only host name, registered under HKCU and removed at the
 // end); the host answers the lane's pipe challenge; the lane then drives the
-// tab through chrome.debugger. Only a temporary Edge profile is used.
+// tab through chrome.debugger. Only a temporary profile is used.
+// Set WCU_TEST_CHROME_FOR_TESTING to the path of Chrome for Testing's chrome.exe
+// for Google Chrome native messaging coverage. Keep the regular profile untouched.
 //
 // Covered: connecting with no prompt, the approval for an existing tab, the
 // outline of a cross-site (out-of-process) frame and a click in it, trusted
 // clicks, typing, a dialog, a screenshot, refusing an unattended file upload, a new tab, letting go of
 // the tab after the current turn, the state files the settings page reads, a server
-// restart, the extension reloading itself when a newer copy arrives, and Stop
+// restart, a newer copy waiting for manual reload, and Stop
 // in the popup stopping the current turn.
 import assert from 'node:assert/strict';
 import { browserFixture, enableTestExtensionDevelopment, launchTestChromium } from './browser-fixture.mjs';
@@ -60,13 +62,20 @@ const protectedTree=await policy.command('Accessibility.getFullAXTree',{},async 
 assert.ok(!JSON.stringify(protectedTree).includes('fixture'),'Sensitive input values and provenance are removed before native messaging');
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const edge = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)
+const chromeForTesting = process.env.WCU_TEST_CHROME_FOR_TESTING;
+if (chromeForTesting) assert.ok(existsSync(chromeForTesting), 'Chrome for Testing executable not found');
+const app = chromeForTesting ? 'chrome' : 'edge';
+// Chrome for Testing 159 identifies itself as Chromium via UA-CH, while
+// it uses the Google Chrome native messaging registry on Windows.
+const expectedExtension = chromeForTesting ? 'chromium' : app;
+const vendor = chromeForTesting ? ['Google', 'Chrome'] : ['Microsoft', 'Edge'];
+const executable = chromeForTesting || [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)
   .map(dir => path.join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')).find(file => existsSync(file));
-if (!edge) { console.log(JSON.stringify({ skipped: 'Microsoft Edge is not installed' })); process.exit(0); }
+if (!executable) { console.log(JSON.stringify({ skipped: 'Microsoft Edge is not installed' })); process.exit(0); }
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-extension-'));
 const HOST = `com.wcu.computer_use.test${randomBytes(4).toString('hex')}`;
-const REG = `HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\${HOST}`;
+const REG = `HKCU\\Software\\${vendor.join('\\')}\\NativeMessagingHosts\\${HOST}`;
 const extension = path.join(root, 'extension'), host = path.join(root, 'host'), profile = path.join(root, 'profile');
 await mkdir(host, { recursive: true });
 await cp(path.join(repo, 'extension'), extension, { recursive: true });
@@ -77,14 +86,19 @@ assert.ok(sw.includes("const HOST = 'com.wcu.computer_use';"));
 assert.ok(sw.includes('const USER_STOP_MS = 10000;'));
 await writeFile(path.join(extension, 'sw.js'), sw.replace("const HOST = 'com.wcu.computer_use';", `const HOST = '${HOST}';`).replace('const USER_STOP_MS = 10000;', 'const USER_STOP_MS = 1500;'));
 const manifestFile = path.join(extension, 'manifest.json');
-const { key, version: shipped } = JSON.parse(await readFile(manifestFile, 'utf8'));
+const shippedManifest = await readFile(manifestFile, 'utf8');
+const { key, version: shipped } = JSON.parse(shippedManifest);
+// Use a known previous manifest to exercise the real popup's manual update path.
+const running = '0.1.4';
+assert.notEqual(running, shipped);
+await writeFile(manifestFile, JSON.stringify({ ...JSON.parse(shippedManifest), version: running }));
 const id = [...createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex').slice(0, 32)].map(c => String.fromCharCode(97 + parseInt(c, 16))).join('');
 
 const pipe = `\\\\.\\pipe\\wcu-extension-test-${randomBytes(6).toString('hex')}`;
 const secretFile = path.join(host, 'secret');
 await writeFile(secretFile, randomBytes(32));
 await cp(path.join(repo, 'extension-host', 'host.mjs'), path.join(host, 'host.mjs'));
-await writeFile(path.join(host, 'host-config.json'), JSON.stringify({ pipe, secretFile, extensionDir: extension }));
+await writeFile(path.join(host, 'host-config.json'), JSON.stringify({ pipe, secretFile }));
 await writeFile(path.join(host, 'host.cmd'), `@"${process.execPath}" "%~dp0host.mjs" %*\r\n`);
 // The host the plugin prefers: compiled from browser-host.cs with the Windows
 // csc. Without csc the Node host stands in, as it does for the plugin.
@@ -134,13 +148,13 @@ const upload = path.join(root, 'note.txt');
 await writeFile(upload, 'extension upload');
 
 const stateFile = path.join(root, 'control', 'browser-extension.json'), seenFile = path.join(host, 'seen.json');
-// Connect browser is on as well, and "the user's Edge" has remote debugging
+// Connect browser is on as well, and "the user's browser" has remote debugging
 // on (a DevToolsActivePort in a temporary LOCALAPPDATA): the extension's
 // connection must be the only one offered.
 const fakeLocal = path.join(root, 'local');
-await mkdir(path.join(fakeLocal, 'Microsoft', 'Edge', 'User Data'), { recursive: true });
-await writeFile(path.join(fakeLocal, 'Microsoft', 'Edge', 'User Data', 'DevToolsActivePort'), '9\n/devtools/browser/00000000-0000-0000-0000-000000000000\n');
-const laneEnv = { ...process.env, WCU_BROWSER_APP: 'edge', WCU_BROWSER_ATTACH_USER: '1', LOCALAPPDATA: fakeLocal, WCU_BROWSER_EXTENSION_PIPE: pipe, WCU_BROWSER_EXTENSION_SECRET_FILE: secretFile,
+await mkdir(path.join(fakeLocal, ...vendor, 'User Data'), { recursive: true });
+await writeFile(path.join(fakeLocal, ...vendor, 'User Data', 'DevToolsActivePort'), '9\n/devtools/browser/00000000-0000-0000-0000-000000000000\n');
+const laneEnv = { ...process.env, WCU_BROWSER_APP: app, WCU_BROWSER_ATTACH_USER: '1', LOCALAPPDATA: fakeLocal, WCU_BROWSER_EXTENSION_PIPE: pipe, WCU_BROWSER_EXTENSION_SECRET_FILE: secretFile,
   WCU_BROWSER_EXTENSION_STATE_FILE: stateFile, WCU_BROWSER_EXTENSION_SEEN_FILE: seenFile,
   WCU_USER_TABS_FILE: path.join(root, 'user-tabs.json'), WCU_ALLOWED_UPLOAD_ROOTS: root };
 delete laneEnv.WCU_BROWSER_CDP_URL;
@@ -149,9 +163,9 @@ const newLane = () => { const lane = new BrowserLane({ env: laneEnv }); lane.onU
 let lane = newLane();
 // The test's own DevTools port reaches the extension's service worker (for
 // Stop in the popup); the lane never uses it.
-const launchEdge = () => launchTestChromium(edge, ['--headless=new', `--user-data-dir=${profile}`, `--load-extension=${extension}`, '--remote-debugging-port=0',
+const launchBrowser = () => launchTestChromium(executable, ['--headless=new', `--user-data-dir=${profile}`, `--load-extension=${extension}`, '--remote-debugging-port=0',
   '--no-first-run', '--no-default-browser-check', '--disable-sync', url]);
-let browserProcess = launchEdge();
+let browserProcess = launchBrowser();
 const listed = async () => (await lane.annotateWindows({ windows: [] })).browserLane.browsers.find(item => item.source === 'extension');
 const waitFor = async (check, ms = 20000) => {
   for (const until = Date.now() + ms; Date.now() < until; await new Promise(r => setTimeout(r, 200))) { const value = await check(); if (value) return value; }
@@ -337,11 +351,17 @@ async function verifyIconRecovery(observer, endWork, maxMs) {
   return Date.now() - start;
 }
 
-const report = { edge, root };
+const report = { executable, root };
 let tools;
 try {
   let start = Date.now();
-  const entry = await waitFor(async () => { const item = await listed(); return item?.tabs.some(tab => tab.title === 'Extension fixture') && item; });
+  const entry = await waitFor(async () => { const item = await listed(); return item?.tabs.some(tab => tab.title === 'Extension fixture') && item; }).catch(async error => {
+    const probe = await devtools();
+    try {
+      const status = await probe.worker('({state, allowed, hostError, product:product(), brands:navigator.userAgentData?.brands})');
+      throw new Error(`${app} extension did not list the fixture tab: ${JSON.stringify(status)}`, { cause: error });
+    } finally { probe.close(); }
+  });
   report.connectedMs = Date.now() - start;
   assert.equal(entry.status, 'connected');
   assert.equal(entry.connect, undefined, 'An extension browser needs no connect handle');
@@ -395,15 +415,21 @@ try {
   const tab = newPage.meta.opened;
   assert.equal(tab.browser, entry.id, 'A plain new-tab uses the browser the extension connected');
   const lanes = (await lane.annotateWindows({ windows: [] })).browserLane;
-  assert.deepEqual(lanes.browsers.filter(item => item.source === 'user'), [], 'The same Edge is not offered again for remote debugging');
-  assert.match(lanes.attachUser.instruction, /Computer Use MCP extension|browser extension/i);
+  const candidates = lanes.browsers.filter(item => item.source === 'user');
+  assert.match(lanes.attachUser.instruction, expectedExtension === app ? /Computer Use MCP extension|browser extension/i : /allow remote debugging/i);
   const candidate = await lane.userCandidate();
-  assert.equal(candidate?.app, 'edge');
-  await assert.rejects(lane.run('set_value', { elementId: `${candidate.key}:connect`, value: 'connect' }, {}), /already connected through the Computer Use MCP extension/, 'No Allow prompt for a browser the extension serves');
+  assert.equal(candidate?.app, app);
+  if (expectedExtension === app) {
+    assert.deepEqual(candidates, [], 'The same browser is not offered again for remote debugging');
+    await assert.rejects(lane.run('set_value', { elementId: `${candidate.key}:connect`, value: 'connect' }, {}), /already connected through the Computer Use MCP extension/, 'No Allow prompt for a browser the extension serves');
+  } else {
+    assert.deepEqual(candidates.map(item => item.id), [candidate.key], 'A separate regular Chrome profile stays available alongside Chromium');
+    assert.notEqual(candidate.key, entry.id);
+  }
 
   // The settings page's files: connected now, and seen.
-  assert.deepEqual(readJson(stateFile)?.browsers.map(item => item.app), ['edge']);
-  assert.equal(readJson(seenFile)?.edge?.extensionVersion, shipped);
+  assert.deepEqual(readJson(stateFile)?.browsers.map(item => item.app), [expectedExtension]);
+  assert.equal(readJson(seenFile)?.[expectedExtension]?.extensionVersion, running);
 
   let page = await waitFor(async () => {
     const current = pageText(await lane.run('snapshot', { browserTab: tab.id }, {}));
@@ -508,16 +534,16 @@ try {
   const after = (await listed()).tabs.find(item => item.title === 'Extension fixture');
   await assert.rejects(lane.run('snapshot', { browserTab: after.id }, { policyApproved: true }), /TAB_APPROVAL_REQUIRED/);
 
-  // A server reconnect alone cannot detect Edge disabling an unpacked
+  // A server reconnect alone cannot detect a browser disabling an unpacked
   // extension at the next browser startup. Reopen the very same profile.
   await clickToolbarControl(tools, 'scope-apply', 'always');
-  await enableTestExtensionDevelopment(tools.send);
+  if (app === 'edge') await enableTestExtensionDevelopment(tools.send);
   const exited = once(browserProcess, 'exit', { signal: AbortSignal.timeout(15000) });
   await tools.send('Browser.close');
   assert.equal((await exited)[0], 0);
   tools.close();
   await waitFor(async () => !(await listed()));
-  browserProcess = launchEdge();
+  browserProcess = launchBrowser();
   const reopened = await waitFor(async () => {
     const item = await listed();
     return item?.tabs.some(tab => tab.title === 'Extension fixture') && item;
@@ -529,18 +555,17 @@ try {
   await clickToolbarControl(tools, 'scope-apply', 'tab');
   await assert.rejects(lane.run('snapshot', { browserTab: reopenedTab.id }, {}), /TAB_APPROVAL_REQUIRED/);
 
-  // A plugin update brings a newer copy of the extension: the unpacked
-  // extension reloads itself from it after automation releases the tabs.
-  assert.equal(await tools.worker('chrome.management.getSelf().then(self => self.installType)'), 'development');
-  const bumped = shipped.replace(/\d+$/, n => String(Number(n) + 1));
-  await writeFile(manifestFile, (await readFile(manifestFile, 'utf8')).replace(`"version": "${shipped}"`, `"version": "${bumped}"`));
+  // Replacing files must not reload a live worker behind the user's back.
+  assert.equal(await tools.worker('chrome.runtime.getManifest().version'), running);
+  await writeFile(manifestFile, shippedManifest);
   lane.close();
   lane = newLane();
-  start = Date.now();
-  await waitFor(() => readJson(stateFile)?.browsers?.[0]?.extensionVersion === bumped, 30000);
-  report.selfUpdateMs = Date.now() - start;
-  const updated = await waitFor(async () => { const item = await listed(); return item?.tabs.some(item2 => item2.title === 'Extension fixture') && item; });
-  assert.equal(updated.id, entry.id, 'The reloaded extension keeps the browser id');
+  const updated = await waitFor(async () => { const item = await listed(); return item?.tabs.some(t => t.title === 'Extension fixture') && item; });
+  assert.equal(updated.id, entry.id);
+  // An idle worker and a new connection must not apply a staged update.
+  await clickToolbarControl(tools, 'defer-extension-update');
+  assert.equal(await tools.worker('chrome.runtime.getManifest().version'), running);
+  assert.equal(readJson(stateFile).browsers[0].extensionVersion, running);
 
   // Stop in the popup: the plugin stops the turn, and a call right after is refused.
   const workingUrl = new URL('/second?toolbar-stop', url).href;
@@ -562,7 +587,7 @@ try {
   lane.close(); lane = null;
   const { McpTestClient } = await import('./mcp-test-client.mjs');
   const serverFixture = await browserFixture(process.env.WCU_TEST_DIRECT_ADAPTER === '0' ? 'auto' : 'off', {
-    LOCALAPPDATA: fakeLocal, WCU_BROWSER_APP: 'edge',
+    LOCALAPPDATA: fakeLocal, WCU_BROWSER_APP: app,
     WCU_SETTINGS_JSON: JSON.stringify({ browserExtension: true }), WCU_BROWSER_EXTENSION_SETUP: '0',
     WCU_BROWSER_EXTENSION_PIPE: pipe, WCU_BROWSER_EXTENSION_SECRET_FILE: secretFile,
     WCU_BROWSER_EXTENSION_STATE_FILE: stateFile, WCU_BROWSER_EXTENSION_SEEN_FILE: seenFile,
@@ -603,10 +628,10 @@ try {
   }
   report.serverStop = true;
   report.passed = true;
-  console.log(JSON.stringify({ passed: true, host: program, listedWithoutPrompt: true, approvalStillAsked: true, crossSiteFrame: true, trustedClick: true, typing: true, dialog: true,
-    screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, selfUpdate: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
+  console.log(JSON.stringify({ passed: true, app: expectedExtension, host: program, listedWithoutPrompt: true, approvalStillAsked: true, crossSiteFrame: true, trustedClick: true, typing: true, dialog: true,
+    screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, noAutomaticReload: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
     siteScope: true, parallelExistingTabs: true, crossOriginScope: true, sessionScope: true, persistedScope: true, scopeRevoked: true,
-    reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs, selfUpdateMs: report.selfUpdateMs }));
+    reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs, manualReloadPending: true }));
 } finally {
   tools?.close();
   lane?.close();

@@ -843,8 +843,6 @@
     "indicatorStopHint": "indicator.stopHint",
     "indicatorPosition": "indicator.position",
     "stopShortcut": "control.stopShortcut",
-    "updateCheck": "update.check",
-    "autoUpdate": "update.auto",
     "learningMode": "learning.mode",
     "learningFrequency": "learning.frequency"
   },
@@ -943,8 +941,6 @@
     "indicatorStopHint": {"draft": true, "type": "boolean", "default": true},
     "indicatorPosition": {"draft": true, "type": "enum", "values": ["top", "bottom"], "default": "top"},
     "stopShortcut": {"draft": true, "type": "shortcut", "default": ""},
-    "updateCheck": {"draft": true, "type": "boolean", "default": true},
-    "autoUpdate": {"draft": true, "type": "boolean", "default": false},
     "learningMode": {"draft": true, "type": "enum", "values": ["off", "auto"], "default": "off"},
     "learningFrequency": {"draft": true, "type": "enum", "values": ["daily", "weekly", "tasks20"], "default": "weekly"},
     "previewToken": {"draft": false, "type": "integer", "min": 0, "max": 9007199254740991, "default": 0, "command": true}
@@ -1191,8 +1187,6 @@
       "legacyKey": "indicatorPosition"
     },
     "control.stopShortcut": {"path": "control.stopShortcut", "draft": true, "type": "shortcut", "default": "", "legacyKey": "stopShortcut"},
-    "update.check": {"path": "update.check", "draft": true, "type": "boolean", "default": true, "legacyKey": "updateCheck"},
-    "update.auto": {"path": "update.auto", "draft": true, "type": "boolean", "default": false, "legacyKey": "autoUpdate"},
     "learning.mode": {
       "path": "learning.mode",
       "draft": true,
@@ -1369,8 +1363,6 @@
     "CFG-044": "indicatorStopHint",
     "CFG-046": "indicatorPosition",
     "CFG-048": "stopShortcut",
-    "CFG-049": "updateCheck",
-    "CFG-050": "autoUpdate",
     "CFG-051": "learningMode",
     "CFG-052": "learningFrequency",
     "CFG-055": "previewToken",
@@ -1484,7 +1476,6 @@
     "WCU_TEST_LEGACY_BACKEND",
     "WCU_TEST_NATIVE_FIXTURE",
     "WCU_TEST_UIA_TRACE",
-    "WCU_UPDATE_OFFLINE",
     "WCU_VISION_ENABLED",
     "WCU_VISUAL_CONTROLS"
   ],
@@ -1641,7 +1632,6 @@
     "C-186": {"title": "排障信息", "file": "mcp/diagnostics.mjs", "marker": "diagnostic"},
     "C-187": {"title": "扩展存储检查", "file": "scripts/check-extension-storage.ps1", "marker": "extension"},
     "C-188": {"title": "图形设置", "file": "mcp/management-ui.mjs", "marker": "validateUiConfigField"},
-    "C-189": {"title": "更新管理", "file": "mcp/npm-update.mjs", "marker": "checkStandaloneUpdate"},
     "C-190": {"title": "构建与发布检查", "file": "scripts/check-build.mjs", "marker": "REQUIRED_NATIVE_DLLS"},
     "C-191": {"title": "许可清单", "file": "THIRD_PARTY.md", "marker": "license"}
   }

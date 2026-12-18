@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -13,7 +13,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { resolveDataPaths } from '../../../mcp/data-paths.mjs';
 import { CONFIG_PATHS } from '../../../mcp/settings-schema.mjs';
 import { appendTrace, readLearningState, readApp } from '../../../mcp/experience.mjs';
-import { acquireUpdateLock } from '../../../mcp/update-guard.mjs';
 import { McpTestClient } from '../../mcp-test-client.mjs';
 import { REPO_ROOT, hashFileSha256, packTarballTo, runSubprocess } from './gate-lib.mjs';
 import { startHttpFixture } from './http-fixture.mjs';
@@ -73,7 +72,7 @@ function cliCommand(cli, env, args) {
 }
 
 async function startUi(cli, env) {
-  const child = spawn(process.execPath, [cli, 'ui', '--port', '0', '--locale', 'zh', '--offline'], {
+  const child = spawn(process.execPath, [cli, 'ui', '--port', '0', '--locale', 'zh'], {
     cwd: env.WCU_DATA_DIR, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const exited = once(child, 'close');
@@ -145,84 +144,6 @@ async function listen(handle) {
   await once(server, 'listening');
   return { url: `http://127.0.0.1:${server.address().port}`,
     close: () => new Promise(resolve => server.close(resolve)) };
-}
-
-async function makeManagedInstall(dir, version) {
-  await mkdir(path.join(dir, 'mcp'), { recursive: true });
-  await writeJson(path.join(dir, 'package.json'), { name: '@xshu/computer-use-mcp', version, repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' });
-  await writeFile(path.join(dir, 'mcp', 'marker.txt'), version);
-}
-
-async function verifyUpdate(cli, dir) {
-  const env = await fixtureEnv(dir);
-  const install = path.join(dir, 'managed');
-  const packageRoot = path.join(dir, 'mirror');
-  const archive = path.join(dir, 'mirror.tgz');
-  await makeManagedInstall(install, '0.1.0');
-  await makeManagedInstall(path.join(packageRoot, 'package'), '0.2.0');
-  const tar = runSubprocess(tarCommand, ['-czf', archive, '-C', packageRoot, 'package']);
-  assert.ok(tar.ok, tar.stderr);
-  const bytes = await readFile(archive);
-  const integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-  const requests = [];
-  const down = [];
-  for (const status of [503, 502]) {
-    down.push(await listen((req, res) => { requests.push([status, req.url]); res.writeHead(status).end(); }));
-  }
-  const mirror = await listen((req, res) => {
-    requests.push([200, req.url]);
-    if (req.url === '/%40xshu%2Fcomputer-use-mcp/latest') {
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-        name: '@xshu/computer-use-mcp', version: '0.2.0', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git', dist: { integrity, tarball: mirror.url + '/release.tgz' },
-      }));
-    } else if (req.url === '/release.tgz') res.writeHead(200).end(bytes);
-    else res.writeHead(404).end();
-  });
-  const registryArgs = ['--registries', [...down, mirror].map(item => item.url).join(',')];
-  const args = ['update', '--install-dir', install, ...registryArgs];
-  try {
-    const auto = await captureCommand(cli, env, [...args, '--auto']);
-    assert.equal(auto.reason, 'disabled_by_config');
-    assert.equal(auto.scheduled, false);
-    assert.deepEqual(requests, []);
-    const staged = await captureCommand(cli, env, [...args, '--stage']);
-    assert.equal(staged.staged, true);
-    const status = cliCommand(cli, env, [...args, '--status']);
-    assert.equal(status.staged?.version, '0.2.0');
-    assert.match(status.staged.contentDigest, /^[a-f0-9]{64}$/);
-    assert.deepEqual(requests.filter(([, url]) => url.endsWith('/latest')).map(([code]) => code), [503, 502, 200]);
-    assert.equal(requests.filter(([, url]) => url === '/release.tgz').length, 1);
-    const lock = acquireUpdateLock(install);
-    try { await captureCommand(cli, env, [...args, '--apply', '--from-staged', '--offline'], /UPDATE_LOCKED/); }
-    finally { lock.release(); }
-    const count = requests.length;
-    assert.equal((await captureCommand(cli, env, [...args, '--apply', '--from-staged', '--offline'])).installedVersion, '0.2.0');
-    assert.equal(await readFile(path.join(install, 'mcp', 'marker.txt'), 'utf8'), '0.2.0');
-    assert.equal((await captureCommand(cli, env, [...args, '--rollback', '--offline'])).restoredVersion, '0.1.0');
-    assert.equal(await readFile(path.join(install, 'mcp', 'marker.txt'), 'utf8'), '0.1.0');
-    assert.equal(requests.length, count);
-    return { mirrors: [503, 502, 200], staged: true, locked: true, offlineRollback: true, autoNetworkRequests: 0 };
-  } finally { await Promise.all([...down, mirror].map(server => server.close())); }
-}
-
-// A child doing loopback I/O must leave this process free to service the fixture.
-async function captureCommand(cli, env, args, expectedError) {
-  const child = spawn(process.execPath, [cli, ...args], { cwd: env.WCU_DATA_DIR, env, windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'] });
-  let stdout = '', stderr = '';
-  child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
-  const timer = setTimeout(() => child.kill(), 25000);
-  try {
-    const [code] = await once(child, 'close');
-    if (expectedError) {
-      assert.notEqual(code, 0);
-      assert.match(stderr + stdout, expectedError);
-      return;
-    }
-    assert.equal(code, 0, `${args.join(' ')}: ${stderr || stdout}`);
-    return JSON.parse(stdout);
-  } finally { clearTimeout(timer); }
 }
 
 function modernParams(params, sampling = true) {
@@ -558,7 +479,6 @@ async function run() {
           sampledReview: await verifySampledReview(pkg, dir('sampled-review')),
           httpLegacy: await verifyHttp(pkg, dir('http-legacy'), 'legacy'),
           ui: await verifyUi(cli, dir('ui'), model.url + '/summary'),
-          update: await verifyUpdate(cli, dir('update')),
         };
         if (sdkRoots) {
           checks[label].stdioModern = await verifyStdio(sdkRoots[label], dir('stdio-modern'), 'modern');

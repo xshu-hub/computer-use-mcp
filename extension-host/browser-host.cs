@@ -9,7 +9,7 @@
 // nonces, and the server's proof is checked before anything from the pipe
 // reaches the extension. While the server is not running it retries every 2 s
 // and says so. Configuration: host-config.json beside the program,
-// { pipe, secretFile, extensionDir }. C# 5: the Windows compiler is that old.
+// { pipe, secretFile }. C# 5: the Windows compiler is that old.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -36,7 +36,7 @@ static class BrowserHost {
   const int DiagLogKeepLines = 40;
   const int DiagLogMaxLineChars = 512;
   static Stream stdout;
-  static string hostDir, pipeName, secretFile, extensionDir;
+  static string hostDir, pipeName, secretFile;
   static volatile string extensionHello;
   static StreamWriter pipeWriter;
   static volatile bool ready;
@@ -73,7 +73,6 @@ static class BrowserHost {
       pipeName = pipe.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? pipe.Substring(prefix.Length) : pipe;
       if (string.IsNullOrEmpty(pipeName)) throw new FormatException();
       secretFile = secret;
-      extensionDir = GetString(config, "extensionDir");
       return true;
     } catch (Exception ex) {
       string errCode; int win32;
@@ -142,8 +141,6 @@ static class BrowserHost {
     if (reason != null) message["reason"] = reason;
     if (errorCode != null) message["errorCode"] = errorCode;
     if (win32Error > 0) message["win32Error"] = win32Error;
-    string version = ShippedVersion();
-    if (version != null) message["extensionVersion"] = version;
     ToExtension(Json.Serialize(message));
   }
 
@@ -155,14 +152,6 @@ static class BrowserHost {
   static void ReportWaiting(string stage, string reason, string errorCode, int win32Error) {
     RecordDiagnostic("waiting", stage, reason, errorCode, win32Error);
     State("waiting", stage, reason, errorCode, win32Error);
-  }
-
-  static string ShippedVersion() {
-    if (string.IsNullOrEmpty(extensionDir)) return null;
-    try {
-      var manifest = Json.DeserializeObject(File.ReadAllText(Path.Combine(extensionDir, "manifest.json"), Utf8)) as Dictionary<string, object>;
-      return GetString(manifest, "version");
-    } catch (Exception) { return null; }
   }
 
   // Same as handshakeMac in mcp/browser-extension.mjs: each side signs both

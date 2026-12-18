@@ -1,7 +1,6 @@
 // Standalone CLI command module for the loopback Management UI (M2/M3 D2, contracts-m2 §1/§5, C-188).
 // Supports:
-//   cu-mcp ui [--host 127.0.0.1|::1|localhost] [--port 0..65535] [--locale en|zh] [--install-dir <dir>] [--offline]
-import path from 'node:path';
+//   cu-mcp ui [--host 127.0.0.1|::1|localhost] [--port 0..65535] [--locale en|zh]
 import { createLocalUiServer, normalizeUiLocale } from '../management-ui.mjs';
 
 function cliError(code, message, status = 400) {
@@ -45,15 +44,6 @@ export async function run({
     ? normalizeUiLocale(flags.locale, { strict: true })
     : normalizeUiLocale(env.WCU_LOCALE || Intl.DateTimeFormat().resolvedOptions().locale);
 
-  const updateOptions = (flags['install-dir'] || flags.offline)
-    ? {
-      ...(typeof flags['install-dir'] === 'string' && flags['install-dir'].trim()
-        ? { installDir: path.resolve(flags['install-dir'].trim()) }
-        : {}),
-      ...(flags.offline ? { offline: true } : {}),
-    }
-    : null;
-
   const ui = await createLocalUiServer({
     managementService,
     startup,
@@ -64,7 +54,6 @@ export async function run({
     signal,
     env,
     identity,
-    updateOptions,
   });
 
   return {

@@ -315,6 +315,7 @@ function normalizeStringList(items, { trim = true, dedupe = true } = {}) {
 
 // An obsolete lock must not invalidate the other locks in an existing policy.
 const RETIRED_LOCK_PATHS = new Set([
+  'update.check', 'update.auto', 'updateCheck', 'autoUpdate',
   'indicator.text', 'indicator.idleMs', 'indicatorText', 'indicatorIdleMs',
   'guard.hostPid', 'guard.hostExecutable', 'llm.maxTokens', 'llm.timeoutMs',
   'concurrency.maxTabsPerSession', 'concurrency.maxTotalTabs', 'concurrency.maxBrowserProcesses',
@@ -322,6 +323,32 @@ const RETIRED_LOCK_PATHS = new Set([
   'concurrency.browserSessionIdleMs', 'concurrency.desktopQueueTimeoutMs',
   'concurrency.desktopMaxWaiters', 'concurrency.brokerMode',
 ]);
+
+// Explicit installation can clean an older file. Do not normalize or re-serialize
+// unrelated preferences, including administrator-defined sections.
+export function removeRetiredSettings(raw) {
+  let changed = false;
+  for (const key of RETIRED_LOCK_PATHS) {
+    const [group, field] = key.split('.');
+    if (field && raw[group] && Object.hasOwn(raw[group], field)) {
+      delete raw[group][field];
+      changed = true;
+    }
+    if (Object.hasOwn(raw, key)) { delete raw[key]; changed = true; }
+  }
+  if (raw.update && typeof raw.update === 'object' && !Array.isArray(raw.update) && !Object.keys(raw.update).length) {
+    delete raw.update;
+    changed = true;
+  }
+  if (raw.learning?.mode === 'explicit') { raw.learning.mode = 'off'; changed = true; }
+  if (raw.learningMode === 'explicit') { raw.learningMode = 'off'; changed = true; }
+  const locks = raw.policy?.lockedSettings;
+  if (Array.isArray(locks)) {
+    const active = locks.filter(key => typeof key !== 'string' || !RETIRED_LOCK_PATHS.has(key.replace(/^config\./, '')));
+    if (active.length !== locks.length) { raw.policy.lockedSettings = active; changed = true; }
+  }
+  return changed;
+}
 
 // Convert flat or nested config input into a validated canonical nested config object.
 export function normalizeConfig(input = {}, { defaultDesktopTarget = 'quiet', preserveAutoPreset = false } = {}) {
@@ -538,14 +565,19 @@ export function buildServerInstructions(settings = {}, allowed = enabledToolsFor
   const officeInstructions = computerUseEnabled && allowedSet.has('launch_app')
     ? 'Office edits that need real keys: if foreground input is allowed, open a separate copy with launch_app desktop:"current", preserve unsaved work on the hidden desktop, and verify the saved file.'
     : '';
+  const targetInstructions = [
+    browserEnabled && allowedSet.has('accessibility_tree') && 'Read page contents with accessibility_tree({browserTab}), never read or an empty batch.',
+    computerUseEnabled && allowedSet.has('list_windows') && 'For Windows, copy the id from list_windows as windowId on every call. Refresh the list if a target closes.',
+  ].filter(Boolean).join(' ');
   const learningInstructions = allowedSet.has('batch') ? [
+    normalized.learningMode === 'auto' ? 'Each batch requires exactly one of steps, testCase, experience. For saving a note use batch({browserTab,experience:{operation:"save",kind:"do",note:"..."}}).' : 'Each batch requires steps or testCase.',
     normalized.learningMode === 'auto' && 'When the goal has an observable result, finish with a batch expect for that result. Never infer success from a click or closing a window.',
     'Find workflows with batch testCase.operation=list or show. These work without Resources or Prompts. The learned-recall prompt/resource is optional.',
     normalized.learningMode !== 'off' && 'For notes use batch experience.operation=list. For list or recent put only operation inside experience and the target on batch. Use batch experience.operation=recent only for authorized redacted actions. Results enter conversation history. Never save private data or reconstruct unseen manual steps.',
     browserEnabled && 'When asked to watch a demonstration ("看我做一遍"), record one authorized tab with batch testCase.operation=start_record in a dedicated browser or compatible extension. Save only after explicit confirmation.',
   ].filter(Boolean).join(' ') : '';
-  const availability = 'Use the tools advertised by tools/list. With lazy loading, enable allowed tools first. If a required tool is disabled, explain the limitation. Stop on user cancellation or refusal.';
+  const availability = 'Use your host tool discovery to check exact cu-mcp names before calling them. cu-mcp has no search or read method. With lazy loading, enable allowed tools first. If a required tool is disabled, explain the limitation. Stop on user cancellation or refusal.';
   const verification = 'Check each tool result including nested errors. actionStatus applies to one action: executed means dispatched, verified means observed, uncertain needs readback, failed means an error. Verify the expected effect with a fresh observation or condition wait before claiming success. Never repeat a submission to resolve uncertainty. Report failed checks and unverified effects separately.';
-  const parts = [isManagementOnly ? capabilityInstructions : '', availability, verification, routingInstructions, workspaceInstructions, observeInstructions, desktopInstructions, officeInstructions, learningInstructions, taskInstructions].filter(Boolean);
+  const parts = [isManagementOnly ? capabilityInstructions : '', availability, verification, routingInstructions, workspaceInstructions, observeInstructions, desktopInstructions, officeInstructions, targetInstructions, learningInstructions, taskInstructions].filter(Boolean);
   return parts.length ? parts.join('\n\n') : undefined;
 }

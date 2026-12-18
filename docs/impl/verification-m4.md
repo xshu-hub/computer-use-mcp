@@ -14,16 +14,16 @@
 
 共享连接示例使用固定任务，无需模型。真实模型宿主测试位于 `test/m4/host/codex.mjs`，另需明确授权和隔离的研究目录。客户端是否支持并行调度 和传递工作区仍取决于实际宿主。
 
-## 本地打包与恢复
+## 本地打包与安装
 
-在仓库根目录运行以下 PowerShell 命令。测试将本次生成的包安装到临时目录，替换和回滚操作使用本地夹具。
+在仓库根目录运行以下 PowerShell 命令。测试将本次生成的包安装到临时目录，验证 CLI 启动与安装结果。
 
 ```powershell
 npm run check:pack
 $archive = npm pack --silent --ignore-scripts --pack-destination $env:TEMP
 $file = Join-Path $env:TEMP $archive
 npm run test:smoke -- $file
-node test/m4/package-update.mjs $file
+node test/m4/package-install.mjs $file
 ```
 
 ## 实机证据
@@ -32,7 +32,7 @@ node test/m4/package-update.mjs $file
 
 `test/live/native-overlay.mjs` 检查预览与保存。带 `--live` 的 `test/live/native-overlay-input.mjs` 会在独享会话中模拟键鼠输入，检查拖动、点击穿透、快捷键恢复与取消。两者都要求显式开启实机测试，并需将结果附在对应的人工验收记录中。
 
-遵循 [M2 / M3 实机清单](verification-m2m3.md)的授权和清理要求。`M3-LIVE-BIDI` 在独享测试环境执行自动化场景，其余八项各自需要一份人工观测清单。以本机管理页和更新检查为例，先执行以下命令生成空白清单。
+遵循 [M2 / M3 实机清单](verification-m2m3.md)的授权和清理要求。`M3-LIVE-BIDI` 在独享测试环境执行自动化场景，其余八项各自需要一份人工观测清单。以本机管理页和浮窗预览为例，先执行以下命令生成空白清单。
 
 ```powershell
 node test/live/evidence.mjs M3-LIVE-OPS manifest.json

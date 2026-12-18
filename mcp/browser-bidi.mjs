@@ -153,19 +153,35 @@ export class BidiConnection {
     socket.addEventListener('close', () => this.fail(new Error('BROWSER_DISCONNECTED: BiDi socket closed')));
     socket.addEventListener('error', () => this.fail(new Error('BROWSER_DISCONNECTED: BiDi socket error')));
   }
-  static async open(url, { timeoutMs = 5000, trace, WebSocketImpl = WebSocket } = {}) {
+  static async open(url, { timeoutMs = 5000, trace, WebSocketImpl = WebSocket, canRetry = () => true } = {}) {
     const parsed = new URL(url);
     if (parsed.protocol !== 'ws:' || !['127.0.0.1', '[::1]', 'localhost'].includes(parsed.hostname) || parsed.username || parsed.password || parsed.hash) fail('BROWSER_ENDPOINT', 'loopback ws endpoint without credentials or fragment required');
     if (parsed.pathname === '/') parsed.pathname = '/session';
-    const socket = new WebSocketImpl(parsed.href);
-    const connection = new BidiConnection(socket, trace);
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { connection.close(); reject(new Error('BROWSER_TIMEOUT: BiDi WebSocket open')); }, timeoutMs);
-      const finish = (error) => { clearTimeout(timer); error ? reject(error) : resolve(); };
-      socket.addEventListener('open', () => finish(), { once: true });
-      socket.addEventListener('error', () => finish(new Error('BROWSER_DISCONNECTED: BiDi upgrade failed')), { once: true });
-    });
-    return connection;
+    // A local endpoint may briefly reject a new upgrade during handoff.
+    // Retry only the handshake, before session.new or any page command.
+    const deadline = performance.now() + timeoutMs;
+    for (let attempt = 0; ; attempt++) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) fail('BROWSER_TIMEOUT', 'BiDi WebSocket open');
+      const socket = new WebSocketImpl(parsed.href);
+      const connection = new BidiConnection(socket, trace);
+      const opened = await new Promise(resolve => {
+        const timer = setTimeout(() => finish('timeout'), remaining);
+        const finish = event => {
+          clearTimeout(timer);
+          for (const type of ['open', 'close', 'error']) socket.removeEventListener(type, finish);
+          resolve(event.type ?? event);
+        };
+        for (const type of ['open', 'close', 'error']) socket.addEventListener(type, finish);
+      });
+      if (opened === 'open') return connection;
+      connection.close();
+      if (opened === 'timeout') fail('BROWSER_TIMEOUT', 'BiDi WebSocket open');
+      if (attempt || deadline - performance.now() <= 150 || !canRetry()) fail('BROWSER_DISCONNECTED', 'BiDi upgrade failed');
+      trace?.('retryUpgrade', { attempt: 2 });
+      await delay(150);
+      if (!canRetry()) fail('BROWSER_DISCONNECTED', 'BiDi upgrade cancelled');
+    }
   }
   receive(data) {
     let message;
@@ -707,9 +723,10 @@ export class BidiBrowserLane {
       const disposable = !endpoint && this.env.WCU_BROWSER_SIGNIN !== '1';
       // A single recovery budget covers both stages of a shared cold start.
       // Another caller may still need it after the first waiter cancelled.
-      const canRestart = () => allowRestart && disposable && !this.stopping &&
+      const hasWaiter = () => !this.stopping &&
         [...this.launchWaiters].some(({ request: current }) =>
           !current?.cancelled && !current?.signal?.aborted && Date.now() < (current?.deadlineAt ?? Infinity));
+      const canRestart = () => allowRestart && disposable && hasWaiter();
       if (!endpoint) {
         if (this.env.WCU_BROWSER_SIGNIN === '1' && this.env.WCU_BROWSER_SIGNIN_MODE === 'allowlist') {
           fail('BROWSER_SIGNIN_ALLOWLIST_UNSUPPORTED_IN_FIREFOX', 'Site-selected Keep sign-ins (allowlist) is only supported on Chromium browsers (Chrome, Edge, or custom Chromium); choose Chrome or Edge, or switch Keep sign-ins scope to All sites / turn Keep sign-ins off.');
@@ -737,7 +754,7 @@ export class BidiBrowserLane {
         endpoint = this.owned.endpoint;
       }
       try {
-        const openOpts = { trace: this.trace, ...(this.webSocketImpl ? { WebSocketImpl: this.webSocketImpl } : {}) };
+        const openOpts = { trace: this.trace, canRetry: hasWaiter, ...(this.webSocketImpl ? { WebSocketImpl: this.webSocketImpl } : {}) };
         const connection = await BidiConnection.open(endpoint, openOpts);
         this.connection = connection;
         const startSession = unhandledPromptBehavior => connection.send('session.new', { capabilities: { alwaysMatch: { unhandledPromptBehavior } } });

@@ -60,6 +60,41 @@ await test('loopback restriction and endpoint /session normalization', async () 
   class OpeningSocket extends FakeSocket { constructor(url) { super(); assert.equal(url, 'ws://127.0.0.1:1234/session'); queueMicrotask(() => this.dispatchEvent(new Event('open'))); } }
   const c = await BidiConnection.open('ws://127.0.0.1:1234', { WebSocketImpl: OpeningSocket }); c.close();
 });
+await test('BiDi retries only a failed upgrade, once within the original budget, before any command', async () => {
+  const endpoint = 'ws://127.0.0.1:7777';
+  const sockets = [];
+  class Handshake extends FakeSocket {
+    constructor(url) {
+      super();
+      assert.equal(url, endpoint + '/session');
+      sockets.push(this);
+      queueMicrotask(() => this.dispatchEvent(new Event(sockets.length === 1 ? 'error' : 'open')));
+    }
+  }
+  const connection = await BidiConnection.open(endpoint, { WebSocketImpl: Handshake });
+  assert.equal(sockets.length, 2);
+  assert.equal(sockets[0].closed, true);
+  assert.deepEqual(sockets[0].sent, []);
+  const pending = connection.send('session.new');
+  sockets[1].close();
+  await assert.rejects(pending, /BROWSER_DISCONNECTED/);
+  assert.equal(sockets[1].sent.length, 1);
+  assert.equal(sockets.length, 2);
+
+  class Closed extends FakeSocket {
+    constructor() {
+      super();
+      sockets.push(this);
+      queueMicrotask(() => this.close());
+    }
+  }
+  for (const [opts, count] of [[{}, 2], [{ timeoutMs: 100 }, 1], [{ canRetry: () => false }, 1]]) {
+    sockets.length = 0;
+    await assert.rejects(BidiConnection.open(endpoint, { WebSocketImpl: Closed, ...opts }), /BiDi upgrade failed/);
+    assert.equal(sockets.length, count);
+    assert.ok(sockets.every(s => s.closed && !s.sent.length));
+  }
+});
 await test('remote/local value conversion preserves node references and Unicode', () => {
   const value = { entries: [{ node: { sharedId: 'document-node' }, name: '中文' }], nil: null, values: [true, 2] };
   assert.equal(remoteValue(remote(value)).entries[0].node.sharedId, 'document-node');

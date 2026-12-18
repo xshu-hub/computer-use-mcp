@@ -50,18 +50,18 @@
 - **仅启用桌面**（`computerUseEnabled=true, browser.enabled=false`）：保留 26 个工具，裁剪 `browserTab`、`browserSession`、`click.modifiers` 及浏览器相关引导说明。
 - **两项均关闭**：仅保留管理工具（1 项），无法通过 `enable` 启用已关闭组件的工具。
 
-## 当前测量数据（v0.4.0）
+## 当前测量数据（v0.4.1）
 
 下表汇总自 [tool-context-sizes.json](tool-context-sizes.json)，口径为 `JSON.stringify({ tools })` 的精确字节与字符统计（`initialize.instructions` 单独统计，不做估算 token 换算）：
 
 | 配置 | 工具数 | `tools/list` UTF-8 字节 | `tools/list` UTF-16 字符 | `instructions` UTF-16 字符 |
 | --- | ---: | ---: | ---: | ---: |
-| `full` | 26 | 37,851 | 37,837 | 5,582 |
+| `full` | 26 | 37,862 | 37,848 | 5,582 |
 | `lite` | 12 | 18,935 | 18,923 | 4,123 |
 | `lazy` | 1 | 705 | 705 | 6,029 |
 | `browserOnly` | 23 | 16,451 | 16,439 | 3,915 |
 | `browserOnlyLazy` | 1 | 703 | 703 | 4,276 |
-| `desktopOnly` | 26 | 31,896 | 31,884 | 2,033 |
+| `desktopOnly` | 26 | 31,907 | 31,895 | 2,033 |
 | `disabled` | 1 | 494 | 494 | 830 |
 
 注意：按需加载会把能力引导放进 `initialize.instructions`，且实际使用时需额外发起 `enable` 调用并刷新工具列表（可能影响提示词缓存命中）；计算真实 token 消耗请使用目标模型分词器与客户端实际请求。

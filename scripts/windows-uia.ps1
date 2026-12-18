@@ -2211,7 +2211,7 @@ function Assert-InputProcess {
   if ($target.Gone) { throw 'INPUT_TARGET_UNAVAILABLE: the target process has exited. No input was sent.' }
   if ($checkImage -and $target.ImagePath -and
       [string]::Equals([IO.Path]::GetFullPath($target.ImagePath),[IO.Path]::GetFullPath($env:WCU_HOST_EXECUTABLE),[StringComparison]::OrdinalIgnoreCase)) {
-    throw 'HOST_INPUT_DENIED: desktop input cannot target a window owned by the MCP client.'
+    throw 'HOST_INPUT_DENIED: the target process matches the MCP host executable. No input was sent.'
   }
   $currentIntegrity = [WindowsComputerUseNative]::ReadCurrentIntegrity()
   if ($null -ne $target.Integrity -and $null -ne $currentIntegrity -and $target.Integrity -gt $currentIntegrity) {

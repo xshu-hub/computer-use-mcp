@@ -9,8 +9,10 @@ function documentation(file) {
     || /^assets\/.+\.(md|png|svg)$/.test(file);
 }
 
-export function scopeFor({ event, ref, full, before }, files) {
+export function scopeFor({ event, ref, full, before, headRef }, files) {
   if (full || event === 'workflow_dispatch' || ref.startsWith('refs/tags/')) return 'full';
+  // Exercise the release matrix before publishing an immutable version tag.
+  if (event === 'pull_request' && /^release\/npm-\d+\.\d+\.\d+$/.test(headRef ?? '')) return 'full';
   files ??= changedFiles(event, before);
   if (files.length && files.every(documentation)) return 'docs';
   return event === 'pull_request' || ref === 'refs/heads/master' ? 'core' : 'quick';
@@ -35,8 +37,8 @@ function changedFiles(event, before) {
 }
 
 if (import.meta.main) {
-  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, FULL, BEFORE, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
-  const scope = scopeFor({ event, ref, full: FULL === 'true', before: BEFORE });
+  const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_HEAD_REF: headRef, FULL, BEFORE, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
+  const scope = scopeFor({ event, ref, headRef, full: FULL === 'true', before: BEFORE });
   console.log('CI scope:', scope);
   appendFileSync(GITHUB_OUTPUT, `scope=${scope}\n`);
   appendFileSync(GITHUB_STEP_SUMMARY, `CI scope: **${scope}**\n`);

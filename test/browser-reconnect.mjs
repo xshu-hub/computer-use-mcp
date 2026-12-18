@@ -1,7 +1,7 @@
 // A real MCP process restart while the same disposable browser stays alive.
 // Inserting a new first node must not redirect a reference read by the old server.
 import assert from 'node:assert/strict';
-import { launchTestChromium } from './browser-fixture.mjs';
+import { browserFixture, launchTestChromium } from './browser-fixture.mjs';
 import { once } from 'node:events';
 import http from 'node:http';
 import { existsSync } from 'node:fs';
@@ -11,6 +11,8 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { McpTestClient } from './mcp-test-client.mjs';
 
+const useBroker = process.argv.includes('--broker');
+const fixture = useBroker ? await browserFixture('auto') : null;
 const clients = [];
 let browser;
 const server = http.createServer((_request, response) => {
@@ -62,7 +64,7 @@ try {
   assert.ok(endpoint, 'Chromium kept selecting ports blocked by Fetch');
   async function connect() {
     const client = new McpTestClient(process.execPath, [path.join(import.meta.dirname, '../mcp/server.mjs')], {
-      env: { ...process.env, WCU_BROWSER_CDP_URL: endpoint, WCU_BROWSER_PROFILE: path.join(profile, 'agent') }
+      env: { ...(fixture?.env ?? process.env), WCU_BROWSER_CDP_URL: endpoint, WCU_BROWSER_PROFILE: path.join(profile, 'agent') }
     });
     clients.push(client);
     await client.init();
@@ -76,15 +78,22 @@ try {
   const original = (await call(first, 'find', { browserTab: tab, query: 'Original', controlType: 'Button' })).meta.results[0];
   const insert = (await call(first, 'find', { browserTab: tab, query: 'Insert', controlType: 'Button' })).meta.results[0];
   await call(first, 'click', { elementId: insert.id });
+  const listed = async client => (await call(client, 'list_windows', {})).meta.browserLane.browsers
+    .filter(item => item.source === 'configured').flatMap(item => item.tabs).find(item => item.url === url);
+  if (useBroker) {
+    const concurrent = await connect();
+    assert.equal(await listed(concurrent), undefined, 'A live workspace still owns its created tab');
+    concurrent.close();
+  }
   const oldPid = first.child.pid;
   first.close();
   for (let i = 0; i < 100 && first.child.exitCode === null && first.child.signalCode === null; i++) await delay(50);
   assert.ok(first.child.exitCode !== null || first.child.signalCode !== null, 'First MCP process did not exit');
   const second = await connect();
   assert.notEqual(second.child.pid, oldPid);
-  const windows = await call(second, 'list_windows', {});
-  const current = windows.meta.browserLane.browsers.filter(item => item.source === 'configured')
-    .flatMap(item => item.tabs).find(item => item.url === url);
+  const physical = await (await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(3000) })).json();
+  assert.ok(physical.some(item => item.url === url), 'The external browser must keep the configured tab');
+  const current = await listed(second);
   assert.ok(current, 'Reconnected tab was not listed');
   assert.notEqual(current.id, tab);
   // Populate the new server's mapping before trying the old reference.
@@ -103,4 +112,5 @@ try {
   browser?.kill();
   server.closeAllConnections();
   server.close();
+  await fixture?.close();
 }

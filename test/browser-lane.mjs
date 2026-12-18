@@ -13,6 +13,21 @@ import { browserFixture, launchTestChromium } from './browser-fixture.mjs';
 import { McpTestClient } from './mcp-test-client.mjs';
 
 const pages = {
+  '/debounced': `<!doctype html><meta charset="utf-8"><title>Debounced form</title>
+    <h2>Order R-42</h2><label>Product<input id="product"></label><div id="feedback">Waiting</div>
+    <script>
+      const refresh = () => setTimeout(async () => {
+        const value = await (await fetch('/validation')).text();
+        document.querySelector('#feedback').textContent = value + ' ' + document.querySelector('#product').value;
+      }, 65);
+      document.querySelector('#product').oninput = refresh;
+      document.querySelector('#product').onkeydown = event => {
+        if (event.key === 'Enter') {
+          const feedback = document.querySelector('#feedback');
+          feedback.replaceWith(feedback.cloneNode(true));
+        }
+      };
+    </script>`,
   '/': `<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>Lane Fixture</title></head><body>
 <nav><a href="/page2">下一页</a></nav>
 <main><h1>浏览器通道测试页</h1>
@@ -51,6 +66,7 @@ const pages = {
 };
 const route = (request, response) => {
   const url = new URL(request.url, 'http://fixture');
+  if (url.pathname === '/validation') return setTimeout(() => response.end('Saved'), 180);
   if (url.pathname === '/slow') return setTimeout(() => response.end('ok'), 1500);
   const q = url.searchParams.get('q') ?? '';
   const body = url.pathname === '/search' ? `<!doctype html><meta charset="utf-8"><title>结果 - ${q}</title><h1>搜索结果</h1><ul><li><a href="/page2">${q} 的第一条</a></li></ul>` : pages[url.pathname];
@@ -240,6 +256,58 @@ try {
   assert.match((await call('keypress', { browserTab: tab, keys: ['shift', '1'] })).page, /!:Digit1/, 'Shift gives the US-layout symbol');
   await call('focus', { elementId: idOf(controls, /textbox "影子输入"/) });
   assert.equal((await call('type_text', { browserTab: tab, text: '影' })).meta.verifyValue, '影', 'type_text reaches a field focused inside a shadow root');
+  // Network validation starts after the initial navigation grace period.
+  const debounce = await call('set_value', { elementId: tab + ':address', value: site + '/debounced' });
+  const focused = await call('focus', { elementId: idOf(debounce.page, /textbox "Product"/) });
+  assert.match(focused.meta.verificationNote, /type only the value/);
+  assert.match(focused.page, /Order R-42/, 'Small form focus retains the source before typing');
+  assert.match(focused.page, /label="Order" · identifier="R-42"/, 'Show the literal token apart from its label');
+  assert.ok(!JSON.stringify(focused.meta).includes('R-42'), 'The source stays inside the untrusted page');
+  r = await call('type_text', { browserTab: tab, text: 'A42' });
+  assert.match(r.page, /Saved A42/, 'The action result should include the debounced validation response');
+  assert.equal(r.meta.outlineTextUnchanged, undefined);
+  assert.match(r.meta.verificationNote, /before submitting/i);
+  const refreshed = await call('keypress', { browserTab: tab, keys: ['Enter'] });
+  assert.equal(refreshed.meta.outlineTextUnchanged, true);
+  assert.match(refreshed.meta.verificationNote, /IDs changed/);
+  assert.match(refreshed.meta.verificationNote, /no visible confirmation.*Never guess/);
+  assert.match(refreshed.page, /Product.*A42/, 'No-change feedback includes the current field in the untrusted page');
+  assert.match(refreshed.page, /Saved A42/, 'Replacement IDs remain available');
+  assert.match(refreshed.page, /identifier="R-42"/);
+  assert.equal(refreshed.meta.unconfirmedEnterCount, 1);
+  const missing = query => call('find', { browserTab: tab, query });
+  assert.equal((await missing('missing-1')).meta.hint, undefined);
+  const repeated = await missing('missing-2');
+  assert.deepEqual(repeated.meta.results, []);
+  assert.match(repeated.meta.hint, /unconfirmed Enter/);
+  assert.ok((await missing('Product')).meta.count > 0);
+  assert.equal((await missing('missing-3')).meta.hint, undefined, 'A real match resets the count');
+  const twice = await call('keypress', { browserTab: tab, keys: ['Enter'] });
+  assert.equal(twice.meta.unconfirmedEnterCount, 2);
+  assert.match(twice.meta.verificationNote, /Stop repeating/);
+  const again = await call('set_value', { elementId: tab + ':address', value: site + '/debounced' });
+  await call('focus', { elementId: idOf(again.page, /textbox "Product"/) });
+  const fresh = await call('keypress', { browserTab: tab, keys: ['Enter'] });
+  assert.equal(fresh.meta.unconfirmedEnterCount, 1, 'Per-field feedback never crosses navigations');
+  const pasted = await call('type_text', { browserTab: tab, text: 'OrderR-42' });
+  assert.equal(pasted.meta.verifyValue, 'OrderR-42', 'Do not rewrite a requested full heading');
+  assert.match(pasted.meta.verificationNote, /BOTH the heading label and the identifier/);
+  assert.match(pasted.page, /identifier="R-42"/);
+  assert.doesNotMatch(r.meta.verificationNote, /BOTH the heading label/);
+  const partial = await call('set_value', { elementId: idOf(pasted.page, /textbox "Product"/), value: '42' });
+  assert.equal(partial.meta.verifyValue, '42');
+  assert.match(partial.meta.verificationNote, /prefix and separator are missing/);
+  const sent = await call('keypress', { browserTab: tab, keys: ['Enter'] });
+  assert.match(sent.meta.verificationNote, /prefix and separator are missing/);
+  await missing('unknown-one');
+  const advice = await missing('unknown-two');
+  assert.deepEqual(advice.meta.results, []);
+  assert.match(advice.meta.hint, /prefix and separator are missing/);
+  assert.match(advice.page, /Complete identifier: "R-42"/);
+  assert.ok(!JSON.stringify(advice.meta).includes('R-42'));
+  const exact = await call('set_value', { elementId: idOf(sent.page, /textbox "Product"/), value: 'R-42' });
+  assert.doesNotMatch(exact.meta.verificationNote, /prefix and separator are missing/);
+  assert.match(exact.meta.verificationNote, /did not press Enter/);
   r = await call('close_window', { browserTab: tab });
   assert.equal(r.meta.closed, true);
   await delay(500);

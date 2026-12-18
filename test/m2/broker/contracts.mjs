@@ -57,6 +57,7 @@ delete env.WCU_CONFIG_FILE;
 const children = new Set();
 const configFile = path.join(root, 'config.json');
 const controlRoot = path.join(root, 'control');
+env.WCU_BROKER_CONTROL_ROOT = controlRoot;
 await mkdir(controlRoot);
 await writeFile(configFile, JSON.stringify({ desktopTarget: 'direct' }));
 let identity;
@@ -514,16 +515,20 @@ try {
   await assert.rejects(conflict.call('attach'), error => error.code === 'WCU_BROKER_CONFIG_CONFLICT' &&
     error.details.differingKeys.includes('privacy.discovery'));
   await conflict.close();
-  const foreign = start([], { WCU_BROKER_FIXTURE_ROOT: path.join(root, 'other-directory') });
-  await foreign.ready;
-  await assert.rejects(foreign.call('attach'), error => error.code === 'WCU_BROKER_CONFIG_CONFLICT' &&
-    error.details.differingKeys.includes('controlRoot') && error.message.includes('WCU_DATA_DIR'));
-  const oldDirectory = brokerFiles({ controlRoot: path.join(root, 'other-directory', 'control') }, identity);
-  await mkdir(oldDirectory.root, { recursive: true });
-  await writeFile(oldDirectory.key, randomBytes(32), { mode: 0o600 });
-  await assert.rejects(foreign.call('attach'), error => error.code === 'WCU_BROKER_CONFIG_CONFLICT' &&
-    error.details.differingKeys.includes('controlRoot') && error.message.includes('WCU_DATA_DIR'));
-  await foreign.close();
+  const other = path.join(root, 'other-directory');
+  const differentRoot = { WCU_DATA_DIR: other, WCU_BROKER_FIXTURE_ROOT: other };
+  const foreign = start([], differentRoot);
+  const manager = start(['--management'], differentRoot);
+  try {
+    await Promise.all([foreign.ready, manager.ready]);
+    const isolated = await foreign.call('attach');
+    assert.notEqual(isolated.brokerPid, broker.pid);
+    assert.equal((await manager.call('attach')).brokerPid, isolated.brokerPid);
+    assert.deepEqual(await manager.call('shutdown'), { closed: true });
+    assert.equal((await readReady()).pid, broker.pid);
+  } finally {
+    await Promise.allSettled([foreign.close(), manager.close()]);
+  }
   const direct = start(['--direct']);
   await direct.ready;
   assert.deepEqual(await direct.call('attach'), { brokerPid: null, brokerGeneration: 1, configRevision: 1 });
@@ -666,7 +671,7 @@ try {
   await until(async () => (await state(broker)).state === 'dead' && !await readReady(), 'Broker did not shut down cleanly');
   assert.deepEqual(await readdir(files.instance), ['broker-generation.json']);
   if (!windows) {
-    assert.deepEqual(await readdir(unixBrokerPaths(identity).root), []);
+    assert.deepEqual(await readdir(unixBrokerPaths(identity, controlRoot).root), []);
   } else {
     phase = 'launch recovery';
     await launchRecovery();

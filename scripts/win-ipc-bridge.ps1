@@ -279,16 +279,27 @@ namespace WcuBroker {
     }
 
     static string PipeName(string kind, string key, string instance) {
-      if (kind == "broker" && String.IsNullOrEmpty(instance)) return "wcu-broker-v1-" + key + FixtureSuffix();
+      if (kind == "broker" && String.IsNullOrEmpty(instance)) return "wcu-broker-v1-" + key + BrokerSuffix();
       if (kind == "control" && !String.IsNullOrEmpty(instance) &&
           Regex.IsMatch(instance, @"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")) return "wcu-control-v1-" + key + "-" + instance;
       throw new UnauthorizedAccessException();
     }
-    static string FixtureSuffix() {
+    static string BrokerSuffix() {
+      string scope = "";
+      string root = Environment.GetEnvironmentVariable("WCU_BROKER_CONTROL_ROOT");
+      if (!String.IsNullOrEmpty(root)) {
+        string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        string standard = String.IsNullOrEmpty(local) ? "" : Path.Combine(local, "computer-use-mcp", "control");
+        root = Path.GetFullPath(root).TrimEnd('\\').ToLowerInvariant();
+        if (!String.Equals(root, standard, StringComparison.OrdinalIgnoreCase)) {
+          using (var hash = SHA256.Create())
+            scope = "-root-" + BitConverter.ToString(hash.ComputeHash(Utf8.GetBytes(root)), 0, 12).Replace("-", "").ToLowerInvariant();
+        }
+      }
       string value = Environment.GetEnvironmentVariable("WCU_TEST_NATIVE_FIXTURE") ?? "";
-      if (Environment.GetEnvironmentVariable("NODE_ENV") != "test" || value.Length == 0) return "";
+      if (Environment.GetEnvironmentVariable("NODE_ENV") != "test" || value.Length == 0) return scope;
       if (!Regex.IsMatch(value, @"\A[a-f0-9]{32}\z")) throw new UnauthorizedAccessException();
-      return "-test-" + value;
+      return scope + "-test-" + value;
     }
     static string PipePath(string name) { return @"\\.\pipe\" + name; }
     static NamedPipeServerStream NewPipe(string name, Identity id, bool first) {
@@ -544,9 +555,9 @@ namespace WcuBroker {
       acl.AddAccessRule(new MutexAccessRule(identity.Sid, MutexRights.FullControl, AccessControlType.Allow));
       bool created;
 #if WCU_CORE
-      var hint = MutexAcl.Create(false, @"Local\WCU-LaunchHint-v1-" + identity.Key + FixtureSuffix(), out created, acl);
+      var hint = MutexAcl.Create(false, @"Local\WCU-LaunchHint-v1-" + identity.Key + BrokerSuffix(), out created, acl);
 #else
-      var hint = new Mutex(false, @"Local\WCU-LaunchHint-v1-" + identity.Key + FixtureSuffix(), out created, acl);
+      var hint = new Mutex(false, @"Local\WCU-LaunchHint-v1-" + identity.Key + BrokerSuffix(), out created, acl);
 #endif
       if (created) return hint;
       hint.Dispose();
@@ -805,7 +816,7 @@ namespace WcuBroker {
       var acl = new MutexSecurity();
       acl.SetAccessRuleProtection(true, false);
       acl.AddAccessRule(new MutexAccessRule(identity.Sid, MutexRights.FullControl, AccessControlType.Allow));
-      string mutexName = @"Local\WCU-Broker-v1-" + key + FixtureSuffix();
+      string mutexName = @"Local\WCU-Broker-v1-" + key + BrokerSuffix();
 #if WCU_CORE
       using (var mutex = MutexAcl.Create(true, mutexName, out created, acl)) {
 #else

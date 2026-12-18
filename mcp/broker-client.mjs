@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { standardWindowsShell, verifiedWindowsHelper } from './native-helpers.mjs';
+import { standardWindowsShell, runtimeWindowsHelper } from './native-helpers.mjs';
 import { isWindowsPathString, isWsl, resolveDataPaths, windowsPath } from './data-paths.mjs';
 import {
   brokerError, brokerPackageVersion, brokerVersionStatus, BROKER_FRAME_BYTES, canonicalJson, configLeaves, CONTROL_FRAME_BYTES, createBrokerFrameReader,
@@ -59,7 +59,7 @@ function bridgeProcess(action, options = {}, args = []) {
   // A detached supervisor must outlive the frontend that won the election.
   if (process.platform === 'win32' && !wsl && standardWindowsShell(powershell) &&
       env.WCU_DISABLE_PRECOMPILED !== '1') {
-    const executable = verifiedWindowsHelper('ipc');
+    const executable = runtimeWindowsHelper('ipc', env);
     if (executable) return spawn(executable, ['-Action', action, ...args], {
       env: childEnv, detached, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -213,8 +213,9 @@ export function privateDirectory(dir, identity) {
   return dir;
 }
 
-export function unixBrokerPaths(identity) {
-  const root = privateDirectory(path.join('/tmp', 'wcu-broker-v1-' + identity.identityKey), identity);
+export function unixBrokerPaths(identity, controlRoot = resolveDataPaths().controlRoot) {
+  const scope = sha256(path.resolve(controlRoot)).slice(0, 24);
+  const root = privateDirectory(path.join('/tmp', 'wcu-broker-v1-' + identity.identityKey + '-' + scope), identity);
   return { root, endpoint: path.join(root, 'broker.sock'), lock: path.join(root, 'owner.lock') };
 }
 
@@ -358,7 +359,7 @@ export async function listenWindowsEndpoint({ kind, instanceId, identity, maxFra
   const limit = kind === 'broker' ? BROKER_FRAME_BYTES : CONTROL_FRAME_BYTES;
   maxFrameBytes ??= limit;
   if (!Number.isSafeInteger(maxFrameBytes) || maxFrameBytes < 2 || maxFrameBytes > limit) throw ipcUnavailable();
-  const endpoint = windowsEndpoint(kind, identity, instanceId);
+  const endpoint = windowsEndpoint(kind, identity, instanceId, env);
   const child = bridgeProcess('listen', { env }, [
     '-Kind', kind, '-IdentityKey', identity.identityKey, '-MaxFrameBytes', String(maxFrameBytes),
     ...(instanceId ? ['-InstanceId', instanceId] : []),
@@ -406,7 +407,14 @@ export function connectWindowsControl({ instanceId, legacyName, identity, env = 
 export function windowsEndpoint(kind, identity, instanceId, env = process.env) {
   const fixture = kind === 'broker' && env.NODE_ENV === 'test' && env.WCU_TEST_NATIVE_FIXTURE;
   if (fixture && !isHex(fixture, 32)) throw ipcUnavailable();
-  const suffix = fixture ? '-test-' + fixture : instanceId ? '-' + instanceId : '';
+  // Match BrokerSuffix in win-ipc-bridge.ps1. Only the broker endpoint and
+  // election are per-root. Windows identity, desktop locks and stop stay shared.
+  const root = kind === 'broker' && env.WCU_BROKER_CONTROL_ROOT;
+  const canonical = value => path.win32.resolve(value).toLowerCase();
+  const standard = env.LOCALAPPDATA && path.win32.join(env.LOCALAPPDATA, 'computer-use-mcp', 'control');
+  const scope = root && (!standard || canonical(root) !== canonical(standard))
+    ? '-root-' + createHash('sha256').update(canonical(root)).digest('hex').slice(0, 24) : '';
+  const suffix = scope + (fixture ? '-test-' + fixture : instanceId ? '-' + instanceId : '');
   return '\\\\.\\pipe\\wcu-' + kind + '-v1-' + identity.identityKey + suffix;
 }
 
@@ -439,13 +447,13 @@ function streamChannel(input, output, dispose, onDisconnect) {
   };
 }
 
-function connectPosix(identity, onDisconnect) {
-  const socket = net.createConnection(unixBrokerPaths(identity).endpoint);
+function connectPosix(identity, controlRoot, onDisconnect) {
+  const socket = net.createConnection(unixBrokerPaths(identity, controlRoot).endpoint);
   return streamChannel(socket, socket, () => socket.destroy(), onDisconnect);
 }
 
-function connectWindows(identity, env, onWaiting, onDisconnect, onPeer, coordinateLaunch) {
-  const child = bridgeProcess('connect', { env }, ['-Kind', 'broker', '-IdentityKey', identity.identityKey,
+function connectWindows(identity, env, controlRoot, onWaiting, onDisconnect, onPeer, coordinateLaunch) {
+  const child = bridgeProcess('connect', { env, pathValues: { WCU_BROKER_CONTROL_ROOT: controlRoot } }, ['-Kind', 'broker', '-IdentityKey', identity.identityKey,
     '-ConnectMs', String(startupLimit), ...(coordinateLaunch ? ['-CoordinateLaunch'] : [])]);
   const channel = streamChannel(child.stdout, child.stdin, () => { child.stdin.destroy(); child.kill(); }, onDisconnect);
   let status = '';
@@ -754,9 +762,9 @@ export function createBrokerAdapter(options) {
         }
       }, () => {});
     };
-    const channel = identity.platform === 'win32' ? connectWindows(identity, env, start, cleanup, peer.resolve,
+    const channel = identity.platform === 'win32' ? connectWindows(identity, env, paths.controlRoot, start, cleanup, peer.resolve,
       !options.existingOnly && !wslBridge(options)) :
-      connectPosix(identity, error => {
+      connectPosix(identity, paths.controlRoot, error => {
         if (error?.code === 'ENOENT' || error?.code === 'ECONNREFUSED') start();
         cleanup(error);
       });

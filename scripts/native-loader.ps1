@@ -1,3 +1,5 @@
+param([switch]$PrepareRuntimeCache)
+
 # Shared, integrity-checked helper loader. The main Win32 interop assembly
 # uses APIs shared by .NET Framework and modern .NET. The other packaged
 # helpers target .NET Framework and still need a separate Core build.
@@ -170,4 +172,9 @@ function Import-HelperAssembly {
     if ($owned) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
   }
+}
+
+if ($PrepareRuntimeCache) {
+  $ErrorActionPreference = 'Stop'
+  [void](Get-HelperCacheDir)
 }

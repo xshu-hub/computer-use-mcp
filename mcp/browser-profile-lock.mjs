@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 import os from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { verifiedWindowsHelper } from './native-helpers.mjs';
+import { runtimeWindowsHelper } from './native-helpers.mjs';
 import { browserError } from './browser-target-queue.mjs';
 import { IN_WSL, isDrvFsPath } from './browser-wsl.mjs';
 import { isWindowsPathString, windowsPath } from './data-paths.mjs';
@@ -136,7 +136,7 @@ export async function browserProcessIdentity(pid, namespace) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
   try {
     if (process.platform === 'win32') {
-      const helper = process.env.WCU_DISABLE_PRECOMPILED !== '1' && verifiedWindowsHelper('ipc');
+      const helper = process.env.WCU_DISABLE_PRECOMPILED !== '1' && runtimeWindowsHelper('ipc');
       const { stdout } = helper
         ? await executeFile(helper, ['-Action', 'process-start', '-ProcessId', String(pid)], { windowsHide: true, timeout: 7000 })
         : await executeFile(process.env.WINDOWS_CU_POWERSHELL || 'powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',

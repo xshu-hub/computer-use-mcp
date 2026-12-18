@@ -102,8 +102,8 @@ if ($installed.Count -eq 0) { Write-Output 'PASS reading rules; no OCR language 
 # Read rendered 12 px text: it is enlarged, its boxes map back to the image,
 # the full text has real line breaks, and a language prefix picks the engine.
 Add-Type -AssemblyName System.Drawing
-function Render { param([string[]]$Lines, [int]$Px, [string]$Path, [string]$FontName = 'Segoe UI')
-  $bitmap = New-Object System.Drawing.Bitmap 640, (40 + 50 * $Lines.Count)
+function Render { param([string[]]$Lines, [int]$Px, [string]$Path, [string]$FontName = 'Segoe UI', [int]$Width = 640)
+  $bitmap = New-Object System.Drawing.Bitmap $Width, (40 + 50 * $Lines.Count)
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
   try {
     $graphics.Clear([System.Drawing.Color]::White)
@@ -138,6 +138,47 @@ if ($chinese) {
   $read = Invoke-Ocr -PngPath $cjk -Language $chinese
   if ($read.text -match '\s') { throw "Chinese text must come back without spaces between characters: '$($read.text)'" }
 }
+# Compare real grayscale glyphs without giving OCR the expected string.
+# A mismatching query must never change the text to look like a hit.
+$codeImage = Join-Path $env:TEMP ('wcu-code-' + [Guid]::NewGuid().ToString('N') + '.png')
+try {
+  foreach ($literal in @('Q1-013','Q1-O13','123,45','123.45')) {
+    Render -Lines @($literal) -Px 14 -Path $codeImage -Width 256
+    $bytes = [IO.File]::ReadAllBytes($codeImage)
+    $readCode = Invoke-Ocr -PngBytes $bytes
+    Assert-Equal $readCode.text.Trim() $literal 'preserve the exact mixed identifier'
+    $wordBox = $readCode.lines[0].words[0]
+    if ($wordBox.x -lt 18 -or $wordBox.x -gt 29 -or $wordBox.y -lt 19 -or $wordBox.y -gt 31 -or
+        $wordBox.width -lt 32 -or $wordBox.width -gt 64 -or $wordBox.height -lt 7 -or $wordBox.height -gt 18) {
+      throw "Unexpected identifier coordinates: $($wordBox | ConvertTo-Json -Compress)"
+    }
+    $other = if ($literal -eq 'Q1-013') { 'Q1-O13' } else { 'Q1-013' }
+    Assert-Equal (Invoke-Ocr -PngBytes $bytes -Query $other).text.Trim() $literal 'a query must not influence glyph decoding'
+  }
+} finally { Remove-TempFile $codeImage }
+Write-Output 'PASS ambiguous glyphs, punctuation, original image coordinates and unrelated queries'
+# The in-memory page optimization may reuse recognition, but never a prior
+# query, a different frame's text, or the wrong pass's coordinate scale.
+$page = Join-Path $env:TEMP ('wcu-ocr-page-' + [Guid]::NewGuid().ToString('N') + '.png')
+try {
+  Render -Lines (@('Settings', 'Display scale') * 4) -Px 18 -Path $page -Width 1280
+  $bytes = [IO.File]::ReadAllBytes($page)
+  $first = $ocr::RecognizeBytes($bytes, '', 'Settings')
+  Assert-Equal $first ($ocr::Recognize($page, '', 'Settings')) 'first page query and coordinates'
+  Assert-Equal ($ocr::RecognizeBytes($bytes, '', 'Display')) ($ocr::Recognize($page, '', 'Display')) 'second query'
+  # Warm a native-resolution full-line lookup, then ask about different
+  # text. A partial cache entry must never suppress the enlarged pass.
+  Render -Lines (@('Quarterly', 'Display scale') * 4) -Px 24 -Path $page -Width 1280
+  $native = [IO.File]::ReadAllBytes($page)
+  $fullLine = $ocr::RecognizeBytes($native, '', 'Quarterly')
+  Assert-Equal $fullLine ($ocr::Recognize($page, '', 'Quarterly')) 'native full-line lookup'
+  Assert-Equal ($ocr::RecognizeBytes($native, '', 'Display')) ($ocr::Recognize($page, '', 'Display')) 'partial match after full line'
+  Assert-Equal ($ocr::RecognizeBytes($native, '', 'Quarterly')) $fullLine 'full line after additional pass'
+  Render -Lines (@('') * 8) -Px 18 -Path $page -Width 1280
+  $blank = $ocr::RecognizeBytes([IO.File]::ReadAllBytes($page), '', 'Settings')
+  if ($blank -match "LINE`t" -or $first -notmatch "LINE`t") { throw 'Page text must follow the pixels.' }
+  Assert-Equal ($ocr::RecognizeBytes($bytes, '', 'Settings')) $first 'original page after a redraw'
+} finally { Remove-TempFile $page }
 # TEMP may be the short path above, which Remove-Item rejects.
 Remove-TempFile $png
 if ($cjk) { Remove-TempFile $cjk }

@@ -4,10 +4,7 @@
 // named pipe (one JSON message per line), answers the server's challenge with
 // an HMAC keyed by the secret file, then passes messages both ways. While the
 // server is not running it retries and tells the extension.
-// Configuration: host-config.json beside this file, { pipe, secretFile,
-// extensionDir }. Each state message also carries the version of the
-// extension copy in extensionDir, so an unpacked extension reloads itself
-// after a plugin update brought a newer copy.
+// Configuration: host-config.json beside this file, { pipe, secretFile }.
 import net from 'node:net';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
@@ -275,19 +272,13 @@ try {
   process.exit(2);
 }
 
-const shippedVersion = () => {
-  if (!config.extensionDir) return undefined;
-  try { return JSON.parse(readFileSync(path.join(config.extensionDir, 'manifest.json'), 'utf8')).version; } catch { return undefined; }
-};
 const toState = (state, diag) => {
-  const version = shippedVersion();
   toExtension({
     type: 'state',
     state,
     ...(diag?.stage ? { stage: diag.stage } : {}),
     ...(diag?.reason ? { reason: diag.reason } : {}),
     ...(diag?.errorCode ? { errorCode: diag.errorCode } : {}),
-    ...(version ? { extensionVersion: version } : {}),
   });
 };
 

@@ -5,7 +5,7 @@ import { renderLibrary } from './management-library.mjs';
 // Runs on a dedicated loopback listener and routes management operations through
 // managementService.invoke({ command, payload, actor: { principal, source: 'ui' } }).
 // Provides bilingual (zh/en) schema-driven per-key editing, validation, debounced
-// batch save, reset, Browser/Vision/Extension/LLM/Overlay/Update wizards, and
+// batch save, reset, Browser/Vision/Extension/LLM/Overlay wizards, and
 // overlay layout preview endpoints.
 // Strictly isolated from MCP Streamable HTTP: /mcp is 404, Authorization: Bearer
 // headers are rejected with 403 WCU_CROSS_TOKEN_REJECTED, and UI tokens are never
@@ -34,19 +34,10 @@ import {
 } from './diagnostics.mjs';
 import { createManagementService } from './management-service.mjs';
 import {
-  applyStandaloneUpdate,
-  checkStandaloneUpdate,
-  evaluateAutoUpdatePolicy,
-  getUpdateStatus,
-  rollbackStandaloneUpdate,
-  stageStandaloneUpdate,
-} from './npm-update.mjs';
-import {
   CONFIG_SCHEMA,
   DEFAULT_CONFIG,
   validateFieldDefinition,
 } from './settings-schema.mjs';
-import { isUpdateLocked, probeReplaceable } from './update-guard.mjs';
 
 const PKG_ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -100,7 +91,6 @@ const SECTION_ORDER = Object.freeze([
   'vision',
   'llm',
   'overlay',
-  'update',
   'tools',
   'policy',
   'privacy',
@@ -231,7 +221,6 @@ function sectionForPath(dotPath) {
   if (dotPath.startsWith('vision.')) return 'vision';
   if (dotPath.startsWith('llm.')) return 'llm';
   if (dotPath.startsWith('overlay.') || dotPath.startsWith('indicator.') || dotPath === 'control.stopShortcut') return 'overlay';
-  if (dotPath.startsWith('update.')) return 'update';
   if (dotPath.startsWith('tools.')) return 'tools';
   if (dotPath.startsWith('policy.')) return 'policy';
   if (dotPath.startsWith('privacy.')) return 'privacy';
@@ -305,7 +294,6 @@ export function buildUiSchemaDescriptor(locale = 'en') {
     vision: strings.sectionVision || 'Vision Wizard',
     llm: strings.sectionLlm || 'LLM & Summary',
     overlay: strings.sectionOverlay || 'Overlay & Preview',
-    update: strings.sectionUpdate || 'Managed Updater',
     tools: strings.sectionTools || 'Tool selection',
     policy: strings.sectionPolicy || 'Permissions & approvals',
     privacy: strings.sectionPrivacy || 'Window privacy',
@@ -334,7 +322,6 @@ export function buildUiSchemaDescriptor(locale = 'en') {
     ['policy', strings.advancedPrivacy, ['policy.allowedApps', 'policy.blockedHotkeys', 'policy.allowTemporaryPaste',
       'privacy.discovery', 'privacy.windowCapture']],
     ['llm', strings.advancedModel, ['llm.provider', 'llm.endpoint', 'llm.model', 'llm.credentialRef']],
-    ['update', strings.advancedUpdates, ['update.check', 'update.auto']],
   ].map(([id, title, paths]) => ({ id, title, paths }));
   return {
     locale: lang,
@@ -544,7 +531,7 @@ function hasProxyHeaders(headers) {
 }
 
 // Shared local management invocation helper used by management-ui.mjs and
-// cli-commands/{http,ui,doctor,update}.mjs. Resolves the local-user:<identityKey>
+// cli-commands/{http,ui,doctor}.mjs. Resolves the local-user:<identityKey>
 // principal expected by D1's managementService.invoke(...) without loosening
 // any authentication boundary.
 export async function invokeManagement(managementService, {
@@ -665,7 +652,7 @@ function renderUiHtml({ sessionToken, locale, version, strings }) {
   const lang = normalizeUiLocale(locale);
   const htmlLang = lang === 'zh' ? 'zh-CN' : 'en';
   const title = escapeHtml(strings.title || 'Computer Use MCP');
-  const intro = escapeHtml(strings.intro || 'Configure Computer Use MCP settings, wizards, workflows, and updates.');
+  const intro = escapeHtml(strings.intro || 'Configure Computer Use MCP settings, wizards, and workflows.');
   const safeVersion = escapeHtml(version);
   const safeToken = JSON.stringify(sessionToken);
   const safeLocale = JSON.stringify(lang);
@@ -1206,22 +1193,7 @@ function renderWizardExtra(container, tab) {
     actions.append(b1, b2);
     card.append(heading, stage, actions, out);
     container.append(card);
-  } else if (tab === 'update') {
-    const note = document.createElement('p');
-    note.textContent = t('updateAutoDisabledNote');
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-    for (const [label, op] of [[t('updateStatusBtn'), 'status'], [t('updateCheck'), 'check'], [t('updateStageBtn'), 'stage'], [t('updateApplyBtn'), 'apply'], [t('updateRollbackBtn'), 'rollback']]) {
-      const btn = document.createElement('cu-button');
-      btn.textContent = label;
-      btn.onclick = async () => {
-        const res = await api('/api/update', { method: 'POST', body: JSON.stringify({ op }) });
-        out.textContent = JSON.stringify(res.data, null, 2);
-      };
-      actions.append(btn);
-    }
-    card.append(note, actions, out);
-    container.append(card);
+
   }
 }
 
@@ -1448,7 +1420,6 @@ export async function createLocalUiServer({
   actor = null,
   onOverlayPreview = null,
   onVisionCheck = null,
-  updateOptions = null,
 } = {}) {
   const normalizedHost = String(host ?? '127.0.0.1').trim().toLowerCase();
   if (!LOOPBACK_HOSTS.has(normalizedHost)) {
@@ -1480,8 +1451,6 @@ export async function createLocalUiServer({
   const version = mgmt.version ?? readPackageVersion();
   const redact = makeRedactor({ secrets: [env.WCU_APPROVAL_SECRET, sessionToken].filter(Boolean) });
   const dataPaths = startup?.paths ?? mgmt.paths ?? resolveDataPaths(env);
-  const updaterInstallDir = updateOptions?.installDir ? path.resolve(updateOptions.installDir) : PKG_ROOT;
-  const updaterOffline = Boolean(updateOptions?.offline || env?.WCU_UPDATE_OFFLINE === '1');
 
   let boundPort = null;
   let registeredPort = false;
@@ -1926,176 +1895,6 @@ export async function createLocalUiServer({
             ? await onOverlayPreview({ progress: Boolean(body.progress) })
             : await invoke('overlay.preview', { progress: Boolean(body.progress), instanceId: body.instanceId ?? null });
           return sendJson(res, 200, result);
-        }
-
-        // --- Managed Updater & Readiness Endpoints (C-189 / CFG-049 / CFG-050) ---
-        if (pathname === '/api/update/status') {
-          if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-          const cfg = await invoke('config.show', {});
-          return sendJson(res, 200, getUpdateStatus({
-            installDir: updaterInstallDir,
-            config: cfg.config,
-            env,
-            offline: updaterOffline,
-            currentVersion: updateOptions?.currentVersion ?? null,
-          }));
-        }
-
-        if (pathname === '/api/update-ready') {
-          if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-          if (isUpdateLocked(updaterInstallDir)) {
-            return sendJson(res, 200, { ok: true, ready: false, checked: false, code: 'OPERATION_BUSY' });
-          }
-          const probeFn = updateOptions?.probe ?? probeReplaceable;
-          const probeRes = await probeFn(updaterInstallDir, { managed: Boolean(updateOptions?.installDir) });
-          return sendJson(res, 200, { ok: true, ...probeRes });
-        }
-
-        if (pathname === '/api/update') {
-          const cfg = await invoke('config.show', {});
-          const policy = evaluateAutoUpdatePolicy({
-            config: cfg.config,
-            installDir: updaterInstallDir,
-            offline: updaterOffline,
-            env,
-          });
-          if (req.method === 'GET') {
-            if (parsedUrl.searchParams.get('mode') === 'status') {
-              return sendJson(res, 200, getUpdateStatus({
-                installDir: updaterInstallDir,
-                config: cfg.config,
-                env,
-                offline: updaterOffline,
-                currentVersion: updateOptions?.currentVersion ?? null,
-              }));
-            }
-            if (updaterOffline) {
-              return sendJson(res, 200, {
-                ok: true,
-                skipped: true,
-                offline: true,
-                updateAvailable: false,
-                currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-                notices: policy.notices,
-              });
-            }
-            const resCheck = (updateOptions?.registries || updateOptions?.fetchImpl || updateOptions?.installDir)
-              ? await checkStandaloneUpdate({
-                currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-                registries: updateOptions?.registries,
-                fetchImpl: updateOptions?.fetchImpl ?? fetch,
-              })
-              : await invoke('update.check', {});
-            return sendJson(res, 200, { ...resCheck, managed: policy.managed, notices: policy.notices });
-          }
-          if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
-          const body = await readJsonBody(req);
-          const op = body.op ?? 'status';
-          const effectiveOffline = Boolean(updaterOffline || body.offline);
-          if (op === 'status') {
-            return sendJson(res, 200, getUpdateStatus({
-              installDir: updaterInstallDir,
-              config: cfg.config,
-              env,
-              offline: effectiveOffline,
-              currentVersion: updateOptions?.currentVersion ?? null,
-            }));
-          }
-          if (op === 'auto-policy') {
-            return sendJson(res, 200, {
-              ok: true,
-              ...evaluateAutoUpdatePolicy({
-                config: cfg.config,
-                installDir: updaterInstallDir,
-                offline: effectiveOffline,
-                env,
-              }),
-            });
-          }
-          if (op === 'check') {
-            if (effectiveOffline) {
-              return sendJson(res, 200, { ok: true, skipped: true, offline: true, updateAvailable: false, notices: policy.notices });
-            }
-            const resCheck = (updateOptions?.registries || updateOptions?.fetchImpl || updateOptions?.installDir)
-              ? await checkStandaloneUpdate({
-                currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-                registries: updateOptions?.registries,
-                fetchImpl: updateOptions?.fetchImpl ?? fetch,
-              })
-              : await invoke('update.check', {});
-            return sendJson(res, 200, { ...resCheck, managed: policy.managed, notices: policy.notices });
-          }
-          if (op === 'stage') {
-            if (effectiveOffline && typeof updateOptions?.stageUpdate !== 'function') {
-              return sendJson(res, 503, { ok: false, error: 'UPDATE_OFFLINE', message: 'Cannot stage update while offline.' });
-            }
-            const check = await checkStandaloneUpdate({
-              currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-              registries: updateOptions?.registries,
-              fetchImpl: updateOptions?.fetchImpl ?? fetch,
-            });
-            const staged = await stageStandaloneUpdate({
-              installDir: updaterInstallDir,
-              targetVersion: body.targetVersion ?? check.latestVersion,
-              currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-              manifest: check.manifest,
-              registries: updateOptions?.registries,
-              fetchImpl: updateOptions?.fetchImpl ?? fetch,
-              stageUpdate: updateOptions?.stageUpdate,
-              verifyInstall: updateOptions?.verifyInstall,
-            });
-            return sendJson(res, 200, staged);
-          }
-          if (op === 'apply') {
-            const status = getUpdateStatus({
-              installDir: updaterInstallDir,
-              config: cfg.config,
-              env,
-              offline: effectiveOffline,
-              currentVersion: updateOptions?.currentVersion ?? null,
-            });
-            if (body.fromStaged || (effectiveOffline && status.staged?.available)) {
-              const applied = await applyStandaloneUpdate({
-                installDir: updaterInstallDir,
-                targetVersion: body.targetVersion ?? status.staged?.version,
-                currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-                fromStaged: true,
-                probe: updateOptions?.probe,
-                verifyInstall: updateOptions?.verifyInstall,
-                keepBackup: true,
-              });
-              return sendJson(res, 200, applied);
-            }
-            if (effectiveOffline && typeof updateOptions?.stageUpdate !== 'function') {
-              return sendJson(res, 503, { ok: false, error: 'UPDATE_OFFLINE', message: 'Cannot apply update while offline.' });
-            }
-            const check = await checkStandaloneUpdate({
-              currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-              registries: updateOptions?.registries,
-              fetchImpl: updateOptions?.fetchImpl ?? fetch,
-            });
-            const applied = await applyStandaloneUpdate({
-              installDir: updaterInstallDir,
-              targetVersion: body.targetVersion ?? check.latestVersion,
-              currentVersion: updateOptions?.currentVersion ?? policy.currentVersion ?? version,
-              manifest: check.manifest,
-              registries: updateOptions?.registries,
-              fetchImpl: updateOptions?.fetchImpl ?? fetch,
-              stageUpdate: updateOptions?.stageUpdate,
-              verifyInstall: updateOptions?.verifyInstall,
-              probe: updateOptions?.probe,
-              keepBackup: true,
-            });
-            return sendJson(res, 200, applied);
-          }
-          if (op === 'rollback') {
-            const rolled = await rollbackStandaloneUpdate({
-              installDir: updaterInstallDir,
-              probe: updateOptions?.probe,
-            });
-            return sendJson(res, 200, rolled);
-          }
-          return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
         }
 
         // --- Workflows, Notes, Browser, Diagnostics, Session, HTTP, Learn ---

@@ -24,7 +24,7 @@ import { buildUiSchemaDescriptor, createLocalUiServer as createWizardServer, loa
 const repoRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 // 1. Flat SETTINGS_SCHEMA <-> nested CONFIG_SCHEMA alignment.
-assert.ok(CONFIG_PATHS.length === 77, `Expected full nested schema, got ${CONFIG_PATHS.length}`);
+assert.ok(CONFIG_PATHS.length === 75, `Expected full nested schema, got ${CONFIG_PATHS.length}`);
 const roundTripped = nestedToFlatSettings(flatToNestedConfig(DEFAULT_SETTINGS));
 for (const key of Object.keys(SETTINGS_SCHEMA)) {
   assert.ok(Object.hasOwn(DEFAULT_SETTINGS, key), `DEFAULT_SETTINGS missing ${key}`);

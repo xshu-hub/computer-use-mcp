@@ -27,7 +27,6 @@ export const M2_PROD_ENTRY_MODULES = Object.freeze([
 export const M3_PROD_ENTRY_MODULES = Object.freeze([
   'mcp/management-ui.mjs',
   'mcp/cli-commands/ui.mjs',
-  'mcp/cli-commands/update.mjs',
 ]);
 
 const FORBIDDEN_INJECTION_ENV_KEYS = [

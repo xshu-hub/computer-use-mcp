@@ -38,11 +38,6 @@ import {
   standaloneLogDirs,
   systemFacts,
 } from './diagnostics.mjs';
-import {
-  applyStandaloneUpdate,
-  checkStandaloneUpdate,
-  DEFAULT_PACKAGE_NAME,
-} from './npm-update.mjs';
 import { withLock } from './experience.mjs';
 
 export { parseCliArgs };
@@ -206,14 +201,6 @@ export function createManagementService({
   visionCheck = null,
   visionPrepare = null,
   selfTestImpl = null,
-  updateCheckImpl = checkStandaloneUpdate,
-  updateApplyImpl = applyStandaloneUpdate,
-  registries: updateRegistries,
-  fetchImpl: updateFetch,
-  installDir: updateInstallDir,
-  stageUpdate: updateStage,
-  verifyInstall: updateVerifyInstall,
-  probe: updateProbe,
   learnReviewImpl = null,
   version = readPackageVersion(),
   now = Date.now,
@@ -833,29 +820,6 @@ export function createManagementService({
       return report;
     },
 
-    // --- Update (C-189) ---
-    async updateCheck({ packageName = DEFAULT_PACKAGE_NAME, registries = updateRegistries, fetchImpl = updateFetch } = {}) {
-      return updateCheckImpl({
-        currentVersion: version,
-        packageName,
-        ...(registries ? { registries } : {}),
-        ...(fetchImpl ? { fetchImpl } : {}),
-      });
-    },
-
-    async updateApply({ installDir = updateInstallDir ?? PKG_ROOT, targetVersion, stageUpdate = updateStage,
-      verifyInstall = updateVerifyInstall, probe = updateProbe, signal } = {}) {
-      return updateApplyImpl({
-        installDir,
-        targetVersion,
-        currentVersion: version,
-        stageUpdate,
-        verifyInstall,
-        ...(probe ? { probe } : {}),
-        signal,
-      });
-    },
-
     // --- Learn Review (C-128) ---
     async learnReview({ reviewer, signal } = {}) {
       if (typeof learnReviewImpl === 'function') return learnReviewImpl({ env });
@@ -982,8 +946,6 @@ export function createManagementService({
       failedNotifications: notified.filter(entry => entry.status === 'rejected').length + Number(broker.status === 'rejected') };
     },
     'http.stop': ({ instanceId }) => dispatchControl('http.stop', {}, { instanceId }),
-    'update.check': payload => service.updateCheck(payload),
-    'update.apply': (payload, signal) => service.updateApply({ ...payload, signal }),
   };
   const pending = new Set();
   let closing;
@@ -1074,9 +1036,9 @@ async function runD2Command(command, { argv, env, flags, positionals, deps }, mo
   };
   let handedOff = false;
   try {
-    const { registries, fetchImpl, installDir, stageUpdate, verifyInstall, probe, version } = deps;
+    const { version } = deps;
     const output = await run({ managementService, startup, appFactory, hostPorts, paths, flags, positionals, env, signal, identity,
-      getConfigNotices, controlTransport, registries, fetchImpl, installDir, stageUpdate, verifyInstall, probe, version });
+      getConfigNotices, controlTransport, version });
     if (typeof output?.close !== 'function' || !Object.hasOwn(output, 'result')) return output;
     handedOff = true;
     let closing;
@@ -1195,13 +1157,11 @@ export function cliHelpText({ topic, all, locale } = {}) {
     '  cu-mcp workflow import|values|intent|inspect-draft ...',
     '  cu-mcp browser check <exe> | signins list|prepare-clear|clear | extension status|install|uninstall',
     '  cu-mcp vision prepare <dir>',
-    '  cu-mcp doctor [--vision] [--export <path>]',
-    '  cu-mcp update [--check | --status | --stage | --apply | --rollback] [--offline]',
+    '  cu-mcp doctor [--opencode | --vision] [--export <path>]',
     '  cu-mcp learn review [--reviewer <esm-module>]',
     '  cu-mcp ui [--host 127.0.0.1] [--port <port>]',
     '',
     'Agents can use MCP tools/list and tools/call over stdio (default) or paired HTTP.',
-    'Use a local build if the registry reports a different project (UPDATE_PROJECT_MISMATCH).',
   ];
   if (all) return full.join('\n');
   if (topic) {
@@ -1255,7 +1215,13 @@ export async function runCli(argv = [], deps = {}) {
     }
     return runD2Command('http', { argv, env, flags, positionals: cmd ? positionals : ['serve'], deps });
   }
-  if (['ui', 'doctor', 'update'].includes(cmd)) {
+  if (cmd === 'doctor' && flags.opencode === true) {
+    const { checkOpenCode } = await import('./cli-commands/install.mjs');
+    const result = await checkOpenCode({ env, root: PKG_ROOT });
+    if (!result.ok) throw cliError(result.error, result.file + ' · ' + result.hint);
+    return result;
+  }
+  if (['ui', 'doctor'].includes(cmd)) {
     const url = new URL(`./cli-commands/${cmd}.mjs`, import.meta.url);
     if (existsSync(url)) return runD2Command(cmd, { argv, env, flags, positionals, deps }, await import(url));
   }
@@ -1486,21 +1452,6 @@ export async function runCli(argv = [], deps = {}) {
       vision: Boolean(flags.vision),
       exportPath: typeof flags.export === 'string' ? flags.export : null,
       givenFacts: deps.givenFacts ?? null,
-    });
-  }
-
-  if (cmd === 'update') {
-    if (flags.check) {
-      return service.updateCheck({ registries: deps.registries, fetchImpl: deps.fetchImpl });
-    }
-    const check = await service.updateCheck({ registries: deps.registries, fetchImpl: deps.fetchImpl });
-    if (!check.updateAvailable) return { ok: true, updated: false, ...check };
-    return service.updateApply({
-      installDir: typeof flags['install-dir'] === 'string' ? path.resolve(flags['install-dir']) : deps.installDir,
-      targetVersion: check.latestVersion,
-      stageUpdate: deps.stageUpdate,
-      verifyInstall: deps.verifyInstall,
-      probe: deps.probe,
     });
   }
 

@@ -589,8 +589,8 @@ try {
     );
   });
 
-  // 10. CLI doctor --export & update --check
-  await check('cli-doctor-and-update-check', ['C-138', 'C-186', 'C-189'], async () => {
+  // 10. CLI doctor --export
+  await check('cli-doctor-and-export', ['C-138', 'C-186'], async () => {
     const docDir = path.join(scratch, 'doctor-data');
     const env = { ...process.env, WCU_DATA_DIR: docDir };
     const outPath = path.join(docDir, 'report.txt');
@@ -605,18 +605,7 @@ try {
     assert.ok(existsSync(outPath));
     assert.ok(readFileSync(outPath, 'utf8').includes('computer-use-mcp 诊断信息 / diagnostics'));
 
-    const upd = await runCli(['update', '--check'], {
-      env,
-      version: '0.1.0',
-      registries: ['https://m1.invalid', 'https://m2.invalid'],
-      fetchImpl: async (url) => {
-        if (url.startsWith('https://m1.invalid')) return { ok: false, status: 503, json: async () => ({}) };
-        return { ok: true, status: 200, json: async () => ({ name: '@xshu/computer-use-mcp', version: '0.1.5', repository: 'git+https://github.com/xshu-hub/computer-use-mcp.git' }) };
-      },
-    });
-    assert.equal(upd.ok, true);
-    assert.equal(upd.updateAvailable, true);
-    assert.equal(upd.latestVersion, '0.1.5');
+    await assert.rejects(runCli(['update', '--check'], { env }), { code: 'UNKNOWN_COMMAND' });
   });
 
   // 11. Loopback management UI security, HostPortRegistry registration, and shared API

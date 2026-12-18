@@ -77,7 +77,6 @@ const TOP_LEVEL_COMMANDS = new Set([
   'browser',
   'vision',
   'doctor',
-  'update',
   'learn',
   'ui',
   'help',

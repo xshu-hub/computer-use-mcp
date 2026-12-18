@@ -51,9 +51,9 @@ async function check(name, matrixIds, fn) {
 }
 
 try {
-  // 1. Registry completeness (77 declared config paths + 6 concurrency envs)
-  await check('registry-77-paths-and-6-concurrency-envs', ['CFG-001', 'CFG-055', 'ENV-001'], () => {
-    assert.equal(CONFIG_PATHS.length, 77, `expected 77 declared config paths, got ${CONFIG_PATHS.length}`);
+  // 1. Registry completeness (75 declared config paths + 6 concurrency envs)
+  await check('registry-75-paths-and-6-concurrency-envs', ['CFG-001', 'CFG-055', 'ENV-001'], () => {
+    assert.equal(CONFIG_PATHS.length, 75, `expected 75 declared config paths, got ${CONFIG_PATHS.length}`);
     assert.equal(Object.keys(CONCURRENCY_ENV_MAP).length, 6, 'expected 6 concurrency env mappings');
     assert.equal(DEFAULT_CONFIG.indicator.text, undefined);
     assert.equal(DEFAULT_CONFIG.taskListMode, 'auto');

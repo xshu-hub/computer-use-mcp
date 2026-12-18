@@ -212,7 +212,6 @@ try {
   assert.match(readFileSync(path.join(path.dirname(first.manifest), 'host.cmd'), 'utf8'), /^@set ELECTRON_RUN_AS_NODE=1&& "C:\\Example\\Example Desktop\.exe" "%~dp0host\.mjs"/);
   const config = JSON.parse(readFileSync(path.join(path.dirname(first.manifest), 'host-config.json'), 'utf8'));
   assert.equal(config.pipe, first.pipe); assert.equal(statSync(config.secretFile).size, 32);
-  assert.equal(config.extensionDir, first.extension, 'The host reads the copy\'s version from here');
   const secret = readFileSync(config.secretFile);
   // A second start changes nothing: same secret, registrations kept, no copy.
   const second = await installExtensionHost({ pluginRoot, localAppData, hostName, executable: 'C:\\Example\\Example Desktop.exe', browsers: all });

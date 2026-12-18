@@ -162,12 +162,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Run strict M1 gates including parity, negatives, pack and tarball smoke
         run: npm run test:m1 -- --skip-bench --out "${{ runner.temp }}/m1-gates-report.json"
-      - name: Verify upgrades from the npm tarball
+      - name: Verify the installed npm tarball
         shell: pwsh
         run: |
           $tarball = npm pack --silent --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node test/m4/package-update.mjs $tarball
+          node test/m4/package-install.mjs $tarball
       - name: Check shared stdio workspaces across worker processes
         run: node test/m4/host/shared-session.mjs
         timeout-minutes: 5

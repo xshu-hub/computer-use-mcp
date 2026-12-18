@@ -140,7 +140,7 @@ async function checkClientSetup() {
     for (const invalid of [['unknown'], ['opencode', '--out'], ['codex', '--global']]) {
       assert.equal(setup(...invalid).status, 1);
     }
-    const { install } = await import('../mcp/cli-commands/install.mjs');
+    const { install, checkOpenCode } = await import('../mcp/cli-commands/install.mjs');
     const env = { USERPROFILE: cwd, APPDATA: cwd, CODEX_HOME: cwd, XDG_CONFIG_HOME: cwd, WCU_LOCALE: 'en' };
     const run = (client, flags = {}, extension) => install({
       positionals: ['install', client], flags, env, root: REPO_ROOT, extension,
@@ -148,7 +148,7 @@ async function checkClientSetup() {
     for (const [client, relative] of Object.entries({
       opencode: 'opencode/opencode.json', codex: 'config.toml', cursor: '.cursor/mcp.json',
       'claude-desktop': 'Claude/claude_desktop_config.json', gemini: '.gemini/settings.json',
-      antigravity: '.gemini/antigravity/mcp_config.json',
+      antigravity: '.gemini/config/mcp_config.json',
     })) {
       const target = path.join(cwd, relative);
       const preview = await run(client, { 'dry-run': true });
@@ -172,10 +172,51 @@ async function checkClientSetup() {
       assert.equal(backups.length, 1);
       assert.equal(await readFile(path.join(path.dirname(target), backups[0]), 'utf8'), old);
     }
+    assert.equal(existsSync(path.join(cwd, '.gemini/antigravity/mcp_config.json')), false, 'Do not install to an unrecognized Antigravity profile');
     assert.equal(existsSync(path.join(cwd, 'opencode/skills')), false);
     assert.equal(existsSync(path.join(cwd, '.agents')), false);
+    const registered = JSON.parse(saved).mcp.servers['cu-mcp'];
     const jsonc = path.join(cwd, 'opencode/opencode.jsonc');
     await rm(jsonc.slice(0, -1));
+    const diagnose = () => checkOpenCode({ root: REPO_ROOT, env: { ...process.env, ...env, WCU_DATA_DIR: path.join(cwd, 'data') } });
+    assert.equal((await diagnose()).error, 'OPENCODE_NOT_CONFIGURED');
+    for (const [override, error] of [[{ enabled: false }, 'OPENCODE_DISABLED'], [{ command: ['other'] }, 'OPENCODE_COMMAND_MISMATCH']]) {
+      await writeFile(jsonc, JSON.stringify({ mcp: { servers: { 'cu-mcp': { ...registered, ...override } } } }));
+      assert.equal((await diagnose()).error, error);
+    }
+    const legacy = { ...registered, timeout: 35000 };
+    const legacyText = '{// preserve\n"mcp":{"servers":{"computer-use":' + JSON.stringify(legacy) + '}}}';
+    await writeFile(jsonc, legacyText);
+    const settingsFile = path.join(cwd, 'old-settings.json');
+    const previous = { indicator: { text: 'a', enabled: true }, learning: { mode: 'explicit' },
+      update: { auto: true, check: true }, autoUpdate: true, updateCheck: true,
+      guard: { hostPid: 100 }, policy: { lockedSettings: ['guard.hostPid', 'indicator.enabled', 'config.update.auto', 'update.check'] },
+      concurrency: { brokerMode: 'off', maxBrowserSessions: 4 }, llm: { maxTokens: 99 }, custom: 'keep' };
+    await writeFile(settingsFile, JSON.stringify(previous));
+    env.WCU_CONFIG_FILE = settingsFile;
+    await run('opencode', { 'dry-run': true });
+    assert.equal(await readFile(jsonc, 'utf8'), legacyText);
+    assert.deepEqual(JSON.parse(await readFile(settingsFile, 'utf8')), previous);
+    await run('opencode');
+    const upgraded = await readFile(jsonc, 'utf8');
+    const result = await diagnose();
+    assert.equal(result.stdio, 'ok', JSON.stringify(result));
+    assert.ok(result.version && result.tools > 0);
+    assert.ok(upgraded.includes('// preserve') && !upgraded.includes('"computer-use"'));
+    assert.deepEqual(JSON.parse(upgraded.replace('// preserve', '')).mcp.servers['cu-mcp'], legacy);
+    assert.deepEqual(JSON.parse(await readFile(settingsFile, 'utf8')), {
+      indicator: { enabled: true }, learning: { mode: 'off' }, guard: {},
+      policy: { lockedSettings: ['indicator.enabled'] }, concurrency: { maxBrowserSessions: 4 }, llm: {}, custom: 'keep' });
+    assert.match((await run('opencode')).text, /Already configured/);
+    delete env.WCU_CONFIG_FILE;
+    for (const servers of [{ 'cu-mcp': registered, 'computer-use': registered }, { 'computer-use': registered, 'cu-mcp': registered }]) {
+      await writeFile(jsonc, JSON.stringify({mcp:{servers}}));
+      await run('opencode');
+      assert.deepEqual(JSON.parse(await readFile(jsonc, 'utf8')).mcp.servers, {'cu-mcp': registered});
+    }
+    await writeFile(jsonc, JSON.stringify({ mcp: { servers: { 'computer-use': { type: 'local', command: ['other'] } } } }));
+    await run('opencode');
+    assert.equal(JSON.parse(await readFile(jsonc, 'utf8')).mcp.servers['computer-use'].command[0], 'other');
     for (const source of [
       '{// keep\n"mcp":{"other":{"type":"local","command":["other"]},},}',
       '{"mcp":{"servers":{ /* keep */ "other":{"command":["other"]}}}}',

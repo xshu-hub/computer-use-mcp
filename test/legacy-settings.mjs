@@ -95,8 +95,8 @@ assert.equal(normalizeSettings({ toolPreset: 'auto', mode: 'full' }).toolPreset,
 assert.equal(normalizeSettings({ toolPreset: 'auto', mode: 'lazy' }).toolPreset, 'lazy');
 assert.equal(normalizeSettings({ toolPreset: 'auto', enabledTools: ['health'] }).toolPreset, 'custom');
 assert.equal(toolSelectionKey(DEFAULT_SETTINGS), toolSelectionKey(normalizeConfig({})));
-assert.equal(Object.keys(SETTINGS_SCHEMA).length, 45);
-assert.equal(Object.keys(CONFIG_SCHEMA).length, 77);
+assert.equal(Object.keys(SETTINGS_SCHEMA).length, 43);
+assert.equal(Object.keys(CONFIG_SCHEMA).length, 75);
 assert.equal(TOOL_NAMES.length, 26);
 
 console.log(JSON.stringify({

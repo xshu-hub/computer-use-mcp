@@ -45,7 +45,6 @@
     "mcp/cli-commands/http.mjs",
     "mcp/cli-commands/install.mjs",
     "mcp/cli-commands/ui.mjs",
-    "mcp/cli-commands/update.mjs",
     "mcp/cli-commands/doctor.mjs",
     "mcp/mcp-http.mjs",
     "mcp/mcp-http-legacy.mjs",
@@ -87,8 +86,6 @@
     "mcp/settings-schema.mjs",
     "mcp/settings.mjs",
     "mcp/takeover.mjs",
-    "mcp/update-guard.mjs",
-    "mcp/npm-update.mjs",
     "mcp/visual-controls.mjs",
     "mcp/vision-check.mjs",
     "mcp/vision-broker-domain.mjs",
@@ -244,8 +241,8 @@
       "D2": {
         "owner": "D2",
         "pathRules": [
-          "mcp/{mcp-http,mcp-http-legacy,mcp-http-modern,management-ui,management-library,management-controls,management-theme,diagnostics,npm-update,update-guard}.mjs",
-          "mcp/cli-commands/{http,ui,doctor,update,install}.mjs",
+          "mcp/{mcp-http,mcp-http-legacy,mcp-http-modern,management-ui,management-library,management-controls,management-theme,diagnostics}.mjs",
+          "mcp/cli-commands/{http,ui,doctor,install}.mjs",
           "client/strings/{en,zh}.json"
         ],
         "reserved": [
@@ -256,8 +253,7 @@
           { "path": "mcp/management-library.mjs", "phase": "M4" },
           { "path": "mcp/cli-commands/http.mjs", "phase": "M2" },
           { "path": "mcp/cli-commands/ui.mjs", "phase": "M2" },
-          { "path": "mcp/cli-commands/doctor.mjs", "phase": "M2" },
-          { "path": "mcp/cli-commands/update.mjs", "phase": "M3" }
+          { "path": "mcp/cli-commands/doctor.mjs", "phase": "M2" }
         ]
       },
       "E": {

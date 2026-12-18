@@ -16,11 +16,11 @@
 
 | 命令 | 覆盖范围与用途 |
 | --- | --- |
-| `npm run test:safe` | 零桌面安全白名单（`test/run-tests.mjs --tier=zero-desktop`，111 套零桌面接触隔离回归，强制 `WCU_RUN_LIVE_DESKTOP=0`）。 |
-| `npm run test:win32-native` | Windows 原生窗口/浮窗/钩子分档（`test/run-tests.mjs --tier=win32-native`，51 套原生套件，缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
+| `npm run test:safe` | 零桌面安全白名单（`test/run-tests.mjs --tier=zero-desktop`，110 套零桌面接触隔离回归，强制 `WCU_RUN_LIVE_DESKTOP=0`）。 |
+| `npm run test:win32-native` | Windows 原生窗口/浮窗/钩子分档（`test/run-tests.mjs --tier=win32-native`，50 套原生套件，缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `npm run check:docs` 与 `npm run check:assets` | 校验仓库内的文档、示例和配图，仅读取文件与套件清单。 |
 | `npm run check:pack` | 4 个原生 DLL 与两个辅助程序的源码和产物哈希、`package.json:files` 无通配检查、`wcuPackaging` 16 插槽与锁定版本审计、静态导入图、许可与署名（详见 [LICENSE](../../LICENSE)）及扩展独立身份审计。 |
-| `npm run test:parity` | 校验 26 项工具定义与注解、20 项可选 `browserSession`、配置注册表（77 条路径、43 个可持久化客户端设置与 2 个临时命令令牌）、6 项并发环境变量及功能清单覆盖。 |
+| `npm run test:parity` | 校验 26 项工具定义与注解、20 项可选 `browserSession`、配置注册表（75 条路径、41 个可持久化客户端设置与 2 个临时命令令牌）、6 项并发环境变量及功能清单覆盖。 |
 | `npm run test:parity:negatives` | 运行 18 项契约与行为负例突变拦截自检。 |
 | `npm run test:m1:strict` | M1 基础运行层全部严格门禁（要求 `failed=0, pendingWiring=0`）。 |
 | `npm run test:m2:strict` | M2 三档门禁编排器（`test/m2-gates.mjs --strict`；支持 `--json`、`--tap`、`--tier=`、`--gate=`、`--out=`）。 |
@@ -35,7 +35,7 @@
 | `W0-ENTRY` | W0 | `OFFLINE-ALL-OS` | `test/m2/w0/{entry,notes,vision,e2e-helpers}.mjs`、`test/m2/integration/frameworks-selftest.mjs` | 双起点配置、扁平/嵌套覆盖、笔记修订竞态、视觉优先级与 E2E 辅助 |
 | `W0-PRIVACY-NATIVE` | W0 | `OFFLINE-WIN32-NATIVE` | `test/m2/w0/native.mjs`、`test/window-capture-contract.ps1` | 合成像素三档隐私策略、浮窗预览载荷、引号边界与原生缓存路径 |
 | `M2-M1-REGRESSION` | M2 | `OFFLINE-ALL-OS` | `test/m1-gates.mjs --strict --skip-bench --skip-pack-smoke` | 同候选 M1 离线全量回归（8 工作区并发、原子认领与双时代 stdio） |
-| `M2-PARITY-PACK` | M2 | `OFFLINE-ALL-OS` | `test:parity`、`test:parity:negatives`、`scripts/check-build.mjs --pack`、tarball 解包与 `stdio-smoke` | 26 项工具、77 项配置、16 插槽、独立扩展身份与零 `node_modules` 冒烟 |
+| `M2-PARITY-PACK` | M2 | `OFFLINE-ALL-OS` | `test:parity`、`test:parity:negatives`、`scripts/check-build.mjs --pack`、tarball 解包与 `stdio-smoke` | 26 项工具、75 项配置、16 插槽、独立扩展身份与零 `node_modules` 冒烟 |
 | `M2-BROKER-4` | M2 | `OFFLINE-ALL-OS` | `test/m2/integration/broker-pid-framework.mjs`、`test/m2/{browser,vision}/broker-domain.mjs` | 4 前端零注入共享同 `brokerPid`、强杀容错与多域共享所有权 |
 | `M2-NATIVE-SHARE` | M2 | `OFFLINE-WIN32-NATIVE` | `test/m2/broker/contracts.mjs`、`test/m2/native/native-share.mjs`、`test/m2/browser/broker-domain.mjs`、`test/m2/transport/http-legacy.mjs` | Win32 管道 ACL、104 票 FIFO、共享 `ProgressFrame` helper 与 WSL2 桥协议 |
 | `M2-LEAK-60S` | M2 | `OFFLINE-ALL-OS` | `test/m2/broker/contracts.mjs --leak-60s`、`test/m2/integration/leak-60s-framework.mjs` | 60 秒真实子进程与 HTTP 抖动/取消/强杀压测及 ≤10s 零残留回收 |
@@ -48,7 +48,7 @@
 | `M2-LIVE-{DESKTOP,BROWSER,VISION,CLIENTS,COEXIST}` | M2 | `LIVE-AUTHORIZED` | 见 §5 | 需授权独享实机验收（默认 `SKIP/not-authorized`） |
 | `M3-M2-INHERITED` | M3 | `OFFLINE-ALL-OS` | `test/m2-gates.mjs` 继承执行 | 同候选完整重跑 W0 与 M2 全部适用离线门禁 |
 | `M3-BIDI` | M3 | `OFFLINE-ALL-OS` | `test/m3/bidi/bidi-concurrency.mjs` | 回环 BiDi 双标签并发重叠、上下文隔离、输入释放与旧版/外部端点降级 |
-| `M3-PROD-ENTRY` | M3 | `OFFLINE-ALL-OS` | `test/m2/integration/prod-entry-framework.mjs`（`prod-entry-m3-modes.mjs`）、`test/m3/operations/ui-and-updater.mjs`、`test/m3/learning/sampling-and-review.mjs` | 零注入生产入口验证 Sampling/外部 LLM、学习复盘调度、双语管理 UI 与受管更新 |
+| `M3-PROD-ENTRY` | M3 | `OFFLINE-ALL-OS` | `test/m2/integration/prod-entry-framework.mjs`（`prod-entry-m3-modes.mjs`）、`test/m3/operations/management.mjs`、`test/m3/learning/sampling-and-review.mjs` | 零注入生产入口验证 Sampling/外部 LLM、学习复盘调度、双语管理 UI |
 | `M3-NATIVE-HOOKS` | M3 | `OFFLINE-WIN32-NATIVE` | `scripts/build-native.ps1 -Check`、`test/m3/native/hooks-and-env.mjs` | 4 个 DLL 与两个辅助程序检查点、PS7→5.1 OCR 桥、1.8s/60s 预览与 `ENV-087`–`ENV-092` 生产忽略验证 |
 | `M3-PARITY-PACK` | M3 | `OFFLINE-ALL-OS` | `scripts/check-build.mjs --pack` | 16/16 模块插槽闭环、扩展独立身份与包规范终审 |
 | `M3-LIVE-{NATIVE,BIDI,OPS,LEARNING}` | M3 | `LIVE-AUTHORIZED` | 见 §5 | 需授权独享实机验收（默认 `SKIP/not-authorized`） |
@@ -97,7 +97,7 @@ powershell.exe -NoProfile -Command {
 | Candidate Git SHA | `<40-hex>` |
 | Tarball 文件名与 SHA-256 | `xshu-computer-use-mcp-<version>.tgz` / `<64-hex>` |
 | 验证环境与依赖版本 | OS Build、Node.js、npm、PowerShell 5.1 / 7、Python、可选 SDK `@modelcontextprotocol/server@2.5.0` |
-| 配置与界面基线核对 | 注册表 77 条路径（43 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 7 组高级选项 |
+| 配置与界面基线核对 | 注册表 75 条路径（41 项可持久化客户端设置 + 2 个临时命令令牌）；管理 UI 4 组常用设置 + 可搜索的 6 组高级选项 |
 | `OFFLINE-ALL-OS` 汇总 | `passed / failed / pendingWiring`（签收要求 `failed=0, pendingWiring=0`） |
 | `OFFLINE-WIN32-NATIVE` 汇总 | `passed / failed / skipped(platform)`（Win32 签收要求 `failed=0, pendingWiring=0`） |
 | `LIVE-AUTHORIZED` 汇总 | 逐 `gateId` 记录 `PASS` 或按 §5.5 登记条件 `SKIP` |
@@ -112,7 +112,7 @@ powershell.exe -NoProfile -Command {
 | --- | --- | --- |
 | Firefox BiDi 多标签并发与降级 | `C-109`、`ENV-055` | `node test/m3-gates.mjs --strict --gate=M3-BIDI` |
 | MCP Sampling、外部 LLM 摘要与学习复盘 | `C-128`、`C-130`、`C-162`、`CFG-028`、`CFG-052` | `node test/m3/core/sampling-and-llm.mjs` 与 `node test/m3/learning/sampling-and-review.mjs` |
-| 双语管理页（4 组常用 + 3 组资料管理 + 可搜索 7 组高级）与多镜像更新 | `C-188`、`C-189`、`CFG-049`、`CFG-050` | `node test/m3/operations/ui-and-updater.mjs` 与 `node test/m3-gates.mjs --strict --gate=M3-PROD-ENTRY` |
+| 双语管理页（4 组常用 + 3 组资料管理 + 可搜索 6 组高级） | `C-188` | `node test/m3/operations/management.mjs` 与 `node test/m3-gates.mjs --strict --gate=M3-PROD-ENTRY` |
 | PS7 OCR 桥、浮窗预览、DLL 检查与 `ENV-087`–`ENV-092` | `C-047`、`C-160`、`C-181`、`CFG-037`、`CFG-055`、`ENV-041`、`ENV-087`–`ENV-092` | `node test/m3-gates.mjs --strict --gate=M3-NATIVE-HOOKS` |
 | 双时代回环 HTTP、配对撤销与多实例诊断 | `C-176`、`C-185`、`C-186`、`CFG-003` | `node test/m2-gates.mjs --strict --gate=M2-HTTP` |
 | Broker 4 前端共享与 60 秒零泄漏压测 | `C-075`、`C-102`、`C-103`、`C-131`、`C-183` | `node test/m2-gates.mjs --strict --gate=M2-BROKER-4` 与 `--gate=M2-LEAK-60S` |
@@ -130,7 +130,7 @@ powershell.exe -NoProfile -Command {
    - Broker 与原生桥：`mcp/broker.mjs`、`mcp/broker-client.mjs`、`mcp/broker-protocol.mjs`、`scripts/win-ipc-bridge.ps1`
    - 浏览器域：`mcp/browser-broker-domain.mjs`
    - 运行时与管理服务：`mcp/app-runtime.mjs`、`mcp/management-service.mjs`
-   - HTTP、UI 与运维命令：`mcp/mcp-http.mjs`、`mcp/mcp-http-legacy.mjs`、`mcp/mcp-http-modern.mjs`（动态加载可选 SDK）、`mcp/management-ui.mjs`、`mcp/cli-commands/{http,ui,doctor,update}.mjs`
+   - HTTP、UI 与运维命令：`mcp/mcp-http.mjs`、`mcp/mcp-http-legacy.mjs`、`mcp/mcp-http-modern.mjs`（动态加载可选 SDK）、`mcp/management-ui.mjs`、`mcp/cli-commands/{http,ui,doctor}.mjs`
    - 视觉域：`mcp/vision-broker-domain.mjs`
 4. **文档白名单、扩展身份与许可**：tarball 中 `docs/` 仅允许 6 份 Wiki 与 `docs/wiki/ATTRIBUTION.md`，5 份非 Wiki 用户文档保留在仓库内但不入包；开发版扩展 ID、宿主名 `com.wcu.computer_use` 与 HMAC 域 `wcu-browser-v1` 全链路一致；MIT 许可与项目署名见 [LICENSE](../../LICENSE)，第三方与外置 MPL-2.0 PSL 声明见 [THIRD_PARTY.md](../../THIRD_PARTY.md)。
 
@@ -142,11 +142,11 @@ powershell.exe -NoProfile -Command {
 
 | 分档 | 套件数量 | 入口命令 | 执行边界 |
 | --- | ---: | --- | --- |
-| `zero-desktop` | 111 | `npm run test:safe` | 强制 `WCU_RUN_LIVE_DESKTOP=0`。覆盖协议、配置、策略、浏览器并发、模拟后端、视觉/工作流/HTTP/BiDi/Sampling/UI/更新离线测试及 M1/M2/M3 离线集成套件。 |
-| `win32-native` | 51 | `npm run test:win32-native` | 覆盖可见测试窗体、浮窗渲染、桌面枚举、`WH_KEYBOARD_LL` 钩子或原生辅助进程测试（缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
+| `zero-desktop` | 110 | `npm run test:safe` | 强制 `WCU_RUN_LIVE_DESKTOP=0`。覆盖协议、配置、策略、浏览器并发、模拟后端、视觉/工作流/HTTP/BiDi/Sampling/UI 离线测试及 M1/M2/M3 离线集成套件。 |
+| `win32-native` | 50 | `npm run test:win32-native` | 覆盖可见测试窗体、浮窗渲染、桌面枚举、`WH_KEYBOARD_LL` 钩子或原生辅助进程测试（缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `live-desktop` | 27 | `node test/run-tests.mjs --tier=live-desktop` | 覆盖真实桌面输入、浏览器扩展、持久登录生命周期及实机 OCR / UIA 套件。 |
 
-- **隔离约定**：凡会创建可见 WinForms 窗口、枚举真实桌面或安装 `WH_KEYBOARD_LL` 钩子的套件（含 `native-host-guard`、`update-guard`、`activity-unicode`、`activity-series`、`security-regressions` 等）均划归 `win32-native`，禁止进入 `zero-desktop`。`test/stdio-smoke.mjs` 与 `test/install-host-fixture.mjs` 在 `WCU_RUN_LIVE_DESKTOP !== '1'` 时默认经控制通道关闭桌面组件执行离线 `health`，确保零真实桌面探测。
+- **隔离约定**：凡会创建可见 WinForms 窗口、枚举真实桌面或安装 `WH_KEYBOARD_LL` 钩子的套件（含 `native-host-guard`、`activity-unicode`、`activity-series`、`security-regressions` 等）均划归 `win32-native`，禁止进入 `zero-desktop`。`test/stdio-smoke.mjs` 与 `test/install-host-fixture.mjs` 在 `WCU_RUN_LIVE_DESKTOP !== '1'` 时默认经控制通道关闭桌面组件执行离线 `health`，确保零真实桌面探测。
 - **四层 E2E 边界**：`test/e2e/run-e2e.mjs` 按 `tier1-feature-coverage`、`tier2-boundary-corners`、`tier3-cross-feature`（可离线执行）与 `tier4-real-world`（仅授权独享实机执行）四层组织场景。
 
 ---
@@ -195,7 +195,7 @@ allowedActions:
 | `M2-LIVE-COEXIST` | 完成 §5.4 全部多实例协调与数据迁移检查项。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m2-gates.mjs --strict --gate=M2-LIVE-COEXIST --evidence=manifest.json` | `[ ]` | |
 | `M3-LIVE-NATIVE` | PowerShell 7 / 5.1 OCR 桥接、语言包、含空格路径、取消退出；1.8s 提示条与 60s 浮窗预览、拖拽位置持久化、输入穿透与锁定快捷键恢复。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-NATIVE --evidence=manifest.json` | `[ ]` | |
 | `M3-LIVE-BIDI` | 真实 Firefox Gecko BiDi 两标签动作实际并发重叠、旧版/外部端点降级、BrowserContext 与输入释放、局部取消。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-BIDI` | `[ ]` | |
-| `M3-LIVE-OPS` | 双语管理控制台（4 组常用设置 + 可搜索 7 组高级选项）与浮窗预览；隔离受管目录中验证占用拒更、`update.check=false`/离线跳过、官方/腾讯/淘宝镜像回退与受管回滚。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-OPS --evidence=manifest.json` | `[ ]` | |
+| `M3-LIVE-OPS` | 双语管理控制台（4 组常用设置 + 可搜索 6 组高级选项）与浮窗预览。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-OPS --evidence=manifest.json` | `[ ]` | |
 | `M3-LIVE-LEARNING` | 真实客户端 Sampling/多轮能力、用户配置的外部 HTTP LLM 提供者、请求外定时复盘、手动 `learn review` 入口、脱敏与无模型回退 `source`。 | `WCU_RUN_LIVE_DESKTOP=1 node test/m3-gates.mjs --strict --gate=M3-LIVE-LEARNING --evidence=manifest.json` | `[ ]` | |
 
 ### 5.3 六客户端实机验收矩阵模板（`M2-LIVE-CLIENTS`）

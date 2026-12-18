@@ -95,7 +95,7 @@ async function inspectSection() {
 async function visitPage({ send, once }, root, locale, managementService, visit) {
   const schema = buildUiSchemaDescriptor(locale);
   const ui = await createLocalUiServer({
-    locale, managementService, env: { WCU_DATA_DIR: path.join(root, 'data'), WCU_UPDATE_OFFLINE: '1' },
+    locale, managementService, env: { WCU_DATA_DIR: path.join(root, 'data') },
   });
   try {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });

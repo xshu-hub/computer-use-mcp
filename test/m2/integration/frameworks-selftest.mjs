@@ -1,5 +1,5 @@
 // Self-test for M2 Batch 1 Workflow G infrastructure:
-//   1. Suite tier partition (5 split-out Win32 suites strictly excluded from zero-desktop)
+//   1. Suite tier partition (4 split-out Win32 suites strictly excluded from zero-desktop)
 //   2. Package slot registry and B-5 check
 //   3. Same-brokerPid assertion framework (real child processes, hard-kill survival, divergent PID rejection)
 //   4. 60s offline leak soak framework (real child processes, clean pass & injected leak rejection)
@@ -83,7 +83,9 @@ try {
     assert.equal(zeroSet.has(moved.name), false, `${moved.name} must NOT remain in zero-desktop safe tier`);
     assert.equal(win32Set.has(moved.name), true, `${moved.name} must be listed in win32-native tier`);
   }
-  assert.equal(SPLIT_FROM_ZERO_DESKTOP_TO_WIN32_NATIVE.length, 5);
+  assert.deepEqual(SPLIT_FROM_ZERO_DESKTOP_TO_WIN32_NATIVE.map(suite => suite.name), [
+    'native-host-guard', 'activity-unicode', 'activity-series', 'security-regressions',
+  ]);
 
   const envWithoutLive = { ...process.env };
   delete envWithoutLive.WCU_RUN_LIVE_DESKTOP;

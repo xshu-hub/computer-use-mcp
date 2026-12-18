@@ -677,7 +677,7 @@ const stamp = (at = new Date()) => {
 
 function diagnosticSettings(settings) {
   const flat = settings && typeof settings === 'object' && !Array.isArray(settings)
-    ? (Object.keys(settings).some(k => !Object.hasOwn(SETTINGS_SCHEMA, k) && ['browser', 'overlay', 'indicator', 'tools', 'vision', 'learning', 'update', 'control', 'session', 'policy'].includes(k))
+    ? (Object.keys(settings).some(k => !Object.hasOwn(SETTINGS_SCHEMA, k) && ['browser', 'overlay', 'indicator', 'tools', 'vision', 'learning', 'control', 'session', 'policy'].includes(k))
         ? { ...nestedToFlatSettings(settings), ...settings }
         : settings)
     : {};

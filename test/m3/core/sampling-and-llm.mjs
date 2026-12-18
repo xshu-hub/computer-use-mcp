@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { createApplication, resolveLlmConfig } from '../../../mcp/app-runtime.mjs';
 import { createConfigWatcher, loadStartup, projectConfigToEnv, redactedConfigSummary, validateConfigObject } from '../../../mcp/config.mjs';
-import { createManagementService } from '../../../mcp/management-service.mjs';
 import { createHttpPairingStore, serveHttp } from '../../../mcp/mcp-http.mjs';
 import { startModernStdio } from '../../../mcp/mcp-stdio-modern.mjs';
 import { createLegacyProtocol, createModernSampling, RpcFramer } from '../../../mcp/protocol.mjs';
@@ -89,67 +88,6 @@ test('invalid LLM hot reload keeps the committed snapshot and redacts field valu
     watcher.close();
     rmSync(configFile);
   }
-});
-
-test('management update commands keep injected check and staging dependencies', async t => {
-  const env = { WCU_DATA_DIR: root, WCU_RUN_LIVE_DESKTOP: '0' };
-  const registries = ['https://registry.invalid'];
-  const fetchImpl = () => assert.fail('Unexpected network request');
-  const stageUpdate = () => {};
-  const verifyInstall = () => {};
-  const probe = () => {};
-  const check = async options => {
-    assert.equal(options.registries, registries);
-    assert.equal(options.fetchImpl, fetchImpl);
-    return { updateAvailable: true, latestVersion: '2.0.0' };
-  };
-  const apply = async options => {
-    assert.equal(options.installDir, root);
-    assert.equal(options.targetVersion, '2.0.0');
-    assert.equal(options.stageUpdate, stageUpdate);
-    assert.equal(options.verifyInstall, verifyInstall);
-    assert.equal(options.probe, probe);
-    return { ok: true, updated: true };
-  };
-  const service = createManagementService({ env, registries, fetchImpl, stageUpdate, verifyInstall, probe, installDir: root,
-    updateCheckImpl: check, updateApplyImpl: apply, identity: { identityKey: 'fixture' } });
-  t.after(() => service.close());
-  const invoke = (command, payload) => service.invoke({ command, payload,
-    actor: { principal: 'local-user:fixture', source: 'cli' } });
-  assert.equal((await invoke('update.check')).latestVersion, '2.0.0');
-  assert.deepEqual(await invoke('update.apply', { targetVersion: '2.0.0' }), { ok: true, updated: true });
-});
-
-test('CLI update dynamically dispatches to the D2 command when present', async () => {
-  const checkout = path.join(root, 'update-routing');
-  mkdirSync(checkout);
-  cpSync(new URL('../../../mcp', import.meta.url), path.join(checkout, 'mcp'), { recursive: true });
-  cpSync(new URL('../../../package.json', import.meta.url), path.join(checkout, 'package.json'));
-  writeFileSync(path.join(checkout, 'mcp', 'cli-commands', 'update.mjs'), `
-    export async function run(options) {
-      const { startup, managementService, appFactory, hostPorts, registries, fetchImpl,
-        installDir, stageUpdate, verifyInstall, probe, flags } = options;
-      return {
-        wired: [typeof appFactory, typeof hostPorts.getPorts, typeof fetchImpl, typeof stageUpdate, typeof verifyInstall, typeof probe],
-        registries, installDir, check: flags.check,
-        result: await managementService.updateCheck(),
-      };
-    }
-  `);
-  const { runCli } = await import(pathToFileURL(path.join(checkout, 'mcp', 'cli.mjs')));
-  const registries = ['https://registry.invalid'];
-  const fetchImpl = () => assert.fail('Unexpected network request');
-  const result = await runCli(['update', '--check'], {
-    env: { WCU_DATA_DIR: checkout, WCU_RUN_LIVE_DESKTOP: '0' }, identity: { identityKey: 'fixture' },
-    registries, fetchImpl, installDir: checkout, stageUpdate() {}, verifyInstall() {}, probe() {},
-    updateCheckImpl: async options => {
-      assert.equal(options.registries, registries);
-      assert.equal(options.fetchImpl, fetchImpl);
-      return { updateAvailable: false };
-    },
-  });
-  assert.deepEqual(result, { wired: Array(6).fill('function'),
-    registries, installDir: checkout, check: true, result: { updateAvailable: false } });
 });
 
 function setWindowsAcl(file, wide) {

@@ -1,7 +1,7 @@
 import { bindLiveGate } from './live/registry.mjs';
 // Three-tier M3 Acceptance Gate Orchestrator (Workflow G).
 // Implements docs/impl/workplan-m2m3.md §4 (OFFLINE-ALL-OS / OFFLINE-WIN32-NATIVE / LIVE-AUTHORIZED).
-// Inherits same-candidate W0/M2 offline gates plus M3 BiDi, Sampling/LLM & UI/Update production entry,
+// Inherits same-candidate W0/M2 offline gates plus M3 BiDi, Sampling/LLM & UI production entry,
 // native hooks/PS7 OCR/ENV-087..092, and P2 parity/pack gates.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -45,7 +45,7 @@ const M3_UNEXECUTED_ENVIRONMENT_TASKS = Object.freeze([
     gateId: 'M3-LIVE-OPS',
     category: SKIP_CATEGORIES.NOT_AUTHORIZED,
     owners: ['D2', 'G'],
-    task: 'Real bilingual management UI wizard & preview, isolated managed update directory lock/busy test, offline/update.check=false, official/Tencent/npmmirror fallback and rollback.',
+    task: 'Real bilingual management UI wizard, preview, save and reset.',
   },
   {
     gateId: 'M3-LIVE-LEARNING',
@@ -140,8 +140,8 @@ export async function runM3Gates(options = {}) {
       phase: 'M3',
       tier: TIERS.OFFLINE_ALL_OS,
       owners: ['D1', 'D2', 'F', 'G'],
-      name: 'Zero-injection M3 production entry: Sampling/loopback LLM (C-162/C-128) & UI/Update (C-188/C-189)',
-      matrixIds: ['C-128', 'C-130', 'C-162', 'C-188', 'C-189', 'CFG-028', 'CFG-049', 'CFG-050', 'CFG-052'],
+      name: 'Zero-injection M3 production entry: Sampling/loopback LLM (C-162/C-128) & UI (C-188)',
+      matrixIds: ['C-128', 'C-130', 'C-162', 'C-188', 'CFG-028', 'CFG-052'],
       async run() {
         return runProdEntryGate({ root, phase: 'M3' });
       },
@@ -183,7 +183,7 @@ export async function runM3Gates(options = {}) {
       tier: TIERS.OFFLINE_ALL_OS,
       owners: ['G', 'A', 'B', 'D1', 'D2', 'F'],
       name: 'M3 package contents and extension identity',
-      matrixIds: ['C-047', 'C-109', 'C-128', 'C-130', 'C-160', 'C-162', 'C-181', 'C-188', 'C-189'],
+      matrixIds: ['C-047', 'C-109', 'C-128', 'C-130', 'C-160', 'C-162', 'C-181', 'C-188'],
       async run() {
         const packRes = runSubprocess(process.execPath, ['scripts/check-build.mjs', '--pack'], { cwd: root });
         if (!packRes.ok) {
@@ -212,7 +212,7 @@ export async function runM3Gates(options = {}) {
     ...[
       { id: 'M3-LIVE-NATIVE', owners: ['A'], name: 'Authorized live PS7/5.1 OCR, language packs, 1.8s/60s preview, drag & shortcut recovery', matrixIds: ['C-047', 'C-160', 'CFG-037', 'CFG-055'] },
       { id: 'M3-LIVE-BIDI', owners: ['B'], name: 'Authorized live Gecko BiDi multi-tab overlap, external endpoint fallback & cancel', matrixIds: ['C-109', 'ENV-055'] },
-      { id: 'M3-LIVE-OPS', owners: ['D2', 'G'], name: 'Authorized live bilingual management UI wizard & isolated managed updater mirror/rollback', matrixIds: ['C-188', 'C-189', 'CFG-049', 'CFG-050'] },
+      { id: 'M3-LIVE-OPS', owners: ['D2', 'G'], name: 'Authorized live bilingual management UI wizard & settings round-trip', matrixIds: ['C-188'] },
       { id: 'M3-LIVE-LEARNING', owners: ['F', 'D1', 'D2'], name: 'Authorized live Sampling/LLM provider, scheduled review, redaction & fallback', matrixIds: ['C-128', 'C-130', 'C-162', 'CFG-028', 'CFG-052'] },
     ].map(liveGate => bindLiveGate({ ...liveGate, phase: 'M3', tier: TIERS.LIVE_AUTHORIZED })),
   ];

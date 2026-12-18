@@ -1,6 +1,6 @@
 # Computer Use MCP Safety
 
-**Computer Use MCP** operates outside the project workspace on live desktop windows and browser tabs. Keep each task narrow, observe before acting, and confirm the resulting application state. A dispatched click, paste, key chord, or launch does not prove that the user's objective succeeded. Prefer a stable element ID or explicit `nativeWindowHandle` / `browserTab` over foreground screen coordinates.
+**Computer Use MCP** operates outside the project workspace on live desktop windows and browser tabs. Keep each task narrow, observe before acting, and confirm the resulting application state. A dispatched click, paste, key chord, or launch does not prove that the user's objective succeeded. Use the Windows `id` returned by `list_windows` as `windowId` to bind both the handle and its owning process. Refresh the list after `WINDOW_NOT_FOUND`. For browser pages, use `browserTab` and the page element ID.
 
 ## Enforced approval gates
 

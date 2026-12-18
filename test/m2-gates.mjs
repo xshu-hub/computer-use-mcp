@@ -67,7 +67,7 @@ const M2_UNEXECUTED_ENVIRONMENT_TASKS = Object.freeze([
     gateId: 'WIN32-NATIVE-SPLIT',
     category: SKIP_CATEGORIES.NOT_AUTHORIZED,
     owners: ['A', 'D1', 'D2', 'F', 'G'],
-    task: '5 split-out Win32 desktop-window/hook suites (native-host-guard, update-guard, activity-unicode, activity-series, security-regressions) via WCU_RUN_LIVE_DESKTOP=1 npm run test:win32-native.',
+    task: '4 split-out Win32 desktop-window/hook suites (native-host-guard, activity-unicode, activity-series, security-regressions) via WCU_RUN_LIVE_DESKTOP=1 npm run test:win32-native.',
   },
 ]);
 

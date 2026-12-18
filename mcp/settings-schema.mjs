@@ -63,8 +63,6 @@ export const SETTINGS_SCHEMA = Object.freeze(Object.fromEntries(Object.entries({
   indicatorStopHint: toggle(true, '在提示条上显示停止键 / Show the stop key on the banner'),
   indicatorPosition: choice(['top', 'bottom'], 'top', '提示位置 / Banner position'),
   stopShortcut: shortcut('自定义停止快捷键 / Custom stop shortcut'),
-  updateCheck: toggle(true, '自动检查更新 / Auto-check for updates'),
-  autoUpdate: toggle(false, '启动时自动更新 / Auto-update at startup'),
   learningMode: choice(['off', 'auto'], 'off', '自我学习 / Self-learning'),
   learningFrequency: choice(['daily', 'weekly', 'tasks20'], 'weekly', '整理频率 / Review frequency'),
   previewToken: command(),
@@ -116,8 +114,6 @@ export const FLAT_TO_NESTED_PATH = Object.freeze({
   indicatorStopHint: 'indicator.stopHint',
   indicatorPosition: 'indicator.position',
   stopShortcut: 'control.stopShortcut',
-  updateCheck: 'update.check',
-  autoUpdate: 'update.auto',
   learningMode: 'learning.mode',
   learningFrequency: 'learning.frequency',
 });

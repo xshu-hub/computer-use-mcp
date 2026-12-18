@@ -28,7 +28,7 @@ const RECORD_ID_RE = /^[A-Za-z0-9_-]{4,80}$/;
 const USER_STOP_MS = 10000;
 
 let port = null, retryMs = 1000, retryTimer = null, discover = false, nextSession = 0, accessEpoch = 0;
-let state = 'off', allowed = true, hostError = '', stoppedAt = 0, offeredVersion = null, profile = '';
+let state = 'off', allowed = true, hostError = '', stoppedAt = 0, profile = '';
 const tabs = new Map();      // tabId -> { session, last }: the tab's own debugger session
 const attaching = new Map(); // tabId -> attach under way
 const detaching = new Map(); // tabId -> detach under way; an attach to that tab waits for it
@@ -302,7 +302,6 @@ function stopRecordingInstance(rec, reason = 'requested') {
     if (rec.emittedStart || reason !== 'init_failed') {
       emit('WCU.recordingStopped', { recordingId: rec.recordingId, targetId: rec.targetId, reason });
     }
-    if (!tabs.size && !recordingByTab.size) void offerUpdate();
     return { stopped: true, recordingId: rec.recordingId, reason };
   })();
 
@@ -596,7 +595,7 @@ function forget(tabId, reason) {
     emit('Target.detachedFromTarget', { sessionId, reason });
   }
   for (const [targetId, frame] of frames) if (frame.tabId === tabId) frames.delete(targetId);
-  if (!tabs.size) { if (port) setState(state === 'working' ? 'connected' : state); void offerUpdate(); }
+  if (!tabs.size && port) setState(state === 'working' ? 'connected' : state);
 }
 
 async function detach(sessionId, reason) {
@@ -779,24 +778,6 @@ async function userStop(reason) {
   for (const tab of [...tabs.values()]) await detach(tab.session, reason);
 }
 
-// A package update brings a new copy of the extension folder; an unpacked
-// extension then reloads itself from it, once per version, between tasks.
-const newer = (a, b) => {
-  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-  return false;
-};
-async function offerUpdate(version = offeredVersion) {
-  offeredVersion = version;
-  if (!version || tabs.size || attaching.size || recordingByTab.size || recordLifecycleByTab.size || teardownByTab.size || !newer(version, chrome.runtime.getManifest().version)) return;
-  const self = await chrome.management.getSelf().catch(() => null);
-  if (self?.installType !== 'development') return;
-  const { reload } = await chrome.storage.local.get('reload').catch(() => ({}));
-  if (reload?.version === version && Date.now() - reload.at < 3600000) return;
-  await chrome.storage.local.set({ reload: { version, at: Date.now() } });
-  chrome.runtime.reload();
-}
-
 function control(message) {
   if (message.type === 'reset') {
     // A server restart invalidates all previous sessions.
@@ -810,7 +791,6 @@ function control(message) {
     discover = false;
   } else if (message.type === 'state') {
     if (!tabs.size && ['connected','waiting'].includes(message.state)) setState(message.state);
-    if (message.extensionVersion) void offerUpdate(message.extensionVersion);
   }
 }
 

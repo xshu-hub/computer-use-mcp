@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { resolveDataPaths } from '../data-paths.mjs';
+import { removeRetiredSettings } from '../settings.mjs';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -38,7 +40,7 @@ function configPath(client, env) {
     cursor: path.join(home, '.cursor', 'mcp.json'),
     'claude-desktop': path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json'),
     gemini: path.join(home, '.gemini', 'settings.json'),
-    antigravity: path.join(home, '.gemini', 'antigravity', 'mcp_config.json'),
+    antigravity: path.join(home, '.gemini', 'config', 'mcp_config.json'),
   };
   if (client === 'opencode') {
     const jsonc = files.opencode + 'c';
@@ -48,15 +50,62 @@ function configPath(client, env) {
   return files[client];
 }
 
-// Keep existing comments, formatting and client-specific settings. Only insert
-// a new property at the opening brace of the root or its server map.
-function mergeJson(source, config, file) {
+function parseJsonc(source, file) {
   const blank = token => ' '.repeat(token.length);
   const clean = source.replace(/^\uFEFF/, ' ').replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
     token => token.startsWith('"') ? token : blank(token))
     .replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g, token => token === ',' ? ' ' : token);
   let target;
   try { target = JSON.parse(clean); } catch { throw conflict(file); }
+  return { target, clean };
+}
+
+// Match only the server installed from this exact package, never an unrelated
+// service named computer-use. Preserve client-specific timeouts and overrides.
+function ownServer(entry, expected) {
+  return entry?.type === 'local' && Array.isArray(entry.command) &&
+    isDeepStrictEqual(entry.command, expected.command);
+}
+
+function upgradeOpenCodeName(source, clean, start, target, expected, file) {
+  const old = target['computer-use'];
+  if (!ownServer(old, expected)) return null;
+  const both = Object.hasOwn(target, 'cu-mcp');
+  if (both && !isDeepStrictEqual(old, target['cu-mcp'])) throw conflict(file);
+  let depth = 0, begin = -1, end = -1;
+  for (const match of clean.slice(start).matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]]/g)) {
+    const token = match[0], at = start + match.index;
+    if (token === '{' || token === '[') depth++;
+    else if (token === '}' || token === ']') {
+      depth--;
+      if (begin >= 0 && end < 0 && depth === 1) end = at + 1;
+    } else if (depth === 1 && JSON.parse(token) === 'computer-use' && /^\s*:/.test(clean.slice(at + token.length))) {
+      if (begin >= 0) throw conflict(file);
+      begin = at;
+    }
+    if (!depth) break;
+  }
+  if (begin < 0 || end < 0) throw conflict(file);
+  let next;
+  if (!both) next = source.slice(0, begin) + '"cu-mcp"' + source.slice(begin + /^"(?:\\.|[^"\\])*"/.exec(clean.slice(begin))[0].length);
+  else {
+    const comma = /^\s*,/.exec(clean.slice(end));
+    if (comma) end += comma[0].length;
+    else {
+      const before = clean.slice(0, begin).trimEnd();
+      if (!before.endsWith(',')) throw conflict(file);
+      begin = before.length - 1;
+    }
+    next = source.slice(0, begin) + source.slice(end);
+  }
+  parseJsonc(next, file);
+  return next;
+}
+
+function mergeJson(source, config, file) {
+  const { target: root, clean } = parseJsonc(source, file);
+  let target = root;
+  const openCode = Boolean(config.mcp);
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   if (!object(target)) throw conflict(file);
   // OpenCode v1 stored entries under mcp directly. Keep that shape for existing clients.
@@ -88,6 +137,11 @@ function mergeJson(source, config, file) {
     indent += '  ';
     config = config[key];
     [key] = Object.keys(config);
+  }
+  if (openCode && key === 'cu-mcp') {
+    const upgraded = upgradeOpenCodeName(source, clean, start, target, config[key], file);
+    if (upgraded !== null) return upgraded;
+    if (ownServer(target[key], config[key])) return source;
   }
   if (Object.hasOwn(target, key)) {
     if (isDeepStrictEqual(target[key], config[key])) return source;
@@ -129,6 +183,73 @@ function save(file, previous, text) {
   } finally {
     if (existsSync(temp)) unlinkSync(temp);
   }
+}
+
+function settingsUpgrade(env) {
+  const file = env.WCU_CONFIG_FILE?.trim() ? path.resolve(env.WCU_CONFIG_FILE.trim()) : resolveDataPaths(env).configFile;
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return null;
+  if (!stat.isFile()) throw conflict(file);
+  const raw = readFileSync(file, 'utf8');
+  let config;
+  try { config = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { throw conflict(file); }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw conflict(file);
+  if (!removeRetiredSettings(config)) return null;
+  return { file, raw, next: JSON.stringify(config, null, 2) + '\n' };
+}
+
+// Verify discovery without allowing a config file to choose a program to run.
+// This checks the global registration and a fresh stdio handshake, not TUI state.
+export async function checkOpenCode({ env, root }) {
+  const file = configPath('opencode', env);
+  const expected = clientConfig('opencode', root).mcp.servers['cu-mcp'];
+  const { target } = existsSync(file) ? parseJsonc(readFileSync(file, 'utf8'), file) : { target: {} };
+  const entry = (target?.mcp?.servers ?? target?.mcp)?.['cu-mcp'];
+  const failure = error => ({ ok: false, error, file, hint: 'cu-mcp install opencode' });
+  if (!entry) return failure('OPENCODE_NOT_CONFIGURED');
+  if (entry.enabled === false) return failure('OPENCODE_DISABLED');
+  if (!ownServer(entry, expected)) return failure('OPENCODE_COMMAND_MISMATCH');
+  if (expected.command.length !== 2) return failure('OPENCODE_NPX_UNVERIFIED');
+  const child = spawn(process.execPath, [path.join(root, 'mcp', 'server.mjs')], {
+    env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const lines = createInterface({ input: child.stdout });
+  const send = (method, params, id) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params, id }) + '\n');
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      lines.close();
+      child.stdin.end();
+      if (child.exitCode === null) child.kill();
+      resolve(result);
+    };
+    const fail = () => finish(failure('OPENCODE_STDIO_FAILED'));
+    const timer = setTimeout(fail, 15000);
+    child.once('error', fail);
+    child.stdin.once('error', fail);
+    child.once('exit', fail);
+    let version;
+    lines.on('line', line => {
+      let msg;
+      try { msg = JSON.parse(line); } catch { return fail(); }
+      if (msg.error) return fail();
+      if (msg.id === 1) {
+        if (msg.result?.serverInfo?.name !== 'cu-mcp') return fail();
+        version = msg.result.serverInfo.version;
+        send('notifications/initialized', {});
+        send('tools/list', {}, 2);
+      } else if (msg.id === 2) {
+        const tools = msg.result?.tools;
+        if (!version || !Array.isArray(tools)) return fail();
+        finish({ ok: true, file, configured: true, stdio: 'ok', version, tools: tools.length,
+          scope: 'global registration + fresh stdio process', customEnvironment: Boolean(entry.environment) });
+      }
+    });
+    send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'cu-mcp-doctor', version: '1' } }, 1);
+  });
 }
 
 async function choose(zh) {
@@ -199,11 +320,16 @@ export async function install({ positionals, flags, env, root, extension }) {
   const original = stat ? readFileSync(file, 'utf8') : undefined;
   const next = mergeConfig(original ?? '', clientConfig(client, root), file);
   const changed = next !== original;
+  const upgrade = settingsUpgrade(env);
+  const settingsBackup = !dry && upgrade && save(upgrade.file, upgrade.raw, upgrade.next);
   const backup = !dry && changed ? save(file, original, next) : null;
   const mcpLabel = changed ? (dry ? (zh ? '将配置' : 'Will configure') : (zh ? '已配置' : 'Configured'))
     : (zh ? '已配置，无需修改' : 'Already configured');
   const lines = [(dry ? (zh ? '预览 · ' : 'Preview · ') : '') + labels[client] + ' · MCP ' + mcpLabel];
   if (dry) lines.push('  ' + file);
+  if (upgrade) lines.push(dry ? (zh ? '将清理旧设置' : 'Will clean retired settings') :
+    (zh ? '旧设置已清理，备份于 ' : 'Retired settings cleaned. Backup at ') + settingsBackup);
+  if (client === 'opencode') lines.push(zh ? '连接检查 · cu-mcp doctor --opencode' : 'Check connection · cu-mcp doctor --opencode');
   if (backup) lines.push((zh ? '配置备份 · ' : 'Config backup · ') + backup);
   if (!dry && changed) lines.push(zh ? '重启 ' + labels[client] + ' 后生效。' : 'Restart ' + labels[client] + ' to apply changes.');
   return { ok: true, action: 'install', text: lines.join('\n') };

@@ -16,16 +16,16 @@
     "assets/market/market.html": "025c41d4057f4561df23ae7a4da262639882fc47bf4433cb46764c11930d2f07",
     "assets/market/render.mjs": "de6d52c15533c1c9c320f71254e2ee18e8f754d4e59be26d8d100ce8b4836714",
     "assets/render.mjs": "a279f982dd0edf394ff86c00b06f1da71649c36055aa17fee0b04d3c13d8302a",
-    "assets/ui/render.mjs": "6bef494918b87cd9d6ddd8b79c954e3db43f8d618b6ac92e0dfbbb695a55f07d",
-    "client/strings/en.json": "6d0f064606f85d17cbec39ce18820a15e5f5d6e3839fdb7b12f47903216d5b7d",
-    "client/strings/zh.json": "ea2d47ad5d4a22decbd2d2763ab652cf9cc08176c046fc554baf0add69c5f676",
+    "assets/ui/render.mjs": "2268cd6d0bf228eca54cb683babc40ef7c5c34d54986c0ec461f2fb609016817",
+    "client/strings/en.json": "39c0f3cf513cd4109edca8907fc05faf801475c998d86ebe4a8bb24012b037e2",
+    "client/strings/zh.json": "e200db72c82da79419c72d6a47b5c62638c61e19222d5dbc8ab32ee470e91a08",
     "mcp/management-controls.mjs": "beb430171a5b7d59957c5b7a1d7833d2af6d62255ddd3581ceaee97945d571c1",
     "mcp/management-library.mjs": "8d7661479764d462d50559aac6910403d4aa18d9aa82f4a3a5a2ceb1fbba9c3d",
     "mcp/management-theme.mjs": "b84bb80c1834a3e48bfa271ed5ea64f96d91747224b16f02bd3863b09623348a",
-    "mcp/management-ui.mjs": "9f57a07bec60e03a5a77513f115cd5d24f4ebc824daff5f64134f55994801b67",
+    "mcp/management-ui.mjs": "ecae2d66926b23d7e87b5e09ca57086a895621060980095424765822245ec084",
     "mcp/overlay-strings.mjs": "53451a175817e11bba316659d832d469710c536020286bdbf2c52e67a16256c5",
-    "mcp/settings-schema.mjs": "95184a8aae865dbdeea94deaae08502b8c5f40e838b91e5b34954524a4c6a26e",
-    "mcp/settings.mjs": "a63b521ce9248466c622743e4eb170b9006b5d65655b3333cd2bab1d11cc14d7",
+    "mcp/settings-schema.mjs": "7b86415b7597b6fdeb2d205b5c21b05c808fcfc2eae8c83c9730f97db239e428",
+    "mcp/settings.mjs": "4439a17fa12c68ad3f86d97878d1f86d5203dac40f55760ab0a3a4a7571807b5",
     "screenshots.json": "725f8c9a2ca8ad57d1ff38fd16f823982e15cc4c9f2580dabd89e26675f51ad4"
   },
   "outputs": {
@@ -167,7 +167,7 @@
     "assets/market/market-3.png": {
       "width": 1500,
       "height": 1000,
-      "sha256": "b3b5889ad7eb27bb263d22ac1158f0e66493da61284a6bce94566582f4684928"
+      "sha256": "51c16ea36fca1fc5f43ebaf79ee91f0c45556cfd2147e6ce11e171878125db35"
     },
     "assets/market/market-4.png": {
       "width": 1500,
@@ -182,67 +182,67 @@
     "assets/market/market-6.png": {
       "width": 1500,
       "height": 1000,
-      "sha256": "b803982d34bb0b47c6f0a02f0fda3e0dc1c64c0dd97c05883b51aa6d6f95c226"
+      "sha256": "9a5f145ee0d872bf9b23703abf13c1e77f8ae5d6fce6f8f6ff81f845fcc6b7a5"
     },
     "assets/ui/browser-en.png": {
       "width": 2360,
       "height": 1604,
-      "sha256": "3d3e16079b2f06ce43e362063dd5bcb94380a5678feb5b1228865cc4064e87b5"
+      "sha256": "50b0b0c9ebead83a389e0a79f941ef0b8139a978b6f907d68e58692b9421374b"
     },
     "assets/ui/browser-zh.png": {
       "width": 2360,
       "height": 1562,
-      "sha256": "85f7e908c3afed30ab2639c18952da1d43b47c5bf748615691ebc425491b1420"
+      "sha256": "830b3f48b2f0204aeea17ec9865056c03d30480ad6ec0cfbbf29c0c14180d663"
     },
     "assets/ui/concurrency-en.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "3deaaf6e7455a608aaafde196f55e99f165ae2615197eafb4a1b7a1b4121bdce"
+      "sha256": "54a81ab8789053afe4bb54f7d2720c6f6ad77727053ee08ba072ff720a5cc1f2"
     },
     "assets/ui/concurrency-zh.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "25d91a7367b8b060c6468dc520cf4896da1245084df02d274ed5b088ab3fb686"
+      "sha256": "17cdb18040244f1374832e28321b752ba547ffba8481533775624ae5db6e627e"
     },
     "assets/ui/failsafe-en.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "ee451615c1eaff2a59f2318095f3390611a0d6f51738971fe9d8c8f5b075fb98"
+      "sha256": "bcbd4477476e14193c2f210c3bf46f0f29ba8dac6879bdb90c36d76a28c856a7"
     },
     "assets/ui/failsafe-zh.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "2895a348ccf274da9f235fcf2dbdec302e474ee04382b9ac73cb299126a740c3"
+      "sha256": "1a4450edadc851b7be8374d7fa536ea6837928bf9bb31a342c1338f1c8d34dfa"
     },
     "assets/ui/general-en.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "23e328d0f3fb273a4f79d844847297adf4086400fcfa4db1f7a8486790a17044"
+      "sha256": "05d88bf220397bd59c7ca96accead38c032061d2f0c7937273c8dca45ce9d551"
     },
     "assets/ui/general-zh.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "6eab98ff247562e7d093f41992f263fbe77eb01303d6d1365f64d8ad2eca9ca0"
+      "sha256": "226564534eeee3521badbfbfb7f48dc5c50644d5742a00bff464807268281f8b"
     },
     "assets/ui/overlay-en.png": {
       "width": 2360,
       "height": 2392,
-      "sha256": "95b1dda05f91dc3cd60b32eb515eaaa67f93817158078f5fb1ad1da3e7dad9dd"
+      "sha256": "bf2f0dd297e2ff0e368d2c115d14891dce45b5bc39479e428d4ffb7510c1babf"
     },
     "assets/ui/overlay-zh.png": {
       "width": 2360,
       "height": 2392,
-      "sha256": "61a4dc634dfd1fc7e4051c5496adc76e588714f57b8e7625dcbd1d820a2a10f0"
+      "sha256": "d36ce5eba5472bbbbcd6162bfa74636cc261946ef2d08f44b5472514a89fe9d8"
     },
     "assets/ui/tools-en.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "71444946a263a8894cff889265f01db20335fe5b69a4efcf55ec53701ad69793"
+      "sha256": "2ead2a49626fba19dbdc64ce9908fd8a406fd17532ce053b96bcd814c2b9afce"
     },
     "assets/ui/tools-zh.png": {
       "width": 2360,
       "height": 1306,
-      "sha256": "b39f50ca3df579744e72222ad22e30c9ab8bdf36b7a2250121757602719651f7"
+      "sha256": "8669313837f39390dd34d572948fffa249d91a2452b82c9164a8308d6deab8d0"
     },
     "extension/icons/icon-128.png": {
       "width": 128,

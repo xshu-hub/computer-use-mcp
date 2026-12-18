@@ -2,6 +2,8 @@
 
 双击 `Install.cmd` 或运行 `node .\mcp\cli.mjs install`。选择客户端后，安装程序会将 `cu-mcp` 加入当前用户的配置，保留其他服务。修改现有文件前会在原目录创建备份。遇到同名但不同的配置时会停止。用 `cu-mcp install opencode --dry-run` 可预览目标文件。
 
+OpenCode 显示没有 MCP 服务时，可运行 `cu-mcp doctor --opencode` 检查全局注册和新进程的工具列表。检查不会加载项目覆盖项或注册项的自定义环境变量。重启后，在新会话调用 `health` 可确认实际连接。重新安装时，只有启动命令与当前安装完全匹配的旧 `computer-use` 条目才会改名。
+
 需要自定义路径或手动配置时，用 `node .\mcp\cli.mjs setup` 获取 JSON。OpenCode 和 Codex 分别追加 `opencode`、`codex`。移动项目后需更新客户端中记录的路径。
 
 未指定配置文件时可省略 `--config`，服务将以独立默认模式启动（`workMode: "direct"`、`full` 26 项工具目录、`taskListMode: "auto"`、`WCU_IMAGE_MODE=inline`、`learning.mode: "off"`）。使用配置文件且未显式指定工作模式时，默认采用低打扰模式（`workMode: "quiet"`），可在 `args` 中追加 `--config` 与配置文件绝对路径。
@@ -90,7 +92,7 @@
 运行 `cu-mcp ui`（或在源码目录运行 `node .\mcp\cli.mjs ui`）打开本机环回管理页：
 
 - 界面将日常选项组织为 4 组常用设置（首页只展示桌面和浏览器两个开关），并提供可搜索的高级设置视图；
-- 完整配置接口与 schema 保留全部 77 条配置路径，可与 `cu-mcp config show / get / set / validate / reset` 协同使用；
+- 完整配置接口与 schema 保留全部 75 条配置路径，可与 `cu-mcp config show / get / set / validate / reset` 协同使用；
 - 自我学习（`learning.mode`）默认关闭，设为 `auto` 后记录脱敏操作摘要并按条件复盘。
 
 完整工具契约、安全策略与 6 项内置 Wiki 资源说明见 [Home.md](../Home.md)、[mcp-tools.md](../mcp-tools.md) 与 [safety.md](../safety.md)。

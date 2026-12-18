@@ -1,6 +1,6 @@
 # 扩展架构模块说明与分层门禁规范（M2 / M3）
 
-本文档说明 Computer Use MCP 在基础运行层（[基础运行层模块说明](workplan.md)）之上构建的扩展架构模块（M2 多前端共享 Broker、回环 Streamable HTTP、个人浏览器与 MV3 扩展、本地视觉队列、独占回放租约；M3 Firefox BiDi 并发、Sampling 与外部 LLM 摘要/复盘、双语管理控制台、受管自更新与原生测试钩子隔离），并定义 **§4 分层验收门禁规范**。
+本文档说明 Computer Use MCP 在基础运行层（[基础运行层模块说明](workplan.md)）之上构建的扩展架构模块（M2 多前端共享 Broker、回环 Streamable HTTP、个人浏览器与 MV3 扩展、本地视觉队列、独占回放租约；M3 Firefox BiDi 并发、Sampling 与外部 LLM 摘要/复盘、双语管理控制台与原生测试钩子隔离），并定义 **§4 分层验收门禁规范**。
 
 - 系统架构与公开契约：[独立架构设计](../design/final-v2.md)
 - 完整能力索引：[内部功能清单](../design/parity-matrix.md)
@@ -10,7 +10,7 @@
 
 ## 1. 扩展能力实现覆盖总览
 
-以下能力均已在当前代码库实现并纳入对应离线门禁或授权实机清单。配置注册表共 **77 条路径**（`mcp/settings-schema.mjs`），包含 **43 个可持久化客户端设置**与 **2 个临时命令令牌**（`progressPreviewToken`、`previewToken`）。
+以下能力均已在当前代码库实现并纳入对应离线门禁或授权实机清单。配置注册表共 **75 条路径**（`mcp/settings-schema.mjs`），包含 **41 个可持久化客户端设置**与 **2 个临时命令令牌**（`progressPreviewToken`、`previewToken`）。
 
 ### 1.1 Broker、原生桌面与隐藏桌面
 
@@ -45,13 +45,13 @@
 | 工作流与经验笔记统一管理 | `C-113`、`C-114`、`C-117`–`C-126`、`C-129`、`C-130`、`ENV-071`–`ENV-075` | `mcp/test-cases.mjs`、`mcp/workflow-schema.mjs`、`mcp/workflow-refs.mjs`、`mcp/devtools-importer.mjs`、`mcp/experience.mjs`、`mcp/experience-learner.mjs`、`mcp/learned-index.mjs` 与 `mcp/scoped-state.mjs` 统一 CLI、管理 UI 与工具执行器的底层存储，强制锁内修订校验、两步原子删除、`sourceStamp` 双语意图检索与连接级轨迹隔离。 |
 | 活动帧聚合、Sampling 与外部 LLM | `C-127`、`C-128`、`C-162`、`C-171`、`CFG-026`、`CFG-028`、`CFG-051`、`CFG-052` | `mcp/activity.mjs`、`mcp/progress-summary.mjs`、`mcp/experience-learner.mjs` 与 `mcp/config.mjs` 实现可信轮次首调计划门禁、Broker 侧脱敏活动帧仲裁、关联请求的 MCP Sampling 反向调用与 6 项 `llm.*` 外部 OpenAI-compatible 提供者配置、1.5s/10s/8s 摘要节流与 `daily`/`weekly`/`tasks20` 定时复盘调度（无可用模型时自动回退至 `source` 原文模式）。 |
 
-### 1.5 双时代回环 HTTP、双语管理控制台、诊断与自更新
+### 1.5 双时代回环 HTTP、双语管理控制台、诊断
 
 | 能力领域 | 内部编号索引 | 当前实现入口与行为要点 |
 | --- | --- | --- |
 | 双时代回环 Streamable HTTP | `C-176`、`C-183`、`C-185`、`CFG-003` | `mcp/mcp-http.mjs`、`mcp/mcp-http-legacy.mjs`、`mcp/mcp-http-modern.mjs` 与 `mcp/cli-commands/http.mjs` 实现回环专用 legacy（`2025-03-26`/`2025-06-18`/`2025-11-25` + SSE 断线重放）与 modern（`@modelcontextprotocol/server@2.5.0` / `2026-07-28`）监听器、Bearer 配对账本、跨进程撤销级联与兜底复读、边界防护及与管理 UI 的强令牌隔离。 |
-| 双语本地管理控制台 | `C-188` | `mcp/management-ui.mjs`、`mcp/cli-commands/ui.mjs` 与 `client/strings/{en,zh}.json` 提供独立回环中英文设置页：顶部呈现 **4 组常用设置**，并配套 **可搜索的 7 组高级选项**（支持按完整路径定位 77 条配置），支持逐键校验、防抖批量保存、单项与全局重置、浏览器/扩展/视觉/LLM/浮窗预览/更新向导。 |
-| 多实例脱敏诊断与受管自更新 | `C-186`、`C-189`、`CFG-049`、`CFG-050` | `mcp/diagnostics.mjs`、`mcp/cli-commands/doctor.mjs`、`mcp/npm-update.mjs`、`mcp/update-guard.mjs` 与 `mcp/cli-commands/update.mjs` 实现跨同用户存活实例归并最近 30 条脱敏调用与 200 行日志，以及官方/腾讯/淘宝多镜像版本检查、隔离暂存、占用锁检测与失败回滚（默认 `update.check=true`、`update.auto=false`）。 |
+| 双语本地管理控制台 | `C-188` | `mcp/management-ui.mjs`、`mcp/cli-commands/ui.mjs` 与 `client/strings/{en,zh}.json` 提供独立回环中英文设置页：顶部呈现 **4 组常用设置**，并配套 **可搜索的 6 组高级选项**（支持按完整路径定位 75 条配置），支持逐键校验、防抖批量保存、单项与全局重置、浏览器/扩展/视觉/LLM/浮窗预览向导。 |
+| 多实例脱敏诊断 | `C-186` | `mcp/diagnostics.mjs` 与 `mcp/cli-commands/doctor.mjs` 汇总同一用户的运行实例，展示最近 30 条脱敏调用与 200 行日志。 |
 
 ## 2. 扩展子系统模块与文件归属
 
@@ -62,7 +62,7 @@
 | Broker 与原生桌面 | `mcp/{broker,broker-client,broker-protocol,background-desktop,desktop-arbiter,stop-ledger,takeover,overlay-strings,approval}.mjs`、`scripts/{background-desktop,windows-uia,windows-takeover,native-loader,wcu-data-paths,win-ipc-bridge,build-native}.ps1`、`scripts/{windows-clipboard,windows-takeover}.cs`、`scripts/native/*` | `test/m2/broker/**`、`test/m2/native/**`、`test/m3/native/**` |
 | 浏览器、扩展与 BiDi | `mcp/browser*.mjs`、`mcp/{page-values,public-suffix-list,workflow-recorder}.mjs`、`extension/**`、`extension-host/{host.mjs,browser-host.cs}`、`scripts/check-extension-storage.ps1` | `test/m2/browser/**`、`test/m3/bidi/**` |
 | 核心入口、配置与策略 | `mcp/{server,entrypoint,cli,standalone-runtime,app-runtime,management-service,config,settings,settings-schema,stdio-config,data-paths,control-channel,control-directory,session-tools,catalog,protocol,tool-executor,mcp-request-context,mcp-stdio-modern,schema-compat,observation-budget,policy,file-lock}.mjs` | `test/m2/core/**`、`test/m2/w0/**`、`test/m3/core/**` |
-| HTTP、管理页、诊断与更新 | `mcp/{mcp-http,mcp-http-legacy,mcp-http-modern,management-ui,diagnostics,npm-update,update-guard}.mjs`、`mcp/cli-commands/{http,ui,doctor,update}.mjs`、`client/strings/{en,zh}.json` | `test/m2/transport/**`、`test/m3/operations/**` |
+| HTTP、管理页、诊断 | `mcp/{mcp-http,mcp-http-legacy,mcp-http-modern,management-ui,diagnostics}.mjs`、`mcp/cli-commands/{http,ui,doctor}.mjs`、`client/strings/{en,zh}.json` | `test/m2/transport/**`、`test/m3/operations/**` |
 | 本地视觉 | `mcp/{visual-controls,vision-check,vision-broker-domain}.mjs`、`scripts/{visual-controls,vision-parser,vision_glyphs}.py` | `test/m2/vision/**` |
 | 工作流、活动与学习 | `mcp/{activity,progress-summary,experience,experience-learner,learned-index,scoped-state,test-cases,workflow-schema,workflow-refs,devtools-importer}.mjs`、`scripts/workflow-local.mjs` | `test/m2/workflow/**`、`test/m3/learning/**` |
 | 集成门禁与发布打包 | `package.json`、`package-lock.json`、`.github/workflows/{ci,release}.yml`、`scripts/check-build.mjs`、`docs/design/tools/**`、`docs/wiki/**`、`{README.md,README.en.md,CHANGELOG.md,LICENSE,THIRD_PARTY.md}` | `test/{run-tests,m1-gates,m2-gates,m3-gates,m1-client-matrix,measure-tool-context}.mjs`、`test/m2/integration/**`、`test/e2e/**` |
@@ -96,7 +96,7 @@ M2 与 M3 门禁编排器（`test/m2-gates.mjs`、`test/m3-gates.mjs`）统一�
 | `W0-ENTRY` | W0 / `OFFLINE-ALL-OS` | CLI 与直启默认目录、空配置/无配置双起点、嵌套与扁平配置覆盖、`session.defaultEnabled=off`、可信轮次首调计划、三语提示、笔记并发修订竞态及 E2E 共用夹具全部通过。 |
 | `W0-PRIVACY-NATIVE` | W0 / `OFFLINE-WIN32-NATIVE` | 合成像素覆盖 `privacy.windowCapture` 三档、OCR 与视觉回验（零真实桌面采集）；验证浮窗预览载荷、布局读写、安全等待上限覆盖、PowerShell 引号边界与独立原生缓存路径。 |
 | `M2-M1-REGRESSION` | M2 / `OFFLINE-ALL-OS` | 同候选执行 M1 严格离线回归（`pendingWiring=0`），覆盖 8 具名工作区各 20 轮、至少 4 目标并发重叠、20 步批量/回放原子边界、标签配额与迟到上下文清理。 |
-| `M2-PARITY-PACK` | M2 / `OFFLINE-ALL-OS` | 26 项工具 Schema/注解与 20 项可选 `browserSession`、配置注册表 77 条路径、18 项契约与行为负例拦截、6 份 Wiki 资源、外置 MPL-2.0 PSL、精确包清单与 16 插槽、零必装依赖静态导入图、离线解包及 `npm exec` 冒烟、独立扩展身份审计全部通过。 |
+| `M2-PARITY-PACK` | M2 / `OFFLINE-ALL-OS` | 26 项工具 Schema/注解与 20 项可选 `browserSession`、配置注册表 75 条路径、18 项契约与行为负例拦截、6 份 Wiki 资源、外置 MPL-2.0 PSL、精确包清单与 16 插槽、零必装依赖静态导入图、离线解包及 `npm exec` 冒烟、独立扩展身份审计全部通过。 |
 | `M2-BROKER-4` | M2 / `OFFLINE-ALL-OS` | 4 个零注入真实 stdio 进程并发冷启并触发域操作，验证共享同一非空 `brokerPid`、进程启动身份与代次一致、单一 MV3 listener / 个人 CDP owner / 视觉队列；强杀 1 个前端后其余 3 个前端与持有资源保持正常；覆盖 104 次 FIFO 入列、队满/超期/取消、`off` 直连同构、指纹冲突与旧代次负例。 |
 | `M2-NATIVE-SHARE` | M2 / `OFFLINE-WIN32-NATIVE` | 真实 Windows 命名管道与同用户 SID ACL、异身份/错 `pidNs` 拒绝与防误清；隔离 fixture 下验证唯一 `ProgressFrame` helper 进程被 4 前端共享、端口登记顺序一致，以及 WSL2 桥默认差异共享与限定降级边界。 |
 | `M2-LEAK-60S` | M2 / `OFFLINE-ALL-OS` | 真实子进程与回环夹具持续至少 60 秒建连/断连、取消、配额饱和、随机硬终止前端与重新选主；停止接纳并走完临时 TTL 回收窗口（到期后 ≤10s）且同用户 `shutdown` 后，孤儿进程、管道/Socket、活跃会话、票据/令牌、临时 context 与失效目标租约均为 0。 |
@@ -109,10 +109,10 @@ M2 与 M3 门禁编排器（`test/m2-gates.mjs`、`test/m3-gates.mjs`）统一�
 | `M2-LIVE-{DESKTOP,BROWSER,VISION,CLIENTS,COEXIST}` | M2 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的桌面、浏览器、视觉、六客户端与多实例共存实机项。 |
 | `M3-M2-INHERITED` | M3 / `OFFLINE-ALL-OS` | 同候选完整执行 W0 与 M2 的全部适用离线门禁（13 项，要求 `failed=0, pendingWiring=0`）。 |
 | `M3-BIDI` | M3 / `OFFLINE-ALL-OS` | 回环 BiDi 服务端验证双标签通过屏障真实并发重叠、同标签串行、BrowserContext 存储隔离、局部取消、输入状态成对释放、外部端点降级与旧版回退。 |
-| `M3-PROD-ENTRY` | M3 / `OFFLINE-ALL-OS` | 零注入生产入口验证关联请求 MCP Sampling 与回环外部 LLM 提供者（进度摘要、取消、错作用域与 `source` 回退）、双进程学习复盘调度幂等、双语管理控制台（4 组常用设置 + 可搜索 7 组高级选项与 77 条配置路径校验）及受管多镜像更新/占锁/回滚。 |
+| `M3-PROD-ENTRY` | M3 / `OFFLINE-ALL-OS` | 零注入生产入口验证关联请求 MCP Sampling 与回环外部 LLM 提供者（进度摘要、取消、错作用域与 `source` 回退）、双进程学习复盘调度幂等、双语管理控制台（4 组常用设置 + 可搜索 6 组高级选项与 75 条配置路径校验）。 |
 | `M3-NATIVE-HOOKS` | M3 / `OFFLINE-WIN32-NATIVE` | 4 个原生 DLL 与两个辅助程序检查点、PS7→5.1 模拟 OCR 桥接、1.8s/60s 浮窗预览与多屏切换，以及逐项验证 `ENV-087`–`ENV-092` 生产态忽略、测试态生效。 |
 | `M3-PARITY-PACK` | M3 / `OFFLINE-ALL-OS` | 全量包审计（`scripts/check-build.mjs --pack`）、16/16 模块插槽闭环、独立扩展身份零违规、非 Wiki 文档排除与敏感路径零泄漏。 |
-| `M3-LIVE-{NATIVE,BIDI,OPS,LEARNING}` | M3 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的原生 OCR/浮窗、真实 Firefox BiDi、管理界面与更新、真实客户端 Sampling/LLM 实机项。 |
+| `M3-LIVE-{NATIVE,BIDI,OPS,LEARNING}` | M3 / `LIVE-AUTHORIZED` | 分别对应 [verification-m2m3.md §5](verification-m2m3.md#5-需授权的真实系统验收清单) 的原生 OCR/浮窗、真实 Firefox BiDi、管理界面、真实客户端 Sampling/LLM 实机项。 |
 
 ### 4.3 静态防回退与打包校验
 

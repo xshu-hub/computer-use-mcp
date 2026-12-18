@@ -14,6 +14,14 @@ test('manual runs, reusable full verification and tags always use the full matri
   assert.equal(scopeFor({ ...branch, ref: 'refs/tags/v1.2.3' }, docs), 'full');
 });
 
+test('npm release PRs verify the full matrix before tagging without duplicating branch push jobs', () => {
+  const headRef = 'release/npm-0.4.1';
+  const files = ['package.json', 'package-lock.json'];
+  assert.equal(scopeFor({ ...pr, headRef }, files), 'full');
+  assert.equal(scopeFor({ ...branch, headRef }, files), 'quick');
+  assert.equal(scopeFor({ ...pr, headRef: headRef + '-experiment' }, files), 'core');
+});
+
 test('documentation and gallery changes do not need Windows', () => {
   for (const request of [branch, master, pr]) assert.equal(scopeFor(request, docs), 'docs');
 });

@@ -26,8 +26,8 @@
                 },
     "ipc":  {
                 "file":  "wcu-ipc-netfx.exe",
-                "sourceSha256":  "ce76671e84faf9fcf04e869736fc662d19fd302c6c239e65939adf3b9f63adda",
-                "sha256":  "db4188730b72ca5eeb40a27326f3175cbee16c92e66fc4dc64a243c9b85c7fdd"
+                "sourceSha256":  "2d2450e4c8a446abf59efbf18dd6bbe9bae1801fe57d331aa775222bbcbf51f0",
+                "sha256":  "ac6e70950f57bc06058d25a012a8017d97f25c8844b27d787cd0f0533c2ef8bb"
             },
     "control":  {
                     "file":  "wcu-control-netfx.exe",

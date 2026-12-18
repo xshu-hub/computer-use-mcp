@@ -5,7 +5,7 @@ import { mkdir, writeFile, rename, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifiedWindowsHelper } from './native-helpers.mjs';
+import { runtimeWindowsHelper } from './native-helpers.mjs';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.mjs';
 import { helperStrings, overlayLocale, overlayStrings, systemLocale } from './overlay-strings.mjs';
 import { RpcFramer } from './protocol.mjs';
@@ -37,7 +37,7 @@ export const DEFAULT_POWERSHELL=process.platform==='win32'
 export function controlHost(powershell, env, role) {
   if (process.platform !== 'win32' || powershell !== DEFAULT_POWERSHELL ||
       env.WINDOWS_CU_POWERSHELL || env.WCU_DISABLE_PRECOMPILED === '1') return null;
-  return verifiedWindowsHelper(role === 'desktop' ? 'desktop' : 'control');
+  return runtimeWindowsHelper(role === 'desktop' ? 'desktop' : 'control', env);
 }
 
 // WSL: This server can run inside WSL and reach powershell.exe

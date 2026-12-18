@@ -129,9 +129,10 @@ try {
           assert.notEqual(row.contentState, null, `${page}: no webContent in ${JSON.stringify(row)}`);
           assert.notEqual(row.contentState, target.contentStateNot, `${page}: unexpected contentState in ${JSON.stringify(row)}`);
         }
-        // mcp/server.mjs writes its sparse-tree hint first for 20 nodes or fewer
-        // (or a truncated walk); the empty-page wording only follows otherwise.
-        if (target.hint) assert.match(row.hint || '', sparseTree(row) ? SPARSE_HINT : target.hint, `${page}: unexpected hint ${JSON.stringify(row.hint)}`);
+        if (target.hint) {
+          if (sparseTree(row)) assert.match(row.hint || '', SPARSE_HINT, `${page}: missing sparse-tree guidance`);
+          assert.match(row.hint || '', target.hint, `${page}: unexpected hint ${JSON.stringify(row.hint)}`);
+        }
         if (target.hintNot) assert.doesNotMatch(row.hint || '', target.hintNot, `${page}: misleading hint ${JSON.stringify(row.hint)}`);
       }
     }

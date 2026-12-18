@@ -707,7 +707,7 @@ const conciseDescriptions = {
   screenshot: 'Capture window/screen; physical SCREEN = bounds origin + px / imageScale. browserTab: CSS viewport pixels.',
   wait_for: 'Wait for window, UIA element, or literal OCR text.',
   close_window: 'Close a window or tab. A browserSession alone releases that named workspace.',
-  move_window: 'Move window to SCREEN x/y; updates coordinate homing.'
+  move_window: 'Move a window to screen x/y in physical pixels (not DPI-scaled).'
 };
 const browserOnlyDescriptions = {
   health: ['Check browser lane availability.', 'Check browser lane status.'],
@@ -2517,8 +2517,10 @@ async function observeBackend(action, args, request) {
       result.hint = empty
         + "Check the screenshot first. If it shows content, the page paints without text (canvas or images): use OCR text/coordinates or screenshot vision, and do not reload. "
         + "If the screenshot is blank too, " + wait;
-    } else if (!result.hint) {
-      result.hint = empty
+    } else {
+      // Sparse page content can coexist with a large browser toolbar.
+      // Keep the OCR hint without losing the guidance for textless pages.
+      result.hint = (result.hint ? result.hint + " " : "") + empty
         + "Read the window again shortly; a page drawn by canvas or images looks like this and is not broken, so prefer OCR or a screenshot over a reload. "
         + "If it is still empty, " + wait;
     }

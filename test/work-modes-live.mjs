@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -126,7 +126,9 @@ const env = cleanTestEnv(process.env, { WCU_DATA_DIR: dataDir, WCU_BROWSER_ENABL
 const fixture = env.WCU_TEST_NATIVE_FIXTURE;
 assert.match(fixture, /^[a-f0-9]{32}$/);
 const { controlRoot } = resolveDataPaths(env);
-assert.equal(path.resolve(controlRoot), path.join(dataDir, 'control'));
+// TEMP may use an 8.3 profile alias. The ledger resolves the existing
+// parent before appending its private, not-yet-created directories.
+assert.equal(path.resolve(controlRoot), path.join(await realpath(root), 'resumed', 'control'));
 env.WCU_TEST_STOP_GROUP = 'wcu-test-' + fixture;
 const ledger = new StopLedger({ controlRoot, fixture, env });
 let restarted;

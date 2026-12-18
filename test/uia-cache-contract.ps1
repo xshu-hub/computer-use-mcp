@@ -31,13 +31,32 @@ namespace Fixture.Automation {
     public void Add(AutomationProperty p) {Properties.Add(p.Name);} public void Add(AutomationPattern p) {Patterns.Add(p.Name);}
   }
   public class InvokePattern { public static AutomationPattern Pattern = new AutomationPattern("Invoke"); }
-  public class TogglePattern { public static AutomationPattern Pattern = new AutomationPattern("Toggle"); }
-  public class SelectionItemPattern { public static AutomationPattern Pattern = new AutomationPattern("SelectionItem"); }
-  public class ExpandCollapsePattern { public static AutomationPattern Pattern = new AutomationPattern("ExpandCollapse"); }
+  public enum ToggleState { Off, On, Indeterminate }
+  public enum ExpandCollapseState { Collapsed, Expanded, PartiallyExpanded, LeafNode }
+  public class TogglePattern {
+    public static AutomationPattern Pattern = new AutomationPattern("Toggle");
+    public static AutomationProperty ToggleStateProperty = new AutomationProperty("ToggleState");
+  }
+  public class SelectionItemPattern {
+    public static AutomationPattern Pattern = new AutomationPattern("SelectionItem");
+    public static AutomationProperty IsSelectedProperty = new AutomationProperty("IsSelected");
+  }
+  public class ExpandCollapsePattern {
+    public static AutomationPattern Pattern = new AutomationPattern("ExpandCollapse");
+    public static AutomationProperty ExpandCollapseStateProperty = new AutomationProperty("ExpandCollapseState");
+  }
+  public class RangeValuePattern {
+    public static AutomationPattern Pattern = new AutomationPattern("RangeValue");
+    public static AutomationProperty IsReadOnlyProperty = new AutomationProperty("RangeReadOnly");
+    public static AutomationProperty ValueProperty = new AutomationProperty("RangeValue");
+    public static AutomationProperty MinimumProperty = new AutomationProperty("Minimum");
+    public static AutomationProperty MaximumProperty = new AutomationProperty("Maximum");
+  }
   public class ScrollItemPattern { public static AutomationPattern Pattern = new AutomationPattern("ScrollItem"); }
   public class ValuePattern {
     public static AutomationPattern Pattern = new AutomationPattern("Value");
     public static AutomationProperty ValueProperty = new AutomationProperty("Value");
+    public static AutomationProperty IsReadOnlyProperty = new AutomationProperty("ReadOnly");
     public class Info { public string Value="cached value"; }
     public Info Cached = new Info(); public Info Current = new Info();
   }
@@ -58,6 +77,11 @@ namespace Fixture.Automation {
     public void Add(AutomationElement child) {child.Parent=this; Children.Add(child);}
     public int[] GetRuntimeId() {RuntimeCalls++; return new[] {42,Key};}
     public object GetCachedPropertyValue(AutomationProperty p) {return new[] {42,Key};}
+    public object GetCachedPropertyValue(AutomationProperty p, bool ignoreDefaultValue) {
+      if (Request == null || !Request.Properties.Contains(p.Name)) throw new Exception("property not cached");
+      if (p == TogglePattern.ToggleStateProperty) return ToggleState.Off;
+      return null;
+    }
     public static AutomationProperty IsPasswordProperty=new AutomationProperty("IsPassword");
     public AutomationElement GetUpdatedCache(CacheRequest request) {
       CacheBuilds++; if (FailCache) throw new Exception("provider unavailable"); Request=request; return this;
@@ -151,6 +175,9 @@ Assert-Equal ([Fixture.Automation.AutomationElement]::FindCalls) 0 'No eager sib
 Assert-Equal $result.tree.children[0].id 'uia:rt:42-2' 'Stable runtime ids'
 Assert-Equal $script:Root.Request.TreeScope Element 'Cache only one element'
 Assert-Equal $script:Root.Request.Patterns.Count 0 'Compact requests no patterns'
+Assert-Equal $result.tree.toggleState 'off' 'Compact exposes cached toggle state'
+Assert-Equal $result.tree.checked $false 'An explicitly unchecked value is preserved'
+Assert-Equal ($result.tree.Contains('selected')) $false 'Unsupported selection state stays absent'
 Reset-Fixture
 $child=New-Object Fixture.Automation.AutomationElement 2
 $child.Add((New-Object Fixture.Automation.AutomationElement 3));$script:Root.Add($child)
@@ -165,7 +192,8 @@ Assert-Equal $result.countedDepth 2 'Native levels count toward maxDepth'
 Assert-Equal $result.structuralDepth 2 'Native structural depth'
 Assert-Equal $result.tree.value 'cached value' 'Full cached value'
 Assert-Equal ($result.tree.patterns -join ',') 'Invoke,Value' 'Full supported cached patterns'
-Assert-Equal $script:Root.Request.Patterns.Count 6 'Full batches patterns'
+Assert-Equal $script:Root.Request.Patterns.Count 7 'Full batches patterns'
+Assert-Equal ($script:Root.Request.Patterns.Contains('RangeValue')) $true 'Full caches RangeValue'
 Assert-Equal ([Fixture.Automation.AutomationElement]::CurrentReads) 0 'Full has no live reads'
 $script:Root.Cached.IsPassword=$true
 $result=Get-TreeResult active_window 0 100 ([pscustomobject]@{detailLevel='full'})

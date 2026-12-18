@@ -1828,7 +1828,7 @@ function buildOutline(nodes, idOf, keyOf, maxLines) {
   for (const node of nodes) byId.set(node.nodeId, node);
   const root = nodes.find(node => node.role?.value === 'RootWebArea') ?? nodes[0];
   byId.delete(root?.nodeId);
-  const lines = []; let total = 0, focused = null, iframes = 0;
+  const lines = []; let total = 0, focused = null, focusedValue, iframes = 0;
   const emit = (node, depth, text, plain) => {
     total++;
     // A label's text right before its control only repeats the control's name.
@@ -1842,7 +1842,10 @@ function buildOutline(nodes, idOf, keyOf, maxLines) {
     const id = lines.length < maxLines || isFocused ? idOf(ref) : '';
     const key = ref ? keyOf(ref) : `~${lines.length}`;
     lines.push({ key, id, depth, text, ...(!id && ref && { ref }), ...(plain !== undefined && { plain }) });
-    if (isFocused && id) focused = id;
+    if (isFocused && id) {
+      focused = id;
+      focusedValue = TEXT_ROLES.has(node.role?.value) ? squash(node.value?.value) : undefined;
+    }
   };
   // Only inline wrappers may share a text run across levels. Keep tree
   // traversal on an explicit stack so deeply nested pages cannot overflow.
@@ -1885,7 +1888,7 @@ function buildOutline(nodes, idOf, keyOf, maxLines) {
       stack.push({ ids: node.childIds, index: 0, depth: level.depth + 1, parent: fold(name), block: true });
     }
   }
-  return { lines, total, focused, iframes, title: squash(root?.name?.value) };
+  return { lines, total, focused, focusedValue, iframes, title: squash(root?.name?.value) };
 }
 
 const quadArea = q => Math.abs(q.reduce((sum,value,i)=>i%2===0?sum+value*q[(i+3)%8]-q[(i+2)%8]*q[i+1]:sum,0))/2;
@@ -1917,6 +1920,45 @@ function visibleQuadPoint(quad, width, height) {
   return { x: polygon.reduce((sum, point) => sum + point.x, 0) / polygon.length,
     y: polygon.reduce((sum, point) => sum + point.y, 0) / polygon.length };
 }
+// Keep the original heading and its token boundaries together in the
+// untrusted page. Never infer a field value or rewrite an action argument.
+function headingParts(line) {
+  const parts = /^heading "([\p{L}][\p{L}\p{M} ]{0,38}?)(?:\s*[:：]\s*|\s+)([\p{L}\p{N}]+(?:[-_][\p{L}\p{N}]+)*)"$/u.exec(line.text);
+  if (!parts || parts[2].length > 64 || !/[\p{N}_-]/u.test(parts[2])) return null;
+  return { label: parts[1], identifier: parts[2] };
+}
+
+function renderFormLine(line) {
+  const parts = headingParts(line);
+  if (!parts) return line;
+  return { ...line, text: `${line.text} · label=${JSON.stringify(parts.label)} · identifier=${JSON.stringify(parts.identifier)}` };
+}
+
+// Only compare a literal readback with a unique visible source. Keep all
+// page-derived data inside the untrusted text, including the proposed split.
+function compareIdentifier(lines, value) {
+  if (!value || value.length > 140) return;
+  const sources = lines.map(headingParts).filter(Boolean);
+  if (sources.length !== 1) return;
+  const { label, identifier } = sources[0];
+  const compact = value.replace(/\s/g, '');
+  const prefix = label.replace(/\s/g, '');
+  const suffix = identifier.split(/[-_]/u).at(-1);
+  let hint;
+  if (compact === identifier) return;
+  if (['', ':', '：'].some(separator => compact === prefix + separator + identifier)) {
+    hint = 'The field contains BOTH the heading label and the identifier.';
+  } else if (suffix.length >= 2 && compact === suffix) {
+    hint = 'The field contains only the last part of the identifier. The prefix and separator are missing.';
+  } else if (compact.includes(identifier) && /^<[^>]+>.*<\/[^>]+>$/u.test(compact)) {
+    hint = 'The field includes markup around the identifier.';
+  } else return;
+  return {
+    hint: hint + ' If the user requested the identifier, use the complete identifier alone, including its prefix and punctuation. Use set_value to replace the field. Verify before submitting.',
+    text: `Heading label: ${JSON.stringify(label)}\nComplete identifier: ${JSON.stringify(identifier)}`,
+  };
+}
+
 const render = lines => lines.map(line => `${'  '.repeat(line.depth)}${line.id ? `[${line.id}] ` : ''}${line.text}`).join('\n');
 
 const KEYS = {
@@ -5100,7 +5142,7 @@ export class BrowserLane {
   }
 
   remember(tab, outline) {
-    const baseline = { url: tab.url, document: tab.document, lines: new Map() };
+    const baseline = { url: tab.url, title: tab.title, document: tab.document, lines: new Map() };
     for (const { key, id, text } of outline.allLines ?? outline.lines) baseline.lines.set(key, { id, text });
     const workspace = this.workspaces.current?.workspace;
     if (workspace) workspace.outlines.set(tab, baseline);
@@ -5128,7 +5170,12 @@ export class BrowserLane {
     for (const [key, line] of previous.lines) if (!current.lines.has(key)) removed.push(line);
     const count = added.length + changed.length + removed.length;
     if (count === 0) return { mode: 'unchanged', text: `tab ${tab.key}: the page outline did not change` };
-    if (count > Math.max(40, allLines.length * 0.6)) return { mode: 'full', text: `${this.header(tab)}\n${render(outline.lines)}` };
+    // React and other UIs can recreate a status node even for a rejected
+    // submission. Keep the fresh IDs, but distinguish that from visible progress.
+    const replaced = !changed.length && added.length === removed.length && previous.title === current.title;
+    const prior = replaced && previous.lines.values();
+    const sameText = replaced && allLines.every(line => prior.next().value?.text === line.text);
+    if (count > Math.max(40, allLines.length * 0.6)) return { mode: 'full', sameText, text: `${this.header(tab)}\n${render(outline.lines)}` };
     const budget = outline.maxLines ?? 500;
     const lines = [`tab ${tab.key} · "${clip(tab.title || '', 120)}" · ${added.length} added, ${changed.length} changed, ${removed.length} removed`];
     for (const [prefix, group] of [['+', added], ['~', changed], ['-', removed]]) {
@@ -5143,7 +5190,7 @@ export class BrowserLane {
       }
     }
     if (count > budget) lines.push('[changes truncated; read the page or use find for details]');
-    return { mode: 'diff', text: lines.join('\n') };
+    return { mode: 'diff', sameText, text: lines.join('\n') };
   }
 
   watchTab(tab, wake, load = false) {
@@ -5161,13 +5208,27 @@ export class BrowserLane {
   // number before it), for requests it set off (up to 3 s), then for the DOM to
   // stay quiet. A load waits for its document (up to 15 s) and then up to 3 s
   // for the load event, so a page whose last resources never arrive still answers.
-  async settle(tab, request, since = tab.loadSeq) {
+  async settle(tab, request, since = tab.loadSeq, localEdit = false) {
     const stop = () => tab.closed || tab.crashed || tab.dialog;
     if (tab.navigatingTo || stop()) return;
     const watch = wake => this.watchTab(tab, wake, true);
-    // Give the page time to start a navigation, then use load and request
-    // events rather than waking every 50/250 ms for every active tab.
-    await waitForBrowserEvent(40, request, wake => this.watchTab(tab, wake));
+    const quiet = async () => {
+      try {
+        const response = await this.untilDialog(tab, this.send(tab, 'Runtime.evaluate', {
+          expression: QUIET_SCRIPT, awaitPromise: true, returnByValue: true,
+        }, 4000));
+        return response?.result?.value === true;
+      } catch { return false; }
+    };
+    // Observe local edits immediately. The DOM observer already requires a
+    // full quiet interval. A fetch or navigation during it takes the normal
+    // event-driven path, even if the input itself returned synchronously.
+    if (localEdit && tab.loadSeq === since && !tab.loading && !tab.requests.size && await quiet()) {
+      checkBrowserRequest(request);
+      if (stop() || (tab.loadSeq === since && !tab.loading && !tab.requests.size)) return;
+    } else {
+      await waitForBrowserEvent(40, request, wake => this.watchTab(tab, wake));
+    }
     const until = async (done, ms) => {
       const deadline = Date.now() + ms;
       while (!done() && !stop() && Date.now() < deadline) {
@@ -5179,12 +5240,23 @@ export class BrowserLane {
       await until(() => !tab.loading || tab.domReady, 15000);
       await until(() => !tab.loading, 3000);
     };
-    await load();
-    await until(() => !tab.requests.size, 3000);
-    // A request can turn into a navigation (a form post, a script that changes location).
-    await load();
+    const settleNetwork = async () => {
+      await load();
+      await until(() => !tab.requests.size, 3000);
+      // A request can turn into a navigation (a form post or a redirect).
+      await load();
+    };
+    await settleNetwork();
     if (stop()) return;
-    try { await this.untilDialog(tab, this.send(tab, 'Runtime.evaluate', { expression: QUIET_SCRIPT, awaitPromise: true, returnByValue: true }, 4000)); } catch { }
+    const observed = tab.loadSeq, pending = tab.requests.size;
+    await quiet();
+    // Debounced forms can start a request during the DOM observation.
+    // Recheck once without extending a wait for an already stuck request.
+    if (!stop() && (tab.loadSeq !== observed || (!pending && tab.requests.size))) {
+      checkBrowserRequest(request);
+      await settleNetwork();
+      if (!stop()) await quiet();
+    }
   }
 
   async resolveElement(tab, backendNodeId) {
@@ -6205,7 +6277,19 @@ export class BrowserLane {
       if (!tab || tab.browser?.isBidi) continue;
       await this.runRecordingCleanups(tab.key);
       if (tab.closed) continue;
-      if (created && tab.browser.source === 'agent' && tab.workspaceOwner === workspace && !tab.activeReplayLease && !this.workspaces.hasOtherClaims(tab, workspace)) {
+      const owned = created && tab.workspaceOwner === workspace && !tab.activeReplayLease &&
+        !this.workspaces.hasOtherClaims(tab, workspace);
+      if (owned && tab.browser.source === 'configured' && !tab.busy && !this.recordingTabs.has(tab.key)) {
+        // An external CDP browser outlives its default frontend. Retire the
+        // entire local target record (including approvals and element IDs)
+        // so a reconnect can rediscover it as an existing, unowned page.
+        const sid = tab.sessionId;
+        endDownloadTracking(tab);
+        this.forgetTab(tab);
+        if (sid && !tab.browser.cdp.closed) {
+          await tab.browser.cdp.send('Target.detachFromTarget', { sessionId: sid }, undefined, 3000).catch(() => {});
+        }
+      } else if (owned && tab.browser.source === 'agent') {
         if (!tab.browser.cdp.closed) {
           await tab.browser.cdp.send('Target.closeTarget', { targetId: tab.targetId }, undefined, 3000).catch(() => {});
         }
@@ -6857,7 +6941,8 @@ export class BrowserLane {
         }
         default: fail('INVALID_ARGUMENTS', `${action} is not available in a browser tab`);
       }
-      await this.settle(tab, request, since);
+      const localEdit = !address && ['move', 'focus', 'type_text', 'set_value', 'scroll'].includes(action);
+      await this.settle(tab, request, since, localEdit);
       // A download the action started is given a moment to finish.
       for (let wait = Date.now() + 3000; tab.downloads.some(item => item.state === 'inProgress') && Date.now() < wait;) await sleep(100);
     } finally {
@@ -6908,7 +6993,59 @@ export class BrowserLane {
     }
     const outline = await this.outline(tab, undefined, request);
     const change = this.changes(tab, outline);
-    return this.page({ ok: true, action, target, ...detail, verification: 'sent', verificationNote: ['Sent inside the page without the desktop pointer or keyboard. The page state after the action follows; check it for the expected effect.', ...notes].join(' '), pageChange: change.mode }, change.text, outline);
+    let guidance = 'Sent in page. Verify the effect below.';
+    if (change.sameText) {
+      detail.outlineTextUnchanged = true;
+      guidance = 'Element IDs changed but the outline text did not. Check the expected result before retrying.';
+    } else if (action === 'focus' && /^(?:textbox|searchbox|combobox|spinbutton)\b/i.test(target)) {
+      guidance = 'Check focus. When asked for a value after a label, type only the value. Keep the label only if requested.';
+    } else if (action === 'type_text') {
+      guidance = 'Before submitting, compare the field to the exact source value. Never invent missing text. Use set_value to replace incorrect text.';
+    }
+    // Keep the source visible *before* typing. A focus-only diff often
+    // contains just the empty field, omitting the label the user referred to.
+    const field = outline.focused && outline.lines.find(line => line.id === outline.focused &&
+      /^(?:textbox|searchbox|combobox|spinbutton)\b/i.test(line.text));
+    const enter = action === 'keypress' && args.keys.length === 1 && /^enter$/i.test(args.keys[0]);
+    const unconfirmed = field && enter && (change.sameText || change.mode === 'unchanged');
+    if (field && action === 'focus') {
+      guidance = 'Check focus. If asked to copy an identifier after a label, type only the value, excluding that label. Preserve punctuation and all scripts.';
+    }
+    if (unconfirmed) {
+      // Only the field identity and a count survive. No values, guessed
+      // corrections or automatic retries. A navigation invalidates the count.
+      const prev = tab.unconfirmedEnter;
+      const now = Date.now();
+      const count = prev?.field === field.key && prev.load === tab.loadSeq && now - prev.at < 60000 ? prev.count + 1 : 1;
+      tab.unconfirmedEnter = { field: field.key, load: tab.loadSeq, at: now, count, misses: 0 };
+      detail.unconfirmedEnterCount = count;
+      detail.outlineTextUnchanged = true;
+      guidance = (change.sameText ? 'IDs changed, text did not. ' : '') +
+        'Enter sent, no visible confirmation. Never guess or try variants. ' +
+        (count === 1 ? 'Verify the result and compare the field with the original source before resubmitting.'
+          : 'Stop repeating Enter. Check the actual outcome in a separate view. If the correct value cannot be verified, ask the user.');
+    } else if (!field || tab.unconfirmedEnter?.field !== field.key || enter || action === 'click') {
+      delete tab.unconfirmedEnter;
+    }
+    const smallForm = outline.lines.length <= 20 && !outline.truncated;
+    const readback = unconfirmed ? outline.focusedValue
+      : action === 'type_text' || action === 'set_value' ? detail.verifyValue : undefined;
+    const comparison = smallForm && compareIdentifier(outline.lines, readback);
+    if (comparison) guidance = (unconfirmed ? guidance + ' ' : 'Check before submitting. ') + comparison.hint;
+    else if (field && (action === 'type_text' || action === 'set_value') && tab.unconfirmedEnter?.field === field.key &&
+        tab.unconfirmedEnter.load === tab.loadSeq && Date.now() - tab.unconfirmedEnter.at < 60000) {
+      guidance = 'Field edited. This action did not press Enter. Check the application state. If the previous submission failed and the user requested submission, use the original submit action once and verify acceptance. Do not resubmit if the outcome is uncertain.';
+    }
+    if (smallForm && (unconfirmed || comparison || (field && action === 'focus'))) {
+      const current = render(outline.lines.map(renderFormLine));
+      if (current.length <= 1600) {
+        change.text = `tab ${tab.key}: ${unconfirmed ? 'outline text unchanged' : 'focused form'}\n${current}`;
+        change.mode = 'full';
+      }
+      if (comparison) change.text += '\n' + comparison.text;
+    }
+    return this.page({ ok: true, action, target, ...detail, verification: 'sent',
+      verificationNote: [guidance, ...notes].join(' '), pageChange: change.mode }, change.text, outline);
   }
 
   slowNavigation(tab) {
@@ -6951,8 +7088,32 @@ export class BrowserLane {
       results.push({ id: this.idFor(tab, node.backendDOMNodeId), role: ROLE_NAMES[role] ?? role, name: clip(shown, 160), ...(value && value !== name ? { value: clip(value, 120) } : {}), ...(shown !== name ? { textLength: name.length } : {}), line: nodeLine(node, shown) });
       if (results.length >= args.maxResults) break;
     }
-    const text = results.length ? results.map(hit => `[${hit.id}] ${hit.line}`).join('\n') : `no element in tab ${tab.key} matches "${args.query}"`;
-    return { meta: { ok: true, action: 'find', channel: 'browser', tab: this.describeTab(tab), query: args.query, count: results.length, results: results.map(({ line, ...hit }) => hit) }, text };
+    let text = results.length ? results.map(hit => `[${hit.id}] ${hit.line}`).join('\n') : `no element in tab ${tab.key} matches "${args.query}"`;
+    // A search for guessed status words cannot prove that Enter worked.
+    // Keep the literal result intact. Store no queries or field values.
+    const pending = tab.unconfirmedEnter;
+    let hint;
+    if (pending && pending.load === tab.loadSeq && Date.now() - pending.at < 60000) {
+      if (results.length) pending.misses = 0;
+      else if (++pending.misses >= 2) {
+        hint = 'Repeated searches found nothing after an unconfirmed Enter. Stop searching for guessed status words. Verify the actual outcome before any retry.';
+        // Use the current, redacted AX nodes. Never reuse a value across
+        // navigation, fields or filtered searches, or change the hit count.
+        if (!args.controlType && nodes.length <= 64) {
+          const focused = nodes.find(node => property(node, 'focused') === true && TEXT_ROLES.has(node.role?.value));
+          if (focused && focused.backendDOMNodeId && this.frames.key(focused.backendDOMNodeId) === pending.field) {
+            const headings = nodes.filter(node => node.role?.value === 'heading')
+              .map(node => ({ text: nodeLine(node, squash(node.name?.value)) }));
+            const comparison = compareIdentifier(headings, squash(focused.value?.value));
+            if (comparison) {
+              hint += ' ' + comparison.hint;
+              text += '\n' + comparison.text;
+            }
+          }
+        }
+      }
+    }
+    return { meta: { ok: true, action: 'find', channel: 'browser', tab: this.describeTab(tab), query: args.query, count: results.length, ...(hint && { hint }), results: results.map(({ line, ...hit }) => hit) }, text };
   }
 
   // Resolve batch locators and expectations against the current page, as find

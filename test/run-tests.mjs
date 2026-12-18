@@ -170,7 +170,7 @@ const suites = [
   ['browser-bidi-offline', process.execPath, ['test/browser-bidi.mjs']],
   ['browser-lane', process.execPath, ['test/browser-lane.mjs']],
   ['browser-visible', process.execPath, ['test/browser-visible.mjs']],
-  ['browser-reconnect', process.execPath, ['test/browser-reconnect.mjs']],
+  ['browser-reconnect', process.execPath, ['test/browser-reconnect.mjs', ...(process.platform === 'win32' ? ['--broker'] : [])]],
   ['browser-crash-recovery', process.execPath, ['test/browser-crash-recovery.mjs']],
   ['browser-signin-sso', process.execPath, ['test/browser-signin-sso.mjs']],
   ['browser-keypress-hold', process.execPath, ['test/browser-keypress-hold.mjs']],

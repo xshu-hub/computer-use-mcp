@@ -19,6 +19,8 @@ await writeFile(configFile, JSON.stringify({
 const env = buildZeroInjectionEnv(root, { WCU_CONFIG_FILE: configFile });
 const fixture = await brokerFixture(env, root);
 const desktopLease = { target: 'current', mode: 'write', wait: true };
+// Same admission limit exercised by the FIFO test in m2/broker/contracts.
+const queueCapacity = 8;
 const clients = new Set();
 let generation;
 let reelections = 0;
@@ -64,22 +66,27 @@ try {
         assert.ok(lease?.ticket);
         const controller = new AbortController();
         const reader = { ...desktopLease, mode: 'read' };
-        const queued = waiter.request('desktop', 'lease.acquire', reader,
-          { browserSession: 'waiter', signal: controller.signal });
-        const cancelled = assert.rejects(queued, { code: 'COMPUTER_USE_CANCELLED' });
+        const cancelled = Promise.all(Array.from({ length: queueCapacity }, (_, i) =>
+          assert.rejects(waiter.request('desktop', 'lease.acquire', reader,
+            { browserSession: 'waiter-' + i, signal: controller.signal }), { code: 'COMPUTER_USE_CANCELLED' })));
         void cancelled.catch(() => {});
         try {
           const end = performance.now() + 2500;
           do {
             const status = await holder.request('desktop', 'lease.status', {});
-            if (status.queued) break;
-            assert.ok(performance.now() < end, 'Fixture waiter never queued');
+            if (status.queued === queueCapacity) break;
+            assert.ok(performance.now() < end, `Expected a full desktop queue, observed ${status.queued} of ${queueCapacity}`);
             await delay(15);
           } while (true);
           await assert.rejects(holder.request('desktop', 'lease.acquire', reader,
             { browserSession: 'overflow' }), { code: 'COMPUTER_USE_BUSY' });
         } finally { controller.abort(); }
         await cancelled;
+        // Abort rejects the local promises immediately. The holder uses a
+        // different IPC connection and can overtake the queued cancel frames.
+        // Check status on their own ordered channel before probing the peer.
+        assert.equal((await waiter.request('desktop', 'lease.status', {})).queued, 0, 'Cancelled tickets leaked');
+        assert.equal((await holder.request('desktop', 'lease.status', {})).queued, 0, 'Peer observed stale tickets');
         assert.deepEqual(await waiter.request('desktop', 'lease.release', lease, { browserSession: 'waiter' }), { released: false });
         assert.equal((await holder.request('desktop', 'lease.release', lease, { browserSession: 'owner' })).released, true);
         const expired = await holder.request('desktop', 'lease.acquire', desktopLease, { timeout: 500, browserSession: 'expiry' });
@@ -96,7 +103,7 @@ try {
         clients.delete(client);
       }
       if (cycleIndex === 0) await fixture.shutdown();
-      return { hardKills, cancellations: 1, quotaSaturations: 1 };
+      return { hardKills, cancellations: queueCapacity, quotaSaturations: 1 };
     },
     async shutdown() {
       await http.close();

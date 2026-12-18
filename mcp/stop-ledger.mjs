@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { standardWindowsShell, verifiedWindowsHelper } from './native-helpers.mjs';
+import { standardWindowsShell, runtimeWindowsHelper } from './native-helpers.mjs';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { RpcFramer } from './protocol.mjs';
@@ -27,7 +27,7 @@ function controlLaunch(shell, env, role) {
     }
     if (!workerShell) return {};
   }
-  return { host: verifiedWindowsHelper(role === 'desktop' ? 'desktop' : 'control'), workerShell };
+  return { host: runtimeWindowsHelper(role === 'desktop' ? 'desktop' : 'control', env), workerShell };
 }
 
 export class NativeControlClient extends EventEmitter {

@@ -252,6 +252,16 @@ class Parser:
                                               max_new_tokens=20, num_beams=1, do_sample=False)
             return self.processor.batch_decode(ids, skip_special_tokens=True)
 
+    def match_glyph(self, image, box):
+        # A detector may stop right on the strokes. Include up to two pixels
+        # of the background already covered by the pre-click signature, but
+        # never widen the target or pad a tiny fragment into a clickable icon.
+        x, y, right, bottom = box
+        if min(right - x, bottom - y) < 9:
+            return None
+        padded = (max(0, x - 2), max(0, y - 2), min(image.width, right + 2), min(image.height, bottom + 2))
+        return self.glyphs.match(image.crop(padded)) or self.glyphs.match(image.crop(box))
+
     def parse(self, image, controls=(), words=()):
         bounds = (image.width, image.height) * 2
         # The caller supplies known boxes in fractions of this crop.
@@ -277,24 +287,31 @@ class Parser:
                 continue
             text = [w["text"] for w in words if intersection(box, w["box"]) >= 0.75 * area(w["box"])]
             digest = signature(image, box)
-            # At 150% scaling Windows OCR can read the curved Undo symbol as
-            # a lone "9". Keep real text unless the local font confirms a glyph.
-            if len(text) == 1 and len(text[0].strip()) == 1:
-                symbol = self.glyphs.match(image.crop(box))
+            # Treat a lone OCR character as ambiguous only when a local
+            # glyph confirms the shape. Never override a word or a label.
+            single_char = len(text) == 1 and len(text[0].strip()) == 1
+            if (not text or single_char) and digest not in self.labels and digest not in missing:
+                symbol = self.match_glyph(image, box)
                 if symbol:
                     self.labels[digest] = (symbol, "windowsGlyph")
-                    text = []
-            entry = dict(box=box, signature=digest, label=" ".join(text), source="ocr" if text else "vision", labelSource="ocr")
-            candidates.append(entry)
-            if not text and digest not in self.labels and digest not in missing:
-                crop = image.crop(box)
-                symbol = self.glyphs.match(crop)
-                if symbol:
-                    self.labels[digest] = (symbol, "windowsGlyph")
-                else:
-                    missing[digest] = crop
+                elif not text:
+                    missing[digest] = image.crop(box)
+            if single_char and self.labels.get(digest, (None, None))[1] == "windowsGlyph":
+                text = []
+            candidates.append(dict(box=box, signature=digest, label=" ".join(text),
+                                   source="ocr" if text else "vision", labelSource="ocr"))
             if len(candidates) == 48:
                 break
+        # The model often detects a stroke inside a known icon separately.
+        # Do not caption or expose that sub-region as a second action.
+        glyphs = [c["box"] for c in candidates if c["source"] == "vision"
+                  and self.labels.get(c["signature"], (None, None))[1] == "windowsGlyph"]
+        if glyphs:
+            candidates = [c for c in candidates if c["source"] == "ocr" or c["box"] in glyphs or not any(
+                area(c["box"]) < area(g) * 0.60 and intersection(c["box"], g) >= area(c["box"]) * 0.95
+                for g in glyphs)]
+            needed = {c["signature"] for c in candidates}
+            missing = {key: value for key, value in missing.items() if key in needed}
         keys = list(missing)
         for start in range(0, len(keys), 4):
             batch = keys[start:start + 4]

@@ -10,8 +10,8 @@
                                },
                     "ocr":  {
                                 "file":  "wcu-ocr-netfx.dll",
-                                "sourceHash":  "18e834a4e9d031f6",
-                                "sha256":  "b76c3b941de9f62d7ee889beed2670bf0601a88af22ef3dcf6979437d1bbe87b"
+                                "sourceHash":  "842c4a8ae5dcd6d1",
+                                "sha256":  "00417753aec4c4026cb085821dbf0272a785f6fa534ee84b2169939f9e6d65c7"
                             },
                     "clipboard":  {
                                       "file":  "wcu-clipboard-netfx.dll",

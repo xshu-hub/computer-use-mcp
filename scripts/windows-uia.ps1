@@ -3225,9 +3225,9 @@ public static class WindowsComputerUseOcr {
     return true;
   }
 
-  // Only used on small 2x BGRA label crops. Strengthen faint strokes on
+  // Only used on small BGRA label crops. Strengthen faint strokes on
   // light backgrounds. Leave alpha untouched. No temporary image files.
-  private static bool ThresholdLabel(SoftwareBitmap bitmap) {
+  private static bool ThresholdLabel(SoftwareBitmap bitmap, int level) {
     byte[] bytes = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
     var buffer = new Windows.Storage.Streams.Buffer((uint)bytes.Length);
     bitmap.CopyToBuffer(buffer);
@@ -3236,8 +3236,8 @@ public static class WindowsComputerUseOcr {
     for (int i = 0; i < bytes.Length; i += 4) {
       if (bytes[i + 3] != 255) return false;
       int gray = (bytes[i] + 2 * bytes[i + 1] + bytes[i + 2]) / 4;
-      if (gray >= 170) light++;
-      bytes[i] = bytes[i + 1] = bytes[i + 2] = (byte)(gray < 170 ? 0 : 255);
+      if (gray >= level) light++;
+      bytes[i] = bytes[i + 1] = bytes[i + 2] = (byte)(gray < level ? 0 : 255);
     }
     if (light <= bytes.Length / 8) return false;
     using (var writer = new DataWriter()) {
@@ -3245,6 +3245,349 @@ public static class WindowsComputerUseOcr {
       bitmap.CopyFromBuffer(writer.DetachBuffer());
     }
     return true;
+  }
+
+  private static string LabelKey(OcrResult result) {
+    if (result.Lines.Count != 1 || result.Text.Length > 48) return "";
+    return System.Text.RegularExpressions.Regex.Replace(result.Text, @"\s+", "").ToUpperInvariant();
+  }
+
+  // Verify a small, isolated label by re-rendering an OCR candidate or
+  // a literal sequence of matching glyphs. Never use the query as input.
+  // Unmatched fonts and backgrounds fall back to the normal voting path.
+  private sealed class LabelInk {
+    private readonly int width, height, background, foreground;
+    public int Left, Top;
+    public int Width { get { return width; } }
+    public int Height { get { return height; } }
+    private readonly byte[] pixels;
+    private readonly HashSet<string> tried = new HashSet<string>();
+    private LabelInk(int w, int h, byte[] mask, int bg, int fg) {
+      width=w; height=h; pixels=mask; background=bg; foreground=fg;
+    }
+
+    private static LabelInk Measure(byte[] data, int w, int h) {
+      // Compare the green channel (the center subpixel with ClearType).
+      // Skip aliased glyphs and crops without a uniform outside margin.
+      int background = data[1], foreground = background, shades = 0;
+      int x0=w, y0=h, x1=-1, y1=-1;
+      for (int y=0; y<h; y++) for (int x=0; x<w; x++) {
+        int i=4*(y*w+x);
+        if (data[i+3] != 255) return null;
+        int green=data[i+1];
+        if ((x==0 || y==0 || x==w-1 || y==h-1) && green!=background) return null;
+        if (Math.Abs(green-background)<32) continue;
+        if (green>=32 && green<224) shades |= 1 << (green/32);
+        if (Math.Abs(green-background)>Math.Abs(foreground-background)) foreground=green;
+        if (x<x0) x0=x;
+        if (x>x1) x1=x;
+        if (y<y0) y0=y;
+        if (y>y1) y1=y;
+      }
+      if ((shades & (shades-1)) == 0) return null;
+      int dx=x1-x0+1, dy=y1-y0+1;
+      if (dy<6 || dy>24 || dx<12 || dx>480 || x0==0 || y0==0 || x1>=w-1 || y1>=h-1) return null;
+      var mask = new byte[dx*dy];
+      for (int y=0; y<dy; y++) for (int x=0; x<dx; x++)
+        mask[y*dx+x]=data[4*((y+y0)*w+x+x0)+1];
+      return new LabelInk(dx,dy,mask,background,foreground) { Left=x0, Top=y0 };
+    }
+
+    public static LabelInk From(BitmapDecoder decoder) {
+      using (var b=WaitOp(decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Premultiplied))) {
+        byte[] bytes=new byte[b.PixelWidth*b.PixelHeight*4];
+        var buffer = new Windows.Storage.Streams.Buffer((uint)bytes.Length);
+        b.CopyToBuffer(buffer);
+        using (var reader=DataReader.FromBuffer(buffer)) reader.ReadBytes(bytes);
+        return Measure(bytes,b.PixelWidth,b.PixelHeight);
+      }
+    }
+
+    public bool Matches(OcrResult candidate) {
+      try { return Compare(candidate); }
+      catch (System.Runtime.InteropServices.ExternalException) { return false; }
+      catch (ArgumentException) { return false; }
+    }
+    private bool Compare(OcrResult candidate) {
+      if (candidate.Lines.Count!=1 || candidate.Text.Length>48) return false;
+      var words=new List<string>();
+      foreach (var word in candidate.Lines[0].Words) words.Add(word.Text);
+      string text=JoinWords(words);
+      bool han=System.Text.RegularExpressions.Regex.IsMatch(text,@"^[\u4e00-\u9fff]{2,16}$");
+      if (!han && !System.Text.RegularExpressions.Regex.IsMatch(text,@"^[A-Za-z][A-Za-z ]{2,31}$")) return false;
+      if (!tried.Add(text)) return false;
+      int min=han ? Math.Max(9,width/text.Length-1) : Math.Max(9,height);
+      int max=han ? Math.Min(24,width/text.Length+2) : Math.Min(24,height*3/2+3);
+      using (var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(foreground,foreground,foreground)))
+      using (var image=new System.Drawing.Bitmap(width+48,64))
+      using (var g=System.Drawing.Graphics.FromImage(image)) {
+        byte[] bytes=new byte[image.Width*image.Height*4];
+        for (int size=min;size<=max;size++) {
+          using (var font=new System.Drawing.Font(han ? "Microsoft YaHei UI" : "Segoe UI",size,System.Drawing.GraphicsUnit.Pixel)) {
+            foreach (var mode in new[]{System.Drawing.Text.TextRenderingHint.AntiAliasGridFit,System.Drawing.Text.TextRenderingHint.ClearTypeGridFit}) {
+              g.TextRenderingHint = mode;
+              if (!SameInk(g, image, brush, font, text, bytes)) continue;
+              // At small sizes I and l can be pixel-identical. In that
+              // case leave the choice to the ordinary multi-pass vote.
+              if (text.Contains("I") && SameInk(g,image,brush,font,text.Replace('I','l'),bytes)) return false;
+              if (text.Contains("l") && SameInk(g,image,brush,font,text.Replace('l','I'),bytes)) return false;
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+    private static void CopyPixels(System.Drawing.Bitmap image, byte[] bytes) {
+      var bits=image.LockBits(new System.Drawing.Rectangle(0,0,image.Width,image.Height),
+        System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+      try { System.Runtime.InteropServices.Marshal.Copy(bits.Scan0,bytes,0,bytes.Length); }
+      finally { image.UnlockBits(bits); }
+    }
+
+    // Decode short identifiers by their printed glyphs. A glyph match is
+    // only a proposal: require the entire line to re-render identically,
+    // including spacing and punctuation. No query or user text is cached.
+    private static readonly string[] Faces = { "Segoe UI", "Arial", "Microsoft YaHei UI" };
+    private const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_,.";
+    private static readonly Dictionary<int, Dictionary<string, char>> fonts =
+      new Dictionary<int, Dictionary<string, char>>();
+
+    private static string Shape(byte[] data, int stride, int start, int end, int rows) {
+      var shape = new StringBuilder();
+      int top = rows, bottom = -1;
+      for (int y = 0; y < rows; y++)
+        for (int x = start; x < end; x++)
+          if (data[y * stride + x] < 224) { top = Math.Min(top, y); bottom = y; }
+      if (bottom < top) return "";
+      shape.Append((char)(end - start));
+      for (int y = top; y <= bottom; y++)
+        for (int x = start; x < end; x++) shape.Append((char)(data[y * stride + x] >= 224 ? 255 : data[y * stride + x]));
+      return shape.ToString();
+    }
+
+    private static bool BlankColumn(byte[] data, int stride, int x, int rows) {
+      for (int y = 0; y < rows; y++) if (data[y * stride + x] < 224) return false;
+      return true;
+    }
+
+    private static Dictionary<string, char> Glyphs(int size, int face, int color, System.Drawing.Text.TextRenderingHint mode) {
+      int key = ((color * 32 + size) * Faces.Length + face) * 8 + (int)mode;
+      Dictionary<string, char> glyphs;
+      lock (fonts) if (fonts.TryGetValue(key, out glyphs)) return glyphs;
+      glyphs = new Dictionary<string, char>();
+      const int cell = 40;
+      using (var font = new System.Drawing.Font(Faces[face], size, System.Drawing.GraphicsUnit.Pixel))
+      using (var brush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(color,color,color)))
+      using (var sheet = new System.Drawing.Bitmap(cell * Alphabet.Length, cell))
+      using (var g = System.Drawing.Graphics.FromImage(sheet)) {
+        g.Clear(System.Drawing.Color.White);
+        g.TextRenderingHint = mode;
+        for (int i = 0; i < Alphabet.Length; i++)
+          g.DrawString(Alphabet[i].ToString(), font, brush, i * cell + 4, 3);
+        var rgba = new byte[sheet.Width * cell * 4];
+        CopyPixels(sheet, rgba);
+        var channel = new byte[sheet.Width * cell];
+        for (int i = 0; i < channel.Length; i++) channel[i] = rgba[4*i+1];
+        for (int i = 0; i < Alphabet.Length; i++) {
+          int x = i * cell, end = x + cell;
+          while (x < end && BlankColumn(channel, sheet.Width, x, cell)) x++;
+          while (end > x && BlankColumn(channel, sheet.Width, end-1, cell)) end--;
+          if (x == end) continue;
+          string shape = Shape(channel, sheet.Width, x, end, cell);
+          // A pixel-identical pair such as I and l is not distinguishable.
+          glyphs[shape] = glyphs.ContainsKey(shape) ? '\0' : Alphabet[i];
+        }
+      }
+      lock (fonts) {
+        // Only generated type samples live in this bounded cache.
+        if (fonts.Count >= 128) fonts.Clear();
+        fonts[key] = glyphs;
+      }
+      return glyphs;
+    }
+
+    private string DecodeCode(string prefix, int face, int size, int x, int color, System.Drawing.Text.TextRenderingHint mode) {
+      if (x >= width) return null;
+      var glyphs = Glyphs(size, face, color, mode);
+      var text = new StringBuilder(prefix);
+      while (x < width) {
+        if (BlankColumn(pixels, width, x, height)) { x++; continue; }
+        // A stem can itself match I or l. Prefer the entire glyph and
+        // reject a pixel-ambiguous match instead of accepting a short stem.
+        int end = x + 1;
+        while (end < width && end-x < size+1 && !BlankColumn(pixels, width, end, height)) end++;
+        char c;
+        while (!glyphs.TryGetValue(Shape(pixels, width, x, end, height), out c)) {
+          if (--end == x) return null;
+        }
+        if (c == '\0' || text.Length >= 32) return null;
+        text.Append(c);
+        x = end;
+      }
+      return text.Length >= 3 ? text.ToString() : null;
+    }
+
+    public string ReadCode(OcrResult first, OcrResult result) {
+      if (background != 255 || foreground > 96 || height > 21) return null;
+      var prefixes = new HashSet<string> { "" };
+      foreach (var pass in new[]{first, result}) {
+        string compact = System.Text.RegularExpressions.Regex.Replace(pass.Text, @"\s", "");
+        var match = System.Text.RegularExpressions.Regex.Match(compact, @"^[\u4e00-\u9fff]{1,6}");
+        if (match.Success && match.Length < compact.Length) {
+          prefixes.Add(match.Value);
+          // A dash at the script boundary can be read as the Han digit one.
+          if (match.Value.EndsWith("一") && match.Length > 1)
+            prefixes.Add(match.Value.Substring(0, match.Length - 1));
+        }
+      }
+      foreach (string prefix in prefixes) {
+        for (int face = prefix.Length == 0 ? 0 : 2; face < Faces.Length; face++) {
+          string code = ReadFace(prefix, face);
+          if (code != null) return code;
+        }
+      }
+      return null;
+    }
+
+    private string ReadFace(string prefix, int face) {
+      for (int size = Math.Max(9, height-1); size <= Math.Min(24, height*3/2+3); size++) {
+        foreach (var mode in new[]{System.Drawing.Text.TextRenderingHint.AntiAliasGridFit, System.Drawing.Text.TextRenderingHint.ClearTypeGridFit}) {
+          // ClearType can round a non-black brush down by one level.
+          bool rounded = foreground != 0 && mode == System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+          for (int color = foreground; color <= foreground + (rounded ? 1 : 0); color++) {
+            string verified = VerifyCode(prefix, face, size, color, mode);
+            if (verified != null) return verified;
+          }
+        }
+      }
+      return null;
+    }
+
+    private string VerifyCode(string prefix, int face, int size, int color, System.Drawing.Text.TextRenderingHint mode) {
+      // The crop starts at the ink, not at the Han em-box origin.
+      int boundary = prefix.Length * size;
+      for (int x = Math.Max(0, boundary-3); x <= (boundary == 0 ? 0 : boundary+2); x++) {
+        string text = DecodeCode(prefix, face, size, x, color, mode);
+        if (text == null) continue;
+        using (var font = new System.Drawing.Font(Faces[face], size, System.Drawing.GraphicsUnit.Pixel))
+        using (var brush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(color,color,color)))
+        using (var image = new System.Drawing.Bitmap(width+48, 64))
+        using (var g = System.Drawing.Graphics.FromImage(image)) {
+          g.TextRenderingHint = mode;
+          if (SameInk(g, image, brush, font, text, new byte[image.Width*image.Height*4])) return text;
+        }
+      }
+      return null;
+    }
+
+    private bool SameInk(System.Drawing.Graphics g, System.Drawing.Bitmap image, System.Drawing.Brush brush,
+                         System.Drawing.Font font, string text, byte[] bytes) {
+      g.Clear(System.Drawing.Color.FromArgb(background,background,background));
+      g.DrawString(text,font,brush,8,8);
+      CopyPixels(image, bytes);
+      var other=Measure(bytes,image.Width,image.Height);
+      if (other==null || other.width!=width || other.height!=height) return false;
+      for(int i=0;i<pixels.Length;i++) if (pixels[i]!=other.pixels[i]) return false;
+      return true;
+    }
+  }
+
+  private static OcrResult ReadLabelAt(BitmapDecoder decoder, OcrEngine engine, int width, int height,
+                                       double factor, int threshold) {
+    using (var bitmap = Decode(decoder, width, height, factor)) {
+      if (threshold > 0 && !ThresholdLabel(bitmap, threshold)) return null;
+      return WaitOp(engine.RecognizeAsync(bitmap));
+    }
+  }
+
+  // A tiny label can lose a character when antialiasing changes. Accept only a
+  // unique, repeated reading. Keep a real pass (including its original boxes);
+  // never splice characters or use a dictionary to guess the expected answer.
+  private static void ReadShortLabel(BitmapDecoder decoder, OcrEngine engine, int width, int height,
+                                     OcrResult first, ref OcrResult result, ref double scale, LabelInk ink) {
+    // Reuse the same passes for voting on fonts that cannot be verified.
+    OcrResult twice = null, binary = null;
+    if (ink != null) {
+      if (ink.Matches(result)) return;
+      if (ink.Matches(first)) { result=first; scale=1; return; }
+      foreach (double ratio in new double[]{2, 2.5, 2.25, 3}) {
+        var sample = ReadLabelAt(decoder, engine, width, height, ratio, ratio >= 2.5 ? 160 : 0);
+        if (sample == null) break;
+        if (ink.Matches(sample)) { result = sample; scale = ratio; return; }
+        if (ratio == 2) twice = sample;
+        if (ratio == 2.5) binary = sample;
+      }
+    }
+    string initial = LabelKey(first), current = LabelKey(result);
+    if (initial != "" && initial == current) return;
+    if (result.Lines.Count > 1 || result.Text.Length > 48 || first.Lines.Count > 1) return;
+    if (result.Lines.Count == 0) {
+      // A blank has no anchors. Require two unmodified passes to agree
+      // before exposing new text, including on dark or transparent crops.
+      OcrResult retry = twice ?? ReadLabelAt(decoder, engine, width, height, 2, 0);
+      if (LabelKey(retry) == "" || HanLabel(retry, true)) return;
+      if (retry.Text != first.Text) {
+        using (var bitmap = Decode(decoder, width, height, 2.5))
+          if (retry.Text != WaitOp(engine.RecognizeAsync(bitmap)).Text) return;
+      }
+      result = retry;
+      scale = 2;
+      return;
+    }
+    bool gap = HanLabel(result, true);
+    bool ideographs = current != "" && System.Text.RegularExpressions.Regex.IsMatch(current, @"^[\u4e00-\u9fff]+$");
+    var counts = new Dictionary<string,int>();
+    var samples = new Dictionary<string,OcrResult>();
+    var scales = new Dictionary<string,double>();
+    if (initial != "") counts[initial] = 1;
+    if (current != "") counts[current] = 1;
+    foreach (double factor in new double[]{2, 2.5}) {
+      {
+        OcrResult candidate = (factor == 2.5 ? binary : null) ??
+          ReadLabelAt(decoder, engine, width, height, factor, gap && factor == 2 ? 170 : 160);
+        if (candidate == null) return;
+        // When the two end characters and their positions agree, a filled
+        // gap is stronger evidence than several equally incomplete readings.
+        if (gap && factor == 2 && FillsGap(result, scale, candidate)) {
+          result = candidate;
+          scale = factor;
+          return;
+        }
+        string key = LabelKey(candidate);
+        if (key == "") continue;
+        if (!counts.ContainsKey(key)) counts[key] = 0;
+        counts[key]++;
+        samples[key] = candidate;
+        scales[key] = factor;
+        if (key == current && counts[key] >= 2) return;
+      }
+    }
+    // Use one unmodified reading to break a tie or confirm a faint label.
+    {
+      OcrResult candidate = twice ?? ReadLabelAt(decoder, engine, width, height, 2, 0);
+      string key = LabelKey(candidate);
+      if (key != "") {
+        if (!counts.ContainsKey(key)) counts[key] = 0;
+        counts[key]++;
+        samples[key] = candidate;
+        scales[key] = 2;
+      }
+    }
+    string best = null;
+    int votes = 1;
+    foreach (var pair in counts) {
+      if (pair.Value > votes) { best = pair.Key; votes = pair.Value; }
+      else if (pair.Value == votes) best = null;
+    }
+    if (best == null || best == current || HanLabel(samples[best], true)) return;
+    // Missing strokes can cause two scales to agree on just a substring.
+    // Do not shorten a complete Han label or replace it with mixed scripts.
+    if (ideographs && (best.Length < current.Length ||
+        !System.Text.RegularExpressions.Regex.IsMatch(best, @"^[\u4e00-\u9fff]+$") ||
+        (best.Length == current.Length && votes < 3))) return;
+    result = samples[best];
+    scale = scales[best];
   }
 
   private static string Clean(string text) {
@@ -3255,75 +3598,154 @@ public static class WindowsComputerUseOcr {
   //   LANG\t<recognizer language tag>
   //   SCALE\t<factor the image was read at>
   //   LINE\t<line text>\t<word>\x1E<x>,<y>,<w>,<h>\x1F<word>\x1E...
-  public static string Recognize(string pngPath, string languageTag) {
+  public static string Recognize(string pngPath, string languageTag, string query) {
     StorageFile file = WaitOp(StorageFile.GetFileFromPathAsync(pngPath));
-    using (IRandomAccessStream stream = WaitOp(file.OpenAsync(FileAccessMode.Read))) return RecognizeStream(stream,languageTag);
+    using (IRandomAccessStream stream = WaitOp(file.OpenAsync(FileAccessMode.Read))) return RecognizeStream(stream,languageTag,query);
   }
-  public static string RecognizeBytes(byte[] png, string languageTag) {
+  public static string RecognizeBytes(byte[] png, string languageTag, string query) {
     using (IRandomAccessStream stream = new InMemoryRandomAccessStream()) {
       using (var writer = new DataWriter(stream)) {
         writer.WriteBytes(png); WaitOp(writer.StoreAsync()); writer.DetachStream();
       }
-      stream.Seek(0); return RecognizeStream(stream,languageTag);
+      stream.Seek(0); return RecognizeStream(stream,languageTag,query,png);
     }
   }
-  private static string RecognizeStream(IRandomAccessStream stream, string languageTag) {
+  // Use the same literal, whitespace-insensitive matching as Find-OcrWordRun.
+  private static int MatchingLines(OcrResult result, string query) {
+    int hits = 0;
+    bool digits = System.Text.RegularExpressions.Regex.IsMatch(query, @"^\d+$");
+    foreach (OcrLine line in result.Lines) {
+      var text = new StringBuilder();
+      foreach (OcrWord word in line.Words)
+        foreach (char c in word.Text) if (!Char.IsWhiteSpace(c)) text.Append(c);
+      if (digits ? System.Text.RegularExpressions.Regex.IsMatch(text.ToString(), @"(?<!\d)" + query + @"(?!\d)")
+                 : text.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) hits++;
+    }
+    return hits;
+  }
+  // Repeated literal searches often inspect one document with a blinking
+  // caret. Re-capture every time. Only identical encoded frames and the same
+  // language may reuse recognition. Keep both scales, never a query's hits,
+  // controls, paths or pixels. Forget both entries promptly when idle.
+  private sealed class PageRead {
+    public string Key;
+    public double Scale;
+    public OcrResult First, Preferred;
+    public bool Complete;
+  }
+  private static readonly object pageLock = new object();
+  private static PageRead latest, previous;
+  private static readonly System.Threading.Timer forgetPages = new System.Threading.Timer(
+    delegate(object state) { lock (pageLock) { latest = previous = null; } }, null, -1, -1);
+
+  // A ribbon's small controls can force a 3x scan even when the requested
+  // document line is clear at native resolution. Only short-circuit on a
+  // complete, readable line. Substrings and identifiers still get both passes.
+  private static bool ClearLine(OcrResult result, string query) {
+    if (String.IsNullOrWhiteSpace(query)) return false;
+    string needle = System.Text.RegularExpressions.Regex.Replace(query, @"\s+", "");
+    if (needle.Length < 3 || !System.Text.RegularExpressions.Regex.IsMatch(needle, @"^\p{L}+$")) return false;
+    foreach (OcrLine line in result.Lines) {
+      if (line.Words.Count == 0 || line.Words[0].BoundingRect.Height < 14) continue;
+      if (String.Equals(System.Text.RegularExpressions.Regex.Replace(line.Text, @"\s+", ""), needle,
+                        StringComparison.OrdinalIgnoreCase)) return true;
+    }
+    return false;
+  }
+
+  private static PageRead ReadPage(OcrEngine engine, BitmapDecoder decoder, int width, int height,
+                                   double firstScale, string key, string query) {
+    PageRead cached = null;
+    if (key != null) {
+      lock (pageLock) {
+        if (latest != null && latest.Key == key) cached = latest;
+        else if (previous != null && previous.Key == key) cached = previous;
+        if (cached != null) forgetPages.Change(3000, -1);
+      }
+    }
+    var page = new PageRead { Key = key, Scale = firstScale };
+    if (cached != null) page.First = cached.First;
+    else using (var bitmap = Decode(decoder, width, height, firstScale))
+      page.First = WaitOp(engine.RecognizeAsync(bitmap));
+    page.Preferred = page.First;
+    if (firstScale == 1 && height > 160 && (long)width * height >= 512000 && ClearLine(page.First,query)) {
+      if (cached == null) RememberPage(page);
+      return page;
+    }
+    if (cached != null && cached.Complete) return cached;
+    var heights = new List<double>();
+    foreach (OcrLine line in page.First.Lines)
+      foreach (OcrWord word in line.Words)
+        if (word.BoundingRect.Height > 0) heights.Add(word.BoundingRect.Height / firstScale);
+    double larger = ReadScale(heights.ToArray(), width, height, OcrEngine.MaxImageDimension);
+    if (larger > firstScale * 1.2) {
+      using (var bitmap = Decode(decoder, width, height, larger)) {
+        var enlarged = WaitOp(engine.RecognizeAsync(bitmap));
+        // A blank enlarged pass must not erase readable text.
+        if (!String.IsNullOrWhiteSpace(enlarged.Text) || String.IsNullOrWhiteSpace(page.First.Text)) {
+          page.Preferred = enlarged;
+          page.Scale = larger;
+        }
+      }
+    }
+    page.Complete = true;
+    RememberPage(page);
+    return page;
+  }
+
+  private static void RememberPage(PageRead page) {
+    if (page.Key == null) return;
+    lock (pageLock) {
+      if (latest == null || latest.Key != page.Key) previous = latest;
+      latest = page;
+      forgetPages.Change(3000, -1);
+    }
+  }
+
+  private static string RecognizeStream(IRandomAccessStream stream, string languageTag, string query, byte[] png = null) {
     try {
       OcrEngine engine = CreateEngine(languageTag);
       {
         BitmapDecoder decoder = WaitOp(BitmapDecoder.CreateAsync(stream));
         int width = (int)decoder.PixelWidth, height = (int)decoder.PixelHeight;
-        double maxDimension = OcrEngine.MaxImageDimension;
-        double scale = Math.Min(1, Fit(width, height, maxDimension));
-        OcrResult result;
-        using (var bitmap = Decode(decoder, width, height, scale)) result = WaitOp(engine.RecognizeAsync(bitmap));
-        var heights = new List<double>();
-        foreach (OcrLine line in result.Lines)
-          foreach (OcrWord word in line.Words)
-            if (word.BoundingRect.Height > 0) heights.Add(word.BoundingRect.Height / scale);
-        double larger = ReadScale(heights.ToArray(), width, height, maxDimension);
+        double firstScale = Math.Min(1, Fit(width, height, OcrEngine.MaxImageDimension));
         string tag = engine.RecognizerLanguage.LanguageTag;
         bool spaced = UsesSpaces(tag);
-        OcrResult first = result;
-        if (larger > scale * 1.2) {
-          using (var bitmap = Decode(decoder, width, height, larger)) {
-            var enlarged = WaitOp(engine.RecognizeAsync(bitmap));
-            // WinRT can lose a short label after resampling. Keep the text
-            // and its coordinate scale together when the second pass is blank.
-            if (!String.IsNullOrWhiteSpace(enlarged.Text) || String.IsNullOrWhiteSpace(result.Text)) {
-              result = enlarged;
-              scale = larger;
-            }
-          }
+        string key = null;
+        if (png != null && height > 160 && (long)width * height >= 512000 && !String.IsNullOrWhiteSpace(query)) {
+          using (var sha = System.Security.Cryptography.SHA256.Create())
+            key = tag + ":" + Convert.ToBase64String(sha.ComputeHash(png));
         }
-        // A retry is limited to small crops which fit at more than 2x.
-        // Never replace a blank with an unconfirmed reading. Keep the
-        // chosen pass and its scale together so boxes map back to the PNG.
-        if (scale > 2.5 && (long)width * height <= 131072 &&
-            (result.Lines.Count == 0 || (!spaced && HanLabel(result, true)))) {
-          bool missing = result.Lines.Count == 0;
-          OcrResult retry = null;
-          using (var bitmap = Decode(decoder, width, height, 2)) {
-            if (missing || ThresholdLabel(bitmap)) retry = WaitOp(engine.RecognizeAsync(bitmap));
-          }
-          if (retry != null && !String.IsNullOrWhiteSpace(retry.Text)) {
-            bool accept;
-            if (missing) {
-              accept = false;
-              if (spaced || !HanLabel(retry, true)) {
-                accept = retry.Text == first.Text;
-                if (!accept) {
-                  using (var bitmap = Decode(decoder, width, height, 2.5))
-                    accept = retry.Text == WaitOp(engine.RecognizeAsync(bitmap)).Text;
-                }
-              }
-            } else {
-              accept = FillsGap(result, scale, retry);
+        var page = ReadPage(engine, decoder, width, height, firstScale, key, query);
+        OcrResult first = page.First, result = page.Preferred;
+        double scale = page.Scale;
+        // Single-label crops only. Whole windows and multi-line text retain
+        // the ordinary two-pass path. Skip repeats for an exact query hit.
+        if (height <= 160 && (long)width * height <= 131072 && first.Lines.Count <= 1 && result.Lines.Count <= 1) {
+          LabelInk ink = null;
+          try {
+            ink = LabelInk.From(decoder);
+            if (ink != null && (ink.Height <= 13 || System.Text.RegularExpressions.Regex.IsMatch(first.Text + result.Text, "[0-9]")) &&
+                !System.Text.RegularExpressions.Regex.IsMatch(first.Text + result.Text, @"^[\u4e00-\u9fff\s]+$")) {
+              string code = ink.ReadCode(first, result);
+              if (code != null)
+                return "LANG\t" + tag + "\nSCALE\t1\nLINE\t" + code + "\t" + code + "\u001E" +
+                  ink.Left + "," + ink.Top + "," + ink.Width + "," + ink.Height + "\u001F\n";
             }
-            if (accept) {
-              result = retry;
-              scale = 2;
-            }
+          } catch (System.Runtime.InteropServices.ExternalException) { }
+            catch (ArgumentException) { }
+          if (scale > 2.5 && (String.IsNullOrWhiteSpace(query) || MatchingLines(result, query) == 0))
+            ReadShortLabel(decoder, engine, width, height, first, ref result, ref scale, ink);
+        }
+        // Upscaling to read small labels can also corrupt larger headings.
+        // Compare the two passes we already have, without mixing coordinates.
+        if (scale != firstScale && !String.IsNullOrWhiteSpace(query)) {
+          string needle = System.Text.RegularExpressions.Regex.Replace(query, @"\s+", "");
+          int firstHits = MatchingLines(first, needle);
+          int hits = MatchingLines(result, needle);
+          if (firstHits > hits) {
+            result = first;
+            scale = firstScale;
           }
         }
         var sb = new StringBuilder();
@@ -3428,7 +3850,7 @@ function Wait-OcrReaderTask {
 }
 
 function Read-OcrWithWindowsPowerShell {
-  param([byte[]]$Bytes, [string]$Language)
+  param([byte[]]$Bytes, [string]$Language, [string]$Query)
   if (-not $script:OcrProcess -or $script:OcrProcess.HasExited) {
     Close-OcrReader
     $start = [Diagnostics.ProcessStartInfo]::new()
@@ -3448,7 +3870,7 @@ function Read-OcrWithWindowsPowerShell {
   }
   try {
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $request = @{ language=$Language; png=[Convert]::ToBase64String($Bytes) } | ConvertTo-Json -Compress
+    $request = @{ language=$Language; query=$Query; png=[Convert]::ToBase64String($Bytes) } | ConvertTo-Json -Compress
     $write = $script:OcrProcess.StandardInput.WriteLineAsync([string]$request)
     Wait-OcrReaderTask -Task $write -Watch $watch
     Wait-OcrReaderTask -Task ($script:OcrProcess.StandardInput.FlushAsync()) -Watch $watch
@@ -3467,13 +3889,13 @@ function Read-OcrWithWindowsPowerShell {
 function Invoke-Ocr {
   # OCR a PNG file; word boxes come back in the image's pixel coordinates.
   # Language: an installed recognizer tag or its prefix; empty = Windows user languages.
-  param([string]$PngPath, [string]$Language = '', [byte[]]$PngBytes = $null)
+  param([string]$PngPath, [string]$Language = '', [byte[]]$PngBytes = $null, [string]$Query = '')
   if ($PSVersionTable.PSEdition -eq 'Core') {
     if ($null -eq $PngBytes) { $PngBytes = [IO.File]::ReadAllBytes($PngPath) }
-    $raw = Read-OcrWithWindowsPowerShell -Bytes $PngBytes -Language $Language
+    $raw = Read-OcrWithWindowsPowerShell -Bytes $PngBytes -Language $Language -Query $Query
   } else {
     Get-OcrHelper
-    $raw = if ($null -ne $PngBytes) { [WindowsComputerUseOcr]::RecognizeBytes($PngBytes, $Language) } else { [WindowsComputerUseOcr]::Recognize($PngPath, $Language) }
+    $raw = if ($null -ne $PngBytes) { [WindowsComputerUseOcr]::RecognizeBytes($PngBytes, $Language, $Query) } else { [WindowsComputerUseOcr]::Recognize($PngPath, $Language, $Query) }
   }
   $linesOut = New-Object System.Collections.Generic.List[object]
   $lineTexts = New-Object System.Collections.Generic.List[string]
@@ -3501,6 +3923,113 @@ function Invoke-Ocr {
     }
   }
   return [ordered]@{ text = ($lineTexts.ToArray() -join "`n"); lines = $linesOut.ToArray(); language = $lang; readScale = $readScale }
+}
+
+# A blinking insertion caret can merge into the first glyph of a word.
+# Only retry a single-word line with a full-height, one-pixel edge stroke.
+# The suffix selects a crop, never a match. Require an independent literal
+# reading from the same frame, without the border, before changing the text.
+function Read-OcrCaretLabel {
+  param($Bitmap, $Word, [string]$Language, [string]$Query)
+  $x = [int]$Word.x
+  $y = [int]$Word.y
+  $w = [int]$Word.width
+  $h = [int]$Word.height
+  if ($w -lt 16 -or $w -gt 1024 -or $h -lt 16 -or $h -gt 128 -or $x -lt 1 -or $y -lt 0 -or
+      $x + $w -gt $Bitmap.Width -or $y + $h -gt $Bitmap.Height) { return }
+  $background = $Bitmap.GetPixel($x - 1, $y)
+  $light = $background.GetBrightness()
+  foreach ($offset in @(0, 1, ($h - 2), ($h - 1))) {
+    if ([Math]::Abs($Bitmap.GetPixel($x + 1, $y + $offset).GetBrightness() - $light) -gt 0.1) { return }
+  }
+  # OCR rounds both edges when mapping an enlarged pass back to pixels.
+  for ($i = 1; $i -lt ($h - 1); $i++) {
+    if ([Math]::Abs($Bitmap.GetPixel($x, $y + $i).GetBrightness() - $light) -lt 0.5) { return }
+  }
+  $crop = $graphics = $stream = $null
+  try {
+    $crop = [Drawing.Bitmap]::new(($w + 23), ($h + 24))
+    $graphics = [Drawing.Graphics]::FromImage($crop)
+    $graphics.Clear($background)
+    $graphics.DrawImage($Bitmap, [Drawing.Rectangle]::new(12, 12, ($w - 1), $h),
+      [Drawing.Rectangle]::new(($x + 1), $y, ($w - 1), $h), [Drawing.GraphicsUnit]::Pixel)
+    $stream = [IO.MemoryStream]::new()
+    $crop.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+    $retry = Invoke-Ocr -PngBytes $stream.ToArray() -Language $Language -Query $Query
+    if ([string]::Equals($retry.text, $Query, [StringComparison]::OrdinalIgnoreCase)) { return $retry.text }
+  } finally {
+    foreach ($resource in @($stream, $graphics, $crop)) { if ($null -ne $resource) { $resource.Dispose() } }
+  }
+}
+
+# Small ribbon labels can cause the adaptive recognizer to enlarge an entire
+# document. Only retry a missed literal query on a large frame with tall text.
+# Reuse the captured pixels: a second capture could describe a different UI.
+function Read-OcrHeading {
+  param($Shot, $Reading, [string]$Language, [string]$Query)
+  $needle = $Query -replace '\s+', ''
+  # Downsampling can drop a trailing digit and turn a longer ID into
+  # an apparent exact match. Keep the original two passes for numbers.
+  if ($needle.Length -lt 4 -or $needle -match '\d' -or $Shot.bounds.width -lt 1280 -or
+      $Shot.imageScale -ne 1 -or $Reading.readScale -lt 2) { return }
+  $large = $false
+  $candidate = $null
+  foreach ($line in $Reading.lines) {
+    if ($null -ne (Find-OcrWordRun -Words $line.words -Query $Query)) { return }
+    if ($null -eq $candidate -and $line.words.Count -eq 1 -and $needle -match '^\p{L}{5,64}$' -and
+        $line.words[0].text.Length -eq $needle.Length -and
+        $line.words[0].text.Substring(1).Equals($needle.Substring(1), [StringComparison]::OrdinalIgnoreCase)) {
+      $candidate = $line
+    }
+    if (-not $large) {
+      foreach ($word in $line.words) { if ($word.height -ge 24) { $large = $true; break } }
+    }
+  }
+  if (-not $large -and $null -eq $candidate) { return }
+  $inputStream = if ($null -ne $Shot.pngBytes) { [IO.MemoryStream]::new($Shot.pngBytes, $false) } else { [IO.File]::OpenRead($Shot.path) }
+  $bitmap = $small = $graphics = $outputStream = $null
+  try {
+    $bitmap = [Drawing.Bitmap]::FromStream($inputStream)
+    if ($null -ne $candidate) {
+      $label = Read-OcrCaretLabel -Bitmap $bitmap -Word $candidate.words[0] -Language $Language -Query $needle
+      if ($label) {
+        $candidate.words[0].text = $label
+        $candidate.text = $label
+        $Reading.text = ($Reading.lines | ForEach-Object { $_.text }) -join "`n"
+        return $Reading
+      }
+    }
+    if (-not $large) { return }
+    # Bound both axes, including tall windows, before allocating the retry.
+    $ratio = [Math]::Min(704.0 / $bitmap.Width, 1024.0 / $bitmap.Height)
+    $width = [Math]::Max(1, [int]($bitmap.Width * $ratio))
+    $height = [Math]::Max(1, [int]($bitmap.Height * $ratio))
+    $small = [Drawing.Bitmap]::new($width, $height)
+    $graphics = [Drawing.Graphics]::FromImage($small)
+    $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $graphics.DrawImage($bitmap, 0, 0, $width, $height)
+    $outputStream = [IO.MemoryStream]::new()
+    $small.Save($outputStream, [Drawing.Imaging.ImageFormat]::Png)
+    $retry = Invoke-Ocr -PngBytes $outputStream.ToArray() -Language $Language -Query $Query
+    foreach ($line in $retry.lines) {
+      if ($null -ne (Find-OcrWordRun -Words $line.words -Query $Query)) {
+        foreach ($row in $retry.lines) {
+          foreach ($word in $row.words) {
+            $word.x *= $bitmap.Width / $width
+            $word.width *= $bitmap.Width / $width
+            $word.y *= $bitmap.Height / $height
+            $word.height *= $bitmap.Height / $height
+          }
+        }
+        $retry.readScale = [Math]::Round($retry.readScale * $ratio, 4)
+        return $retry
+      }
+    }
+  } finally {
+    foreach ($resource in @($outputStream, $graphics, $small, $bitmap, $inputStream)) {
+      if ($null -ne $resource) { $resource.Dispose() }
+    }
+  }
 }
 
 function Get-OcrWordBounds {
@@ -3534,8 +4063,15 @@ function Find-OcrWordRun {
   if ($normalizedQuery.Length -eq 0) { return $null }
   $parts = @($Words | ForEach-Object { [regex]::Replace([string]$_.text, '\s+', '') })
   $text = $parts -join ''
-  $start = $text.IndexOf($normalizedQuery, [System.StringComparison]::OrdinalIgnoreCase)
-  if ($start -lt 0) { return $null }
+  # Do not identify order 123 by the prefix of order 1234.
+  if ($normalizedQuery -match '^\d+$') {
+    $token = [regex]::Match($text, '(?<!\d)' + $normalizedQuery + '(?!\d)')
+    if (-not $token.Success) { return $null }
+    $start = $token.Index
+  } else {
+    $start = $text.IndexOf($normalizedQuery, [System.StringComparison]::OrdinalIgnoreCase)
+    if ($start -lt 0) { return $null }
+  }
   $end = $start + $normalizedQuery.Length
   $offset = 0
   $hitWords = New-Object System.Collections.Generic.List[object]
@@ -3552,7 +4088,9 @@ function Find-OcrWordRun {
   $hitArr = $hitWords.ToArray()
   $bounds = Get-OcrWordBounds -Words $hitArr
   if ($null -eq $bounds) { return $null }
-  return [ordered]@{text=($hitTexts.ToArray() -join ' ');boundingBox=$bounds}
+  $joined = $hitTexts.ToArray() -join ' '
+  if ($joined -match '^[\u4e00-\u9fff ]+$') { $joined = $joined.Replace(' ', '') }
+  return [ordered]@{text=$joined;boundingBox=$bounds}
 }
 
 # Shown top-level windows in Z order; -IncludeMinimized adds minimized ones
@@ -3597,7 +4135,7 @@ function Get-NativeWindowList {
 function Select-TargetWindow {
   param([object]$InputObject)
   $found = @((Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096) | Where-Object { Test-TargetMatch $_ $InputObject })
-  if (-not $found.Count) { throw 'No top-level window matched the requested target.' }
+  if (-not $found.Count) { throw 'WINDOW_NOT_FOUND: No top-level window matched the requested target.' }
   $title = [string](Get-Prop $InputObject 'windowTitle' '')
   if (-not [string]::IsNullOrWhiteSpace($title)) {
     $exact = @($found | Where-Object { [string]::Equals([string]$_.name, $title, [StringComparison]::OrdinalIgnoreCase) })
@@ -3631,8 +4169,18 @@ function Resolve-TargetWindow {
 
   $hwnd = Get-Prop $InputObject "nativeWindowHandle" $null
   if ($null -ne $hwnd) {
+    $owner = Get-WindowProcessId $hwnd
+    $expected = Get-Prop $InputObject 'processId' $null
+    if (-not $owner -or ($null -ne $expected -and $owner -ne $expected)) {
+      throw 'WINDOW_NOT_FOUND: Window closed or owner changed. Refresh list_windows.'
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string](Get-Prop $InputObject 'windowTitle' ''))) {
+      $null = Select-TargetWindow $InputObject
+    }
     $element = Invoke-Safe { [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([int64]$hwnd)) } $null
-    if ($null -eq $element) { throw "No UI Automation window found for nativeWindowHandle '$hwnd'." }
+    if ($null -eq $element -or (Get-WindowProcessId $hwnd) -ne $owner) {
+      throw 'WINDOW_NOT_FOUND: Window closed or owner changed. Refresh list_windows.'
+    }
     return $element
   }
 
@@ -3724,6 +4272,7 @@ function Convert-Tree {
   $script:ObservationOwner = $Owner
   $info = Convert-ElementInfo -Element $Element -Id "uia:$Path" -Depth $Depth -DetailLevel $DetailLevel -UseCache
   $Count.Value++
+  $nodeIndex = $Count.Value
   if ($Traversal.pruneGeckoOffscreen -and $info.controlType -eq 'Document') {
     # Gecko can mark the whole page offscreen while its native window is
     # visible. Keep controls whose bounds overlap this document, but keep
@@ -3766,6 +4315,12 @@ function Convert-Tree {
     return $null
   }
   if ($Count.Value -ge $MaxNodes -and $null -eq $Traversal.reason) { $Traversal.reason = "maxNodes" }
+  # A ribbon can expose hundreds of controls while the visible document
+  # contains only structural nodes (e.g. Word's Document > Custom > Edit).
+  if ($info.controlType -eq 'Document' -and ($Count.Value - $nodeIndex) -le 2 -and
+      $info.isOffscreen -ne $true -and [string]::IsNullOrWhiteSpace($info.value)) {
+    $Traversal.sparseDocument = $true
+  }
   # Only count nodes kept in the result, after the Gecko leaf filter.
   $Traversal.countedDepth = [Math]::Max([int]$Traversal['countedDepth'], $Level)
   $Traversal.structuralDepth = [Math]::Max([int]$Traversal['structuralDepth'], $Depth)
@@ -4927,6 +5482,7 @@ function Get-TreeResult {
     $result['windowObservation']=$script:WindowCache[[string]$window.nativeWindowHandle]
   }
   if ($null -ne $pages) { $result["webContent"] = $pages }
+  if ($Scope -ne 'desktop' -and $traversal.sparseDocument) { $result['sparseDocument'] = $true }
   if ($null -ne $traversal.reason) {
     $result["truncationReason"] = $traversal.reason
     if ($traversal.reason -ne "maxNodes") {
@@ -5373,7 +5929,7 @@ function Invoke-Action {
       $results = New-Object System.Collections.Generic.List[object]
       Search-Tree -Node $treeResult.tree -Query $query -ControlType $controlType -MaxResults $maxResults -Results $results
       $out = [ordered]@{ ok = $true; query = $query; results = @($results.ToArray()); scannedNodes = $treeResult.nodeCount; truncated = $treeResult.truncated }
-      foreach ($key in @('durationMs','treeTimeoutMs','targetResponsive','truncationReason','warning','providerError','webContent','windowObservation')) {
+      foreach ($key in @('durationMs','treeTimeoutMs','targetResponsive','truncationReason','warning','providerError','webContent','windowObservation','sparseDocument')) {
         if ($treeResult.Contains($key)) { $out[$key] = $treeResult[$key] }
       }
       if ($results.Count -eq 0 -and $treeResult.nodeCount -lt 10) {
@@ -6178,7 +6734,11 @@ function Invoke-Action {
       $origY = [int]$shot.bounds.y
       $scale = 1.0
       if ($null -ne $shot.imageScale) { $scale = [double]$shot.imageScale }
-      $ocr = if ($internalOcr) { Invoke-Ocr -PngBytes $shot.pngBytes -Language $language } else { Invoke-Ocr -PngPath $shot.path -Language $language }
+      $ocr = if ($internalOcr) { Invoke-Ocr -PngBytes $shot.pngBytes -Language $language -Query $query } else { Invoke-Ocr -PngPath $shot.path -Language $language -Query $query }
+      if ($query) {
+        $heading = Read-OcrHeading -Shot $shot -Reading $ocr -Language $language -Query $query
+        if ($null -ne $heading) { $ocr = $heading }
+      }
       $lines = New-Object System.Collections.Generic.List[object]
       foreach ($line in $ocr.lines) {
         $words = New-Object System.Collections.Generic.List[object]
@@ -6307,7 +6867,7 @@ try {
       try {
         $packet = $line | ConvertFrom-Json
         $png = [Convert]::FromBase64String($packet.png)
-        $reply = @{text=[WindowsComputerUseOcr]::RecognizeBytes($png,[string]$packet.language)}
+        $reply = @{text=[WindowsComputerUseOcr]::RecognizeBytes($png,[string]$packet.language,[string]$packet.query)}
       } catch { $reply = @{error=$_.Exception.Message} }
       [Console]::Out.WriteLine(($reply | ConvertTo-Json -Compress))
       [Console]::Out.Flush()

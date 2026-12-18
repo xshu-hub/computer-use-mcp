@@ -12,7 +12,7 @@ public static class WindowsComputerUseOcr {
     };
   }
 
-  public static string RecognizeBytes(byte[] png, string language) {
+  public static string RecognizeBytes(byte[] png, string language, string query) {
     if (png.Length < 8 || png[0] != 137 || png[1] != 80) throw new ArgumentException("Unexpected synthetic PNG");
     if (language == "cancel") {
       using (var stop = EventWaitHandle.OpenExisting(Environment.GetEnvironmentVariable("WCU_CANCEL_EVENT"))) stop.Set();

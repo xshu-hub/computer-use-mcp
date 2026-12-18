@@ -62,6 +62,27 @@ const controlRuntime = [
   'native/wcu-clipboard-netfx.dll', 'native/wcu-native-netfx.dll', 'native/wcu-ocr-netfx.dll',
   'native/manifest.json', 'native-loader.ps1', 'windows-uia.ps1', 'windows-clipboard.cs', 'wcu-data-paths.ps1',
 ];
+// Windows can supply an 8.3 profile path (e.g. RUNNER~1). Expand only
+// ordinary short-name directories, never resolve a junction into a trusted
+// cache path. The full path is still checked before staging and on reuse.
+function expandShortDirectories(directory) {
+  if (!directory.includes('~')) return directory;
+  const root = path.parse(directory).root;
+  let parent = root;
+  for (const part of directory.slice(root.length).split(path.sep)) {
+    const child = path.join(parent, part);
+    if (/~\d+(?:\.[^.]+)?$/.test(part)) {
+      if (!lstatSync(child).isDirectory()) throw new Error('Invalid native cache directory');
+      const resolved = realpathSync.native(child);
+      if (path.dirname(resolved).toLowerCase() !== parent.toLowerCase()) throw new Error('Redirected native cache directory');
+      parent = resolved;
+    } else {
+      parent = child;
+    }
+  }
+  return parent;
+}
+
 function validRuntime(dir, files) {
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return false;
   const native = path.join(dir, 'native');
@@ -81,8 +102,9 @@ export function runtimeWindowsHelper(role, env = process.env) {
     const files = new Map(names.map(name => [name, read(path.join(scripts, name))]));
     const hash = createHash('sha256');
     for (const [name, bytes] of files) hash.update(name).update(digest(bytes));
-    const cache = nativeCachePath(env);
-    if (!path.isAbsolute(cache)) return null;
+    const configured = nativeCachePath(env);
+    if (!path.isAbsolute(configured)) return null;
+    const cache = expandShortDirectories(configured);
     const dir = path.join(cache, 'run-' + hash.digest('hex').slice(0, 32));
     if (!lstatSync(dir, { throwIfNoEntry: false })) {
       // Reuse the compiler's NTFS, ownership and inherited ACL checks before

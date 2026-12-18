@@ -1,8 +1,8 @@
 // Exercise an offline installation using the ordinary npm tarball and CLI.
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, realpathSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,23 +37,27 @@ try {
   }
   if (windows) {
     const module = pathToFileURL(path.join(installed, 'mcp/native-helpers.mjs')).href;
-    const probe = async () => {
+    const probe = async (local = env.LOCALAPPDATA) => {
       const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e',
         `import { runtimeWindowsHelper as get } from ${JSON.stringify(module)};
          console.log(JSON.stringify(['ipc','control','desktop'].map(role => get(role))))`],
-      { env, cwd: root, windowsHide: true, timeout: 20000 });
+      { env: { ...env, LOCALAPPDATA: local }, cwd: root, windowsHide: true, timeout: 20000 });
       return JSON.parse(stdout);
     };
     const launched = await Promise.all(Array.from({ length: 4 }, probe));
     for (const paths of launched) assert.deepEqual(paths, launched[0]);
     const [ipc, control, desktop] = launched[0];
     assert.equal(control, desktop);
-    const cache = path.join(env.LOCALAPPDATA, 'computer-use-mcp', 'native-cache');
+    // The runner's TEMP can contain a short profile name like RUNNER~1.
+    const cache = path.join(realpathSync.native(env.LOCALAPPDATA), 'computer-use-mcp', 'native-cache');
     for (const exe of [ipc, desktop]) {
       assert.ok(exe?.startsWith(cache + path.sep));
       assert.deepEqual(await readFile(exe), await readFile(path.join(installed, 'scripts/native', path.basename(exe))));
     }
     assert.ok(!(await readdir(cache)).some(file => file.startsWith('.run-')));
+    const junction = path.join(root, 'LINK~1');
+    await symlink(env.LOCALAPPDATA, junction, 'junction');
+    assert.deepEqual(await probe(junction), [null, null, null], 'A short-looking junction must not reuse the cache');
     const unexpected = path.join(path.dirname(ipc), 'partial.txt');
     await writeFile(unexpected, 'incomplete');
     assert.equal((await probe())[0], null, 'Unexpected files must disable this native runtime');

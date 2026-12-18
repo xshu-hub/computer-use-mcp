@@ -98,6 +98,7 @@ try {
   const target={nativeWindowHandle:win.nativeWindowHandle};
   const shot=await call('screenshot',target);
   assert.ok(shot.screenshot?.path);
+  await writeFile(path.join(root,'initial.png'),await readFile(shot.screenshot.path));
   const start=Date.now();
   const visualRegion=[0,0,1,0.75];
   const observe=async(action='accessibility_tree',crop={visualRegion})=>{
@@ -118,11 +119,12 @@ try {
   assert.equal(baseline.vision,undefined);
   assert.ok(!JSON.stringify(baseline.tree).toLowerCase().includes('undo'),'UIA alone cannot name Undo');
   const initial=await observe();
+  await writeFile(path.join(root,'initial.json'),JSON.stringify({vision:initial.vision,tree:initial.tree},null,2));
   for (const [name,pattern] of expected) {
     const observation=clicks.length ? await observe() : initial;
     const added=observation.tree.children.filter(n=>n.source==='vision');
     const icon=added.find(n=>pattern.test(n.name));
-    assert.ok(icon,'Missing '+name+' among '+JSON.stringify(added.map(n=>n.name)));
+    assert.ok(icon,'Missing '+name+' among '+JSON.stringify(added.map(n=>n.name))+' in '+root);
     const details=await call('element_info',{...target,elementId:icon.id});
     assert.equal(details.element.name,icon.name);
     if (!clicks.length) {

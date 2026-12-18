@@ -531,6 +531,25 @@ try {
   assert.equal(batchRes.meta.stopReason, 'completed');
   assert.match(batchRes.page, /DOWNS=5 UPS=5/);
 
+  // Clients may discard misspelled fields before forwarding a call.
+  await call('wait', {}, /requires 'milliseconds'/);
+  await call('wait', { ms: 100 }, /unknown property 'ms'/);
+  const waited = await call('wait', { milliseconds: 11 });
+  assert.equal(waited.meta.milliseconds, 11);
+  await call('keypress', { browserTab: tabId, keys: ['Backspace', 'Backspace'] }, /one non-modifier/);
+  await call('keypress', { browserTab: tabId, keys: ['Control+Ctrl+A'] }, /repeat a modifier/);
+  await call('keypress', { browserTab: tabId, keys: ['Control+A'] });
+  await call('type_text', { browserTab: tabId, text: '新值' });
+  const replaced = await call('keypress', { browserTab: tabId, keys: ['End'] });
+  assert.match(replaced.page, /BOX=新值/);
+  const corrected = await call('batch', { browserTab: tabId, steps: [
+    { action: 'keypress', arguments: { keys: ['Ctrl+A'] } },
+    { action: 'type_text', arguments: { text: 'correct' } },
+    { action: 'keypress', arguments: { keys: ['End'] } },
+  ] });
+  assert.equal(corrected.meta.ok, true);
+  assert.match(corrected.page, /BOX=correct/);
+
   // 2f. Real JS alert() triggered during a hold: releases key early, keeps dialog open so Enter accepts it.
   const dlgTab = (await call('set_value', { elementId: 'new-tab', value: `${baseUrl}/dialog-on-key` })).meta.opened.id;
   const dlgHold = await call('keypress', { browserTab: dlgTab, keys: ['k'], holdMs: 1500 });

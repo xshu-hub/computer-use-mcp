@@ -25,13 +25,16 @@ def normalized(mask):
     shape = shape.resize(tuple(max(1, round(n*scale)) for n in shape.size), Image.Resampling.BILINEAR)
     square = Image.new("L", (40, 40))
     square.paste(shape, ((40-shape.width)//2, (40-shape.height)//2))
-    return np.asarray(square, dtype=np.float32) / 255
+    return np.asarray(square, dtype=np.uint8)
 
 
 def shape_variants(mask):
     yield mask
     # A button outline can surround the symbol. Remove only material connected
     # to the crop boundary, retaining the full variant for tightly cropped icons.
+    box = mask.getbbox()
+    if not box or (box[0] and box[1] and box[2] < mask.width and box[3] < mask.height):
+        return
     inner = mask.copy()
     for x in range(inner.width):
         for y in (0, inner.height-1):
@@ -41,7 +44,7 @@ def shape_variants(mask):
         for x in (0, inner.width-1):
             if inner.getpixel((x,y)):
                 ImageDraw.floodfill(inner, (x,y), 0)
-    if inner.getbbox() != mask.getbbox():
+    if inner.getbbox() != box:
         yield inner
 
 
@@ -54,7 +57,11 @@ class WindowsGlyphs:
         if not path.is_file():
             return
         try:
-            fonts = [ImageFont.truetype(str(path), n) for n in (16, 20, 24, 32)]
+            # Hinting changes the actual strokes at each Windows scale. Comparing
+            # only the nearest 16/24/32 templates loses fine details, especially
+            # on thin glyphs rendered by GDI+ between those sizes.
+            sizes = (*range(12, 33, 2), 36, 40, 44, 48)
+            fonts = [ImageFont.truetype(str(path), n) for n in sizes]
         except OSError:
             return
         templates = []
@@ -64,9 +71,12 @@ class WindowsGlyphs:
                 canvas = Image.new("L", (64, 64))
                 ImageDraw.Draw(canvas).text((32,32), chr(code), fill=255, font=font, anchor="mm")
                 variant = normalized(canvas.point(lambda p: 255 if p >= 112 else 0))
-                variants.append(variant if variant is not None else np.zeros((40, 40), dtype=np.float32))
+                variants.append(variant if variant is not None else np.zeros((40, 40), dtype=np.uint8))
             templates.append(variants)
-        self.templates = np.asarray(templates, dtype=np.float32)
+        # The resized masks already have 8-bit precision. Keep them packed;
+        # use wider accumulators for intersection and union (<= 2*40*40*255).
+        self.templates = np.asarray(templates, dtype=np.uint8)
+        self.ink = self.templates.sum(axis=(2, 3), dtype=np.uint32)
 
     def match(self, crop):
         if self.templates is None or min(crop.size) < 9 or max(crop.size) > 160:
@@ -79,15 +89,20 @@ class WindowsGlyphs:
         scores = np.zeros(len(self.labels))
         # GDI and FreeType antialias thin ends differently. Sample both the core
         # strokes and the lighter edge, keeping the same strict overlap requirement.
+        previous = None
         for threshold in (0.32, 0.45, 0.60):
-            mask = Image.fromarray((delta >= max(24, delta.max()*threshold)).astype(np.uint8)*255)
+            active = delta >= max(24, delta.max()*threshold)
+            if previous is not None and np.array_equal(previous, active):
+                continue
+            previous = active
+            mask = Image.fromarray(active.astype(np.uint8)*255)
             for variant in shape_variants(mask):
                 target = normalized(variant)
                 if target is None:
                     continue
-                overlap = np.minimum(self.templates, target).sum(axis=(2,3))
-                union = np.maximum(self.templates, target).sum(axis=(2,3))
-                ratio = np.divide(overlap, union, out=np.zeros_like(overlap), where=union > 0)
+                overlap = np.minimum(self.templates, target).sum(axis=(2,3), dtype=np.uint32)
+                union = self.ink + target.sum(dtype=np.uint32) - overlap
+                ratio = np.divide(overlap, union, out=np.zeros_like(overlap, dtype=float), where=union > 0)
                 scores = np.maximum(scores, ratio.max(axis=1))
         runner_up, best = np.argsort(scores)[-2:]
         margin = scores[best] - scores[runner_up]

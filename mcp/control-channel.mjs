@@ -20,7 +20,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
-import { verifiedWindowsHelper } from './native-helpers.mjs';
+import { runtimeWindowsHelper } from './native-helpers.mjs';
 import { DEFAULT_CONFIG } from './settings-schema.mjs';
 import { backendEnv, isWsl, windowsPath } from './data-paths.mjs';
 import { currentPidNamespace } from './browser-wsl.mjs';
@@ -153,7 +153,7 @@ async function secureInstancesDirectory(directory) {
     if (!$acl.AreAccessRulesProtected -or !$sid.Equals($acl.GetOwner([Security.Principal.SecurityIdentifier])) -or
         $acl.GetSecurityDescriptorSddlForm('Access') -ne $expected.GetSecurityDescriptorSddlForm('Access')) { throw 'The control directory ACL is not private' }
   `;
-  const native = !wsl && process.env.WCU_DISABLE_PRECOMPILED !== '1' && verifiedWindowsHelper('ipc');
+  const native = !wsl && process.env.WCU_DISABLE_PRECOMPILED !== '1' && runtimeWindowsHelper('ipc');
   const executable = wsl ? process.env.WINDOWS_CU_POWERSHELL || 'powershell.exe'
     : path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   await runFile(native || executable, native ? ['-Action', 'secure-instances'] :

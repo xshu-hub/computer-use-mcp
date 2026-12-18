@@ -6,7 +6,9 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { McpTestClient, disableDesktopForOfflineHealth } from './mcp-test-client.mjs';
+import { brokerFixture } from './m2/integration/broker-fixture.mjs';
 
+let broker;
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-stdio-smoke-'));
 const tarball = process.argv[2];
 const launcher = process.env.npm_execpath;
@@ -26,6 +28,11 @@ try {
     ...(process.env.WCU_RUN_LIVE_DESKTOP !== '1' ? { WCU_BROWSER_LANE: 'off' } : {}),
     ...(tarball ? { npm_config_cache: path.join(root, 'npm-cache'), npm_config_omit: 'optional' } : {}),
   });
+  // Live health may start a shared broker that deliberately outlives
+  // stdin. Track only the owner of this test's private data directory.
+  if (process.platform === 'win32' && env.WCU_RUN_LIVE_DESKTOP === '1') {
+    broker = await brokerFixture(env, root);
+  }
   const client = new McpTestClient(process.execPath, args, { cwd: root, env });
   const closed = once(client.child, 'close');
   try {
@@ -81,5 +88,6 @@ try {
     throw new Error(`stdio smoke failed: ${error.message}\n${client.stderr.trim()}`, { cause: error });
   }
 } finally {
-  await rm(root, { recursive: true, force: true });
+  await broker?.shutdown();
+  await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }

@@ -272,6 +272,9 @@ try {
   assert.equal(classifyOperation('launch_app', { target: 'calc.exe' }, { env: {}, policy: hardenedPolicy }).kind, 'deny');
   assert.equal(classifyOperation('keypress', { keys: 'alt+ctrl+del' }, { env: {}, policy: hardenedPolicy }).kind, 'deny');
   assert.equal(classifyOperation('keypress', { keys: 'Enter', thenKeys: ['ALT+F4'] }, { env: {}, policy: hardenedPolicy }).kind, 'deny');
+  assert.equal(classifyOperation('keypress', { keys: ['Alt', 'Control', 'Del'] }, { env: {}, policy: hardenedPolicy }).kind, 'deny');
+  assert.equal(classifyOperation('keypress', { keys: ['Enter'], thenKeys: [['Alt','F4']] }, { env: {}, policy: hardenedPolicy }).kind, 'deny');
+  assert.equal(classifyOperation('keypress', { keys: ['Ctrl','A'] }, { env: {}, policy: hardenedPolicy }).kind, 'allow');
   assert.equal(classifyOperation('keypress', { keys: 'Ctrl+C' }, { env: {}, policy: hardenedPolicy }).kind, 'allow');
   assert.equal(classifyOperation('type_text', { text: 'hello', mode: 'paste' }, { env: {}, policy: hardenedPolicy }).kind, 'deny');
   assert.equal(classifyOperation('type_text', { text: 'hello' }, { env: {}, policy: hardenedPolicy }).kind, 'allow');

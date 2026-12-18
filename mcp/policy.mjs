@@ -787,10 +787,11 @@ function toStringList(value) {
 }
 
 function normalizeHotkeyChord(chord) {
-  const raw = String(chord ?? '').trim().toLowerCase();
+  const raw = (Array.isArray(chord) ? chord.join('+') : String(chord ?? '')).trim().toLowerCase();
   if (!raw) return '';
   const parts = raw.split('+').map(p => p.trim()).filter(Boolean).map(token => {
     if (token === 'control' || token === 'ctl') return 'ctrl';
+    if (token === 'option') return 'alt';
     if (token === 'meta' || token === 'super' || token === 'windows' || token === 'lwin' || token === 'rwin') return 'win';
     if (token === 'escape') return 'esc';
     if (token === 'return') return 'enter';
@@ -1073,7 +1074,7 @@ export function prepareApprovalCheck(name, args = {}, envOrOptions = process.env
       const chords = [safeArgs.keys];
       if (Array.isArray(safeArgs.thenKeys)) {
         for (const item of safeArgs.thenKeys) {
-          chords.push(typeof item === 'string' ? item : item?.keys);
+          chords.push(typeof item === 'string' || Array.isArray(item) ? item : item?.keys);
         }
       }
       for (const chord of chords) {
@@ -1819,7 +1820,7 @@ export async function claimGrantTicketAsync(token, name, args, secret, used, now
   return { ...snapshot, ticket: buildGrantTicket(snapshot, name) };
 }
 
-const NATIVE_TARGET_KEYS = ['windowTitle', 'processId', 'nativeWindowHandle'];
+const NATIVE_TARGET_KEYS = ['windowId', 'windowTitle', 'processId', 'nativeWindowHandle'];
 const BROWSER_WORKFLOW_OPS = new Set([
   'list_drafts', 'discard_draft', 'import_devtools', 'save_draft', 'start_record', 'stop_record'
 ]);

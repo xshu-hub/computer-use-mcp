@@ -11,7 +11,7 @@ $tokens = $null
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw 'Backend source did not parse.' }
-foreach ($name in @('Get-Prop', 'Invoke-Safe', 'Get-OcrWordBounds', 'Find-OcrWordRun', 'Invoke-Action')) {
+foreach ($name in @('Get-Prop', 'Invoke-Safe', 'Get-OcrWordBounds', 'Find-OcrWordRun','Read-OcrCaretLabel','Read-OcrHeading', 'Invoke-Action')) {
   $function = $ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name}, $true)
   if ($null -ne $function) { Invoke-Expression ($function.Extent.Text.Replace('System.Windows','Fixture')) }
 }
@@ -49,7 +49,7 @@ function Update-WindowCache {}
 function Update-WindowIdentity {}
 function Set-WindowForeground { throw $script:ActivationFailure }
 function Capture-Screenshot { param($WindowElement, $MaxWidth) $script:CaptureWidth = $MaxWidth; return $script:Shot }
-function Invoke-Ocr { param($PngPath, $Language) $script:OcrLanguage = $Language; return $script:Ocr }
+function Invoke-Ocr { param($PngPath, $Language, $Query) $script:OcrLanguage = $Language; return $script:Ocr }
 function Get-ControlTypeName { param($ControlType) return $ControlType }
 function Convert-Rect { param($Rect) return @{x=1;y=2;width=3;height=4} }
 function Assert-Equal { param($Actual, $Expected, [string]$Message)
@@ -64,6 +64,35 @@ function Words { param([string[]]$Text)
   $index=0
   foreach ($part in $Text) { @{text=$part;x=(10+20*$index);y=20;width=12;height=20}; $index++ }
 }
+# Whole numbers only. An earlier longer ID on the line must not mask a later hit.
+Assert-Equal (Find-OcrWordRun -Words @(Words @('729450')) -Query '72945') $null 'prefix of a longer number'
+Assert-Equal (Find-OcrWordRun -Words @(Words @('172945')) -Query '72945') $null 'suffix of a longer number'
+$numberHit = Find-OcrWordRun -Words @(Words @('729450', 'Order', '72945@')) -Query '72945'
+Assert-Equal $numberHit.boundingBox.x 50 'whole number after a partial hit'
+
+# A reduced pass may drop a digit entirely. It must never override the
+# full-sized reading for an identifier, even if the frame has large text.
+$doc = @{ readScale=3; lines=@(@{ words=@(@{text='72945'; height=32}) }) }
+$noPixels = @{bounds=@{width=1920}; imageScale=1; path='must-not-read.png'}
+Assert-Equal (Read-OcrHeading -Shot $noPixels -Reading $doc -Query '7294') $null 'no numeric downsample'
+Assert-Equal (Read-OcrHeading -Shot $noPixels -Reading $doc -Query 'SKU7294') $null 'no ID downsample'
+
+# A matching suffix alone is insufficient: both the stroke and a second,
+# exact independent read of the original crop are required.
+Add-Type -AssemblyName System.Drawing
+$bitmap = [Drawing.Bitmap]::new(128, 52)
+$graphics = [Drawing.Graphics]::FromImage($bitmap)
+try {
+  $graphics.Clear([Drawing.Color]::White)
+  $word = @{x=10; y=5; width=90; height=25; text='eapacity'}
+  $script:Ocr = @{text='Capacity'}
+  Assert-Equal (Read-OcrCaretLabel -Bitmap $bitmap -Word $word -Query 'Capacity') $null 'no caret'
+  $graphics.DrawLine([Drawing.Pens]::Black, 10, 5, 10, 28)
+  Assert-Equal (Read-OcrCaretLabel -Bitmap $bitmap -Word $word -Query 'Capacity') 'Capacity' 'confirmed caret'
+  $script:Ocr = @{text='opacity'}
+  Assert-Equal (Read-OcrCaretLabel -Bitmap $bitmap -Word $word -Query 'Capacity') $null 'different word'
+} finally { $graphics.Dispose(); $bitmap.Dispose() }
+
 function Run-Ocr { param([object[]]$Lines, [string]$Query)
   [Fixture.Automation.AutomationElement]::Hits.Clear()
   $script:Ocr = @{text='Fixture OCR'; lines=$Lines}
@@ -125,6 +154,7 @@ Assert-Equal $result.matched.Count 0 'Empty OCR matches'
 
 $result = Run-Ocr @($lines[0],$lines[0],$lines[0],$lines[0]) '工作区'
 Assert-Equal $result.matched.Count 3 'Existing match limit'
+Assert-Equal $result.matched[0].word.text '工作区' 'Do not insert spaces between recognized Han glyphs'
 [Fixture.Automation.AutomationElement]::ThrowOnHit = $true
 $result = Run-Ocr @($lines[0]) '工作区'
 Assert-Equal $result.matched.Count 1 'OCR match survives UIA failure'

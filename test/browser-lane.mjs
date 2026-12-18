@@ -167,6 +167,10 @@ try {
   assert.equal(r.meta.navigated, 'back'); assert.match(r.page, /"Lane Fixture"/);
   r = await call('find', { browserTab: tab, query: '记住' });
   assert.equal(r.meta.count, 1); assert.equal(r.meta.results[0].role, 'checkbox');
+  const byText = await call('find', { browserTab: tab, text: '记住' });
+  assert.equal(byText.meta.count, 1); assert.equal(byText.meta.results[0].role, 'checkbox');
+  await call('find', { browserTab: tab, text: '记住', query: '其他' }, { error: /INVALID_ARGUMENTS/ });
+  await call('find', { browserTab: tab, text: 12 }, { error: /INVALID_ARGUMENTS/ });
   r = await call('snapshot', { browserTab: tab, maxWidth: 640 });
   assert.equal(r.images.length, 1); assert.equal(r.images[0].mimeType, 'image/png'); assert.ok(r.meta.screenshot.width <= 640);
   r = await call('screenshot', { browserTab: tab, maxWidth: 4000 });

@@ -953,8 +953,8 @@ function atomicPrivate(file, bytes, exclusive = false) {
 
 function jsonFile(file, value) { atomicPrivate(file, canonicalJson(value) + '\n'); }
 
-function acquireUnix(identity, owner) {
-  const paths = unixBrokerPaths(identity);
+function acquireUnix(identity, owner, controlRoot) {
+  const paths = unixBrokerPaths(identity, controlRoot);
   const marker = 'wcu-broker-owner-v1';
   const createOwner = kind => ({ ...owner, marker: kind, generation: randomUUID() });
   const record = createOwner(marker);
@@ -1089,8 +1089,8 @@ export async function startBroker(options) {
   if (windows && (!bridge || bridge.identityKey !== identity.identityKey)) throw brokerError('WCU_IPC_UNAVAILABLE');
   if (!windows && identity.identityKey !== posixIdentity().identityKey) throw brokerError('WCU_IPC_UNAVAILABLE');
   const owner = windows ? bridge.process : posixProcess();
-  const unix = windows ? null : acquireUnix(identity, owner);
-  const endpoint = windows ? windowsEndpoint('broker', identity, undefined, { ...process.env, ...startup.env }) : unix.endpoint;
+  const unix = windows ? null : acquireUnix(identity, owner, paths.controlRoot);
+  const endpoint = windows ? windowsEndpoint('broker', identity, undefined, { ...process.env, ...startup.env, WCU_BROKER_CONTROL_ROOT: paths.controlRoot }) : unix.endpoint;
   const files = brokerFiles(paths, identity);
   let brokerGeneration;
   let runtime;

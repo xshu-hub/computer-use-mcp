@@ -235,6 +235,19 @@ async function runDefaultMeasurement(writeFileFlag) {
       componentModes,
     };
     if (writeFileFlag) {
+      const guide = new URL('../docs/tool-context.md', import.meta.url);
+      const original = await readFile(guide, 'utf8');
+      let markdown = original;
+      for (const mode of [...modes, ...componentModes]) {
+        const prefix = '| `' + mode.mode + '` |';
+        const rows = markdown.split(/\r?\n/).filter(line => line.startsWith(prefix));
+        if (rows.length !== 1 || !/^(?: [\d,]+ \|){4}$/.test(rows[0].slice(prefix.length))) {
+          throw new Error('Missing or ambiguous tool context row for ' + mode.mode);
+        }
+        const values = [mode.tools, mode.utf8Bytes, mode.utf16CodeUnits, mode.instructionsUtf16CodeUnits];
+        markdown = markdown.replace(rows[0], prefix + values.map(n => ' ' + n.toLocaleString('en-US') + ' |').join(''));
+      }
+      if (markdown !== original) await writeFile(guide, markdown);
       await writeFile(new URL('../docs/tool-context-sizes.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
     }
     console.log(JSON.stringify(report, null, 2));

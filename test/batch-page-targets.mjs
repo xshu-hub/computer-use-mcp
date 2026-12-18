@@ -852,6 +852,19 @@ try {
     ] }));
     assert.equal(response.stopReason, 'completed', JSON.stringify(response));
   }));
+  const check = args => call('batch', { browserSession: sessions[0], browserTab: tabs[0],
+    steps: [{ action: 'expect', arguments: args }] });
+  const single = { target: movieBoxes({ match: 'one' }) };
+  const multiple = await check(single);
+  assert.equal(multiple.isError, true);
+  assert.equal(data(multiple).stopReason, 'expectation', 'match:one must reject several matches');
+  const conflict = await check({ ...single, count: 0 });
+  assert.equal(conflict.isError, true);
+  assert.match(conflict.content[0].text, /Omit target.match/);
+  assert.equal(good(await check({ target: { rowText: 'Movie', role: 'checkbox' }, count: 3 })).ok, true);
+  const disagree = await check({ target: { role: 'checkbox', controlType: 'button' } });
+  assert.equal(disagree.isError, true);
+  assert.match(disagree.content[0].text, /disagree/);
   const foreign = await call('batch', { browserSession: sessions[0], browserTab: tabs[1], steps: [checkedMovies(3)] });
   assert.equal(foreign.isError, true);
   await Promise.all(sessions.map(async browserSession => good(await call('close_window', { browserSession }))));
@@ -868,7 +881,7 @@ try {
     checkedMovies(3),
     { action: 'click', arguments: { target: { text: '下一步', controlType: 'button' } } },
     { action: 'click', arguments: { target: { text: 'Movie', exact: true, controlType: 'listitem' } } },
-    { action: 'expect', arguments: { target: { text: 'Movie', exact: true, controlType: 'listitem', selected: true } } },
+    { action: 'expect', arguments: { target: { text: 'Movie', exact: true, controlType: 'listitem', selected: true, match: 'one' } } },
     { action: 'click', arguments: { target: { text: '确定', controlType: 'button' } } },
     { action: 'expect', arguments: { target: { text: '下载任务添加成功' }, timeoutMs: 5000 } }
   ];
@@ -1178,7 +1191,7 @@ try {
   await refused({ browserTab: tab, steps: [{ action: 'click', arguments: { target: { text: 'A', match: 'all', max: 21 } } }] }, /INVALID_ARGUMENTS: .*max/);
   await refused({ browserTab: tab, steps: [{ action: 'keypress', arguments: { target: { text: 'A' }, keys: ['Enter'] } }] }, /INVALID_ARGUMENTS: .*does not take a target/);
   await refused({ browserTab: tab, steps: [{ action: 'expect', arguments: { target: { text: 'A' }, count: 51 } }] }, /INVALID_ARGUMENTS: .*count/);
-  await refused({ browserTab: tab, steps: [{ action: 'expect', arguments: { target: { text: 'A', match: 'all' } } }] }, /INVALID_ARGUMENTS: .*no property match/);
+  await refused({ browserTab: tab, steps: [{ action: 'expect', arguments: { target: { text: 'A', match: 'all' } } }] }, /INVALID_ARGUMENTS: .*expect uses count/);
   await refused({ nativeWindowHandle: 1, steps: [{ action: 'expect', arguments: { target: { text: 'A' } } }] }, /INVALID_ARGUMENTS: .*browserTab batch/);
   // Desktop click with modifiers must be refused explicitly.
   const desktopModRes = await call('click', { x: 10, y: 10, modifiers: ['Control'] });

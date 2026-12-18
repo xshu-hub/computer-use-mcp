@@ -92,6 +92,7 @@
         "additionalProperties": false,
         "properties": {
           "scope": {"type": "string", "enum": ["active_window", "desktop"], "default": "active_window"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -119,6 +120,7 @@
         "additionalProperties": false,
         "properties": {
           "scope": {"type": "string", "enum": ["active_window", "desktop"], "default": "active_window"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -158,6 +160,7 @@
         "properties": {
           "query": {"type": "string"},
           "scope": {"type": "string", "enum": ["active_window", "desktop"], "default": "active_window"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -183,6 +186,7 @@
         "additionalProperties": false,
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -204,6 +208,7 @@
         "additionalProperties": false,
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -228,6 +233,7 @@
         "additionalProperties": false,
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -251,6 +257,7 @@
         "additionalProperties": false,
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -272,6 +279,7 @@
         "additionalProperties": false,
         "required": ["path"],
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -300,6 +308,7 @@
         "additionalProperties": false,
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -323,6 +332,7 @@
         "additionalProperties": false,
         "required": ["text"],
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -344,6 +354,7 @@
         "additionalProperties": false,
         "required": ["keys"],
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -372,6 +383,7 @@
         "required": ["elementId"],
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -391,6 +403,7 @@
         "required": ["elementId"],
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -412,6 +425,7 @@
         "required": ["elementId", "value"],
         "properties": {
           "elementId": {"type": "string"},
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -433,6 +447,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -448,7 +463,8 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {"milliseconds": {"type": "integer", "minimum": 1, "maximum": 30000, "default": 500}}
+        "properties": {"milliseconds": {"type": "integer", "minimum": 1, "maximum": 30000}},
+        "required": ["milliseconds"]
       }
     },
     "ocr": {
@@ -457,6 +473,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -479,6 +496,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -497,6 +515,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -525,6 +544,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -542,6 +562,7 @@
         "additionalProperties": false,
         "required": ["x", "y"],
         "properties": {
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},
@@ -620,6 +641,7 @@
               "id": {"type": "string", "pattern": "^[a-f0-9]{8}$"}
             }
           },
+          "windowId": {"type": "string", "pattern": "^uia:hwnd:[1-9][0-9]*:pid:[1-9][0-9]*$", "maxLength": 48},
           "observationToken": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
           "windowTitle": {"type": "string"},
           "processId": {"type": "integer", "minimum": 1},

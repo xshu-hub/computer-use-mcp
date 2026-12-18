@@ -9,30 +9,30 @@
 | 编号 | 工具 | 用途 | 输入参数 |
 | --- | --- | --- | --- |
 | `C-001` | `health` | 检查桌面、浏览器及工作模式，给出配置修复提示。 | 无 |
-| `C-002` | `snapshot` | 读取窗口或网页结构，可附带截图。 | `scope`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`detailLevel`、`treeTimeoutMs`、`maxBytes`、`includeScreenshot`、`captureWindow`、`maxWidth`、`maxDepth`、`maxNodes`、`browserSession` |
-| `C-003` | `accessibility_tree` | 读取辅助功能树，可按基线请求变化部分。 | `scope`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`detailLevel`、`treeTimeoutMs`、`maxBytes`、`treeDeltaBase`、`maxDepth`、`maxNodes`、`browserSession` |
+| `C-002` | `snapshot` | 读取窗口或网页结构，可附带截图。 | `scope`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`detailLevel`、`treeTimeoutMs`、`maxBytes`、`includeScreenshot`、`captureWindow`、`maxWidth`、`maxDepth`、`maxNodes`、`browserSession` |
+| `C-003` | `accessibility_tree` | 读取辅助功能树，可按基线请求变化部分。 | `scope`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`detailLevel`、`treeTimeoutMs`、`maxBytes`、`treeDeltaBase`、`maxDepth`、`maxNodes`、`browserSession` |
 | `C-004` | `list_windows` | 枚举可用窗口和标签页，允许限制返回数量。 | `includeInvisible`、`maxWindows`、`browserSession` |
-| `C-005` | `find` | 按查询词和控件类型定位元素，支持文字识别回退。 | `query`（必填）、`scope`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`treeTimeoutMs`、`controlType`、`ocrFallback`、`maxDepth`、`maxNodes`、`maxResults`、`browserSession` |
-| `C-006` | `element_info` | 按元素标识或坐标查看控件详情。 | `elementId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`viewMode`、`includeOffscreen`、`detailLevel`、`x`、`y`、`browserSession` |
-| `C-007` | `click` | 点击元素或坐标，可指定鼠标键和修饰键。 | `elementId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`button`、`modifiers`、`dispatch`、`browserSession` |
-| `C-008` | `double_click` | 对指定目标执行双击。 | `elementId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`button`、`dispatch`、`browserSession` |
-| `C-009` | `move` | 移动桌面指针或触发页内悬停。 | `elementId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`browserSession` |
-| `C-010` | `drag` | 按至少两个点组成的路径拖动。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`path`（必填）、`button`、`browserSession` |
-| `C-011` | `scroll` | 按水平和垂直增量滚动。 | `elementId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`deltaY`、`deltaX`、`browserSession` |
-| `C-012` | `type_text` | 向目标输入文本，可选择输入方式并控制剪贴板恢复。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`text`（必填）、`method`、`focusMode`、`restoreClipboard`、`browserSession` |
-| `C-013` | `keypress` | 发送组合键。桌面前台支持 `thenKeys`，浏览器可用 `holdMs` 定时按住，两者不能同时使用。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`keys`（必填）、`thenKeys`、`intervalMs`、`holdMs`、`dispatch`、`browserSession` |
-| `C-014` | `focus` | 将输入焦点移至指定元素。 | `elementId`（必填）、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`viewMode`、`includeOffscreen`、`browserSession` |
-| `C-015` | `invoke` | 调用控件动作，可指定展开、折叠或滚入视口。 | `elementId`（必填）、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`viewMode`、`includeOffscreen`、`action`、`fallbackClick`、`browserSession` |
-| `C-016` | `set_value` | 为指定控件写入完整值，可控制输入回退方式。 | `elementId`（必填）、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`value`（必填）、`fallbackType`、`restoreClipboard`、`browserSession` |
-| `C-017` | `activate_window` | 激活窗口或标签页，需要时还原最小化窗口。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`browserSession` |
-| `C-018` | `wait` | 等待指定毫秒数，支持中途取消。 | `milliseconds` |
-| `C-019` | `ocr` | 识别屏幕或窗口文字，可查询词组并定位对应控件。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`scope`、`maxWidth`、`language`、`region`、`resolveControl`、`includeScreenshot`、`maxBytes`、`query` |
-| `C-020` | `screenshot` | 截取桌面、指定窗口或网页视口，允许限制图片宽度。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`scope`、`maxWidth`、`browserSession` |
-| `C-021` | `wait_for` | 等待窗口、控件或文字出现或消失。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`condition`、`query`、`controlType`、`scope`、`viewMode`、`includeOffscreen`、`treeTimeoutMs`、`maxDepth`、`maxNodes`、`appear`、`timeoutMs`、`intervalMs`、`browserSession` |
-| `C-022` | `close_window` | 请求关闭指定窗口或浏览器标签页。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`browserSession` |
-| `C-023` | `move_window` | 按屏幕坐标移动窗口，保留窗口尺寸。 | `observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`x`（必填）、`y`（必填） |
+| `C-005` | `find` | 按查询词和控件类型定位元素，支持文字识别回退。 | `query`（必填）、`scope`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`treeTimeoutMs`、`controlType`、`ocrFallback`、`maxDepth`、`maxNodes`、`maxResults`、`browserSession` |
+| `C-006` | `element_info` | 按元素标识或坐标查看控件详情。 | `elementId`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`viewMode`、`includeOffscreen`、`detailLevel`、`x`、`y`、`browserSession` |
+| `C-007` | `click` | 点击元素或坐标，可指定鼠标键和修饰键。 | `elementId`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`button`、`modifiers`、`dispatch`、`browserSession` |
+| `C-008` | `double_click` | 对指定目标执行双击。 | `elementId`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`button`、`dispatch`、`browserSession` |
+| `C-009` | `move` | 移动桌面指针或触发页内悬停。 | `elementId`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`browserSession` |
+| `C-010` | `drag` | 按至少两个点组成的路径拖动。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`path`（必填）、`button`、`browserSession` |
+| `C-011` | `scroll` | 按水平和垂直增量滚动。 | `elementId`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`x`、`y`、`deltaY`、`deltaX`、`browserSession` |
+| `C-012` | `type_text` | 向目标输入文本，可选择输入方式并控制剪贴板恢复。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`text`（必填）、`method`、`focusMode`、`restoreClipboard`、`browserSession` |
+| `C-013` | `keypress` | 发送组合键。桌面前台支持 `thenKeys`，浏览器可用 `holdMs` 定时按住，两者不能同时使用。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`keys`（必填）、`thenKeys`、`intervalMs`、`holdMs`、`dispatch`、`browserSession` |
+| `C-014` | `focus` | 将输入焦点移至指定元素。 | `elementId`（必填）、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`viewMode`、`includeOffscreen`、`browserSession` |
+| `C-015` | `invoke` | 调用控件动作，可指定展开、折叠或滚入视口。 | `elementId`（必填）、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`viewMode`、`includeOffscreen`、`action`、`fallbackClick`、`browserSession` |
+| `C-016` | `set_value` | 为指定控件写入完整值，可控制输入回退方式。 | `elementId`（必填）、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`viewMode`、`includeOffscreen`、`value`（必填）、`fallbackType`、`restoreClipboard`、`browserSession` |
+| `C-017` | `activate_window` | 激活窗口或标签页，需要时还原最小化窗口。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`browserSession` |
+| `C-018` | `wait` | 等待指定毫秒数，支持中途取消。 | `milliseconds`（必填） |
+| `C-019` | `ocr` | 识别屏幕或窗口文字，可查询词组并定位对应控件。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`scope`、`maxWidth`、`language`、`region`、`resolveControl`、`includeScreenshot`、`maxBytes`、`query` |
+| `C-020` | `screenshot` | 截取桌面、指定窗口或网页视口，允许限制图片宽度。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`scope`、`maxWidth`、`browserSession` |
+| `C-021` | `wait_for` | 等待窗口、控件或文字出现或消失。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`condition`、`query`、`controlType`、`scope`、`viewMode`、`includeOffscreen`、`treeTimeoutMs`、`maxDepth`、`maxNodes`、`appear`、`timeoutMs`、`intervalMs`、`browserSession` |
+| `C-022` | `close_window` | 请求关闭指定窗口或浏览器标签页。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`browserSession` |
+| `C-023` | `move_window` | 按屏幕坐标移动窗口，保留窗口尺寸。 | `windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`x`（必填）、`y`（必填） |
 | `C-024` | `launch_app` | 启动应用，可指定参数、工作目录与目标桌面。 | `target`（必填）、`arguments`、`workingDirectory`、`activate`、`desktop`、`waitMs` |
-| `C-025` | `batch` | 在 `steps`、`testCase` 和 `experience` 中选择一类请求。 | `testCase`、`experience`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`timeoutMs`、`steps`、`browserSession` |
+| `C-025` | `batch` | 在 `steps`、`testCase` 和 `experience` 中选择一类请求。 | `testCase`、`experience`、`windowId`、`observationToken`、`windowTitle`、`processId`、`nativeWindowHandle`、`activate`、`browserTab`、`timeoutMs`、`steps`、`browserSession` |
 | `C-026` | `tools` | 列举、描述、启停工具或重置会话工具目录。 | `operation`、`names` |
 
 ## 桌面观察与文字识别

@@ -50,8 +50,8 @@ const call=(name,args={})=>client.call(name,args);
 const data=r=>JSON.parse(r.content.find(c=>c.type==='text').text);
 try{
   await client.init();
-  for(const [name,args] of [['find',{}],['find',{query:'x',maxDepth:24}],['snapshot',{activate:'true'}],['click',{x:1.5,y:2}],['wait',{milliseconds:'1'}],['drag',{path:[{x:1,y:2},{x:2,y:'3'}]}],['keypress',{keys:['a','b']}],['wait_for',{condition:'text'}],['health',{extra:true}],['health',[]],['health',null]]){
-    const r=await call(name,args);assert.equal(r.isError,true);assert.match(r.content[0].text,/INVALID_ARGUMENTS/);
+  for(const [name,args] of [['find',{}],['find',{query:'x',maxDepth:-1}],['snapshot',{activate:'true'}],['click',{x:1.5,y:2}],['wait',{milliseconds:'1'}],['drag',{path:[{x:1,y:2},{x:2,y:'3'}]}],['keypress',{keys:['a','b']}],['wait_for',{condition:'text'}],['health',{extra:true}],['health',[]],['health',null]]){
+    const r=await call(name,args);assert.equal(r.isError,true,JSON.stringify([name,args,r]).slice(0,400));assert.match(r.content[0].text,/INVALID_ARGUMENTS/);
   }
   assert.equal(await access(path.join(root,'started.txt')).then(()=>true,()=>false),false,'Invalid arguments must not launch a worker');
   const initial=data(await call('list_windows'));
@@ -97,9 +97,11 @@ try{
   const queued=await Promise.all([call('wait',{milliseconds:700}),call('wait',{milliseconds:700}),call('wait',{milliseconds:700})]);
   assert.ok(queued.every(r=>!r.isError),'Unsent queued calls must not time out or kill the current action');
   assert.equal((await readFile(path.join(root,'started.txt'),'utf8')).trim().split('\n').length,1);
-  const hit=data(await call('find',{query:'visible'}));
+  const hit=data(await call('find',{query:'visible',maxDepth:24}));
+  assert.equal(hit.args.maxDepth,12,'Clamp excessive depth to the schema maximum');
   assert.equal(hit.source,'uia+ocr');assert.equal(hit.results[0].source,'ocr');assert.equal(hit.results[0].x,140);assert.equal(hit.results[0].id,undefined);assert.equal(hit.ocr.args.resolveControl,false);
-  assert.match(hit.hint,/OCR fallback found visible text/);
+  assert.equal(hit.ocr.args._wcuInternalOcr,true,'Implicit OCR should read the captured bytes without a screenshot file');
+  assert.match(hit.hint,/OCR found visible text/);
   const miss=data(await call('find',{query:'search'}));assert.equal(miss.results.length,0);assert.equal(miss.ocr.lines[0].text,'visible placeholder');assert.match(miss.hint,/no literal match/);
   const optedOut=data(await call('find',{query:'visible',ocrFallback:false}));assert.equal(optedOut.ocr,undefined);assert.equal(optedOut.ocrSkipped,undefined);
   const typedSearch=data(await call('find',{query:'visible',controlType:'Edit'}));

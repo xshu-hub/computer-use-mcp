@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {DEFAULT_INDICATOR_TEXT_LIST,HELPER_KEYS,OVERLAY_STRINGS,helperStrings,indicatorText,isDefaultIndicatorText,overlayLocale,systemLocale} from '../mcp/overlay-strings.mjs';
 import {actionLabel} from '../mcp/activity.mjs';
 import {summaryInput} from '../mcp/progress-summary.mjs';
-import {previewProgress} from '../mcp/takeover.mjs';
+import {previewProgress,TakeoverControl} from '../mcp/takeover.mjs';
 
 // Every module the published package loads is in its file list (a new module
 // such as overlay-strings.mjs must be added to package.json "files").
@@ -44,6 +44,19 @@ assert.deepEqual(Object.keys(helperStrings('en')),[...HELPER_KEYS]);
 for(const lang of ['zh','en','ru']){for(const key of ['headerDoneOne','headerDoneFew','headerDone'])assert.ok(typeof OVERLAY_STRINGS[lang][key]==='string'&&OVERLAY_STRINGS[lang][key].includes('{0}')&&OVERLAY_STRINGS[lang][key].includes('{1}'),`${lang}.${key}`);}
 assert.notEqual(OVERLAY_STRINGS.ru.headerDoneFew,OVERLAY_STRINGS.ru.headerDone,'Russian plural form differs for 2-4');
 console.log('PASS dictionaries have the same keys and placeholders in every language');
+
+const taskKeys = {
+  resource_wait: 'browserResourceWait', workspace_full: 'browserWorkspaceFull', covered: 'browserCovered', stale: 'browserStale',
+  busy: 'browserBusy', workspace_mismatch: 'browserWrongWorkspace', tab_missing: 'browserMissingTab', tabs_full: 'browserTabsFull',
+};
+const progress = { tasks: [...Object.keys(taskKeys), 'running'].map(state => ({ state, label: 'Action' })) };
+for (const [locale, words] of Object.entries(OVERLAY_STRINGS)) {
+  const sent = TakeoverControl.prototype.withWords.call({locale}, 'progress', {progress});
+  assert.deepEqual(sent.progress.tasks.map(t => t.label), [...Object.values(taskKeys).map(k => words[k]), 'Action']);
+  assert.equal(new Set([...sent.progress.tasks.map(t => t.label), sent.strings.browserError]).size, progress.tasks.length + 1);
+  assert.ok(progress.tasks.every(task => task.label === 'Action'), 'changing locale must not mutate cached progress');
+}
+console.log('PASS browser waits and failures reach the native renderer in all three locales');
 
 // The C# helper draws only words it is sent: no Chinese text left in its code,
 // and every helper key is used there. The same holds for the Node modules

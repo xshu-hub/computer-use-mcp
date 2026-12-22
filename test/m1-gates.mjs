@@ -237,7 +237,7 @@ export async function runM1Gates(options = {}) {
     },
     {
       id: 'G-DISCOVERY',
-      name: 'Standalone package entry, 26/12/1/custom presets & 6 Wiki resource discovery',
+      name: 'Standalone package entry, 28/12/1/custom presets & 6 Wiki resource discovery',
       matrixIds: ['C-174', 'C-175', 'C-177'],
       async run() {
         const res = runSubprocess(process.execPath, ['test/host-client-discovery.mjs']);

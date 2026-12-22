@@ -95,7 +95,7 @@ export async function runZeroInjectionStdioProbe({
   args = [],
   dataDir,
   expectedVersion,
-  expectTools = 26,
+  expectTools = 28,
   expectWikiResources = 6,
 }) {
   await mkdir(dataDir, { recursive: true });

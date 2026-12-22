@@ -1,6 +1,8 @@
 import { defineControls } from './management-controls.mjs';
 import { managementStyles, workspaceArt } from './management-theme.mjs';
 import { renderLibrary } from './management-library.mjs';
+import { createManagementService, readRunTimeline } from './management-service.mjs';
+import { renderRunCenter, runCenterStyles } from './management-run-center.mjs';
 // Loopback Management UI Server for computer-use-mcp (M2/M3 D2, contracts-m2 §1/§5/§8, C-188).
 // Runs on a dedicated loopback listener and routes management operations through
 // managementService.invoke({ command, payload, actor: { principal, source: 'ui' } }).
@@ -32,7 +34,7 @@ import {
   systemFacts,
   trustedRequest,
 } from './diagnostics.mjs';
-import { createManagementService } from './management-service.mjs';
+import { validateBrowserSession } from './scoped-state.mjs';
 import {
   CONFIG_SCHEMA,
   DEFAULT_CONFIG,
@@ -664,7 +666,7 @@ function renderUiHtml({ sessionToken, locale, version, strings }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · v${safeVersion}</title>
-<style>${managementStyles}</style>
+<style>${managementStyles}${runCenterStyles}</style>
 </head>
 <body>
 <template id="workspace-art">${workspaceArt}</template>
@@ -727,6 +729,8 @@ let SCHEMA = null;
 let CONFIG_DATA = null;
 let hasConfigFile = true;
 const renderLibrary = ${renderLibrary.toString()};
+const renderRunCenter = ${renderRunCenter.toString()};
+let disposeRuns;
 let ACTIVE_TAB = sessionStorage.getItem('wcu-tab') || 'general';
 // Keep unsaved values across renders. Identity distinguishes a pending edit
 // from an older request for the same field, even if their values are equal.
@@ -762,6 +766,7 @@ const pages = [
   ['workflows', 'learnedWorkflowsHeading', 'M4 4h6v6H4zM14 14h6v6h-6zM10 7h7v7'],
   ['notes', 'learnedTitle', 'M5 3h14v14l-4 4H5zM9 8h6M9 12h6M15 21v-4h4'],
   ['signins', 'signInStoredTitle', 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3'],
+  ['runs', 'runTimelineTitle', 'M4 5h16v14H4zM8 9h8M8 13h5M8 17h3'],
   ['advanced', 'basicAdvanced', 'M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z'],
 ];
 const basicFields = {
@@ -1274,6 +1279,8 @@ function renderFields() {
 }
 
 function renderApp() {
+  disposeRuns?.();
+  disposeRuns = undefined;
   document.documentElement.lang = currentLocale === 'zh' ? 'zh-CN' : 'en';
   document.getElementById('ui-title').textContent = t('title');
   document.getElementById('ui-intro').title = t('intro');
@@ -1309,6 +1316,10 @@ function renderApp() {
   if (['workflows', 'notes', 'signins'].includes(ACTIVE_TAB)) {
     const title = t(pages.find(([id]) => id === ACTIVE_TAB)[1]);
     renderLibrary({ main, tab: ACTIVE_TAB, title, api, t, locale: currentLocale });
+    return;
+  }
+  if (ACTIVE_TAB === 'runs') {
+    disposeRuns = renderRunCenter({ main, api, t, node, locale: currentLocale });
     return;
   }
   if (ACTIVE_TAB === 'advanced') {
@@ -1407,6 +1418,7 @@ function withExtensionGuidance(status, strings) {
 export async function createLocalUiServer({
   managementService,
   service,
+  runDomain = null,
   startup = null,
   host = '127.0.0.1',
   port = 0,
@@ -1451,6 +1463,14 @@ export async function createLocalUiServer({
   const version = mgmt.version ?? readPackageVersion();
   const redact = makeRedactor({ secrets: [env.WCU_APPROVAL_SECRET, sessionToken].filter(Boolean) });
   const dataPaths = startup?.paths ?? mgmt.paths ?? resolveDataPaths(env);
+  const timeline = (browserSession, connectionId) => readRunTimeline({
+    eventFile: typeof env.WCU_RUN_EVENTS_FILE === 'string' && env.WCU_RUN_EVENTS_FILE.trim()
+      ? path.resolve(env.WCU_RUN_EVENTS_FILE.trim()) : null,
+    dataDir: dataPaths.dataDir,
+    runDomain: runDomain ?? mgmt.runDomain ?? mgmt.runDomainManager ?? null,
+    browserSession,
+    connectionId,
+  });
 
   let boundPort = null;
   let registeredPort = false;
@@ -2007,7 +2027,16 @@ export async function createLocalUiServer({
 
         if (pathname === '/api/session') {
           if (req.method === 'GET') {
-            return sendJson(res, 200, await invoke('session.status', { instanceId: parsedUrl.searchParams.get('instance') ?? null }));
+            const browserSession = parsedUrl.searchParams.get('browserSession');
+            try { validateBrowserSession(browserSession); }
+            catch { return sendJson(res, 400, { ok: false, error: 'INVALID_ARGUMENTS' }); }
+            const session = await invoke('session.status', { instanceId: parsedUrl.searchParams.get('instance') ?? null });
+            if (!browserSession) return sendJson(res, 200, session);
+            // A workspace name can recur in another instance or an old log. Only
+            // offer to stop it if this live connection owns a matching open run.
+            const active = Boolean(session?.ok && session.connectionId && timeline(browserSession, session.connectionId)
+              .runs.some(run => run.status === 'running'));
+            return sendJson(res, 200, { ok: session?.ok === true, instanceId: session?.instanceId, active });
           }
           if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
           const body = await readJsonBody(req);
@@ -2045,6 +2074,25 @@ export async function createLocalUiServer({
           const body = await readJsonBody(req);
           if (body.op === 'review') return sendJson(res, 200, await invoke('learn.reviewNow', { reviewer: body.reviewer }));
           return sendJson(res, 400, { ok: false, error: 'UNSUPPORTED_OP' });
+        }
+
+        if (pathname === '/api/runs/timeline') {
+          if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
+          const browserSession = parsedUrl.searchParams.get('browserSession') || null;
+          try { validateBrowserSession(browserSession); }
+          catch { return sendJson(res, 400, { ok: false, error: 'INVALID_ARGUMENTS' }); }
+          return sendJson(res, 200, timeline(browserSession));
+        }
+
+        if (pathname === '/api/runs/evidence') {
+          if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'METHOD_NOT_ALLOWED' });
+          const { runId, browserSession, name } = await readJsonBody(req);
+          try {
+            const run = timeline(browserSession).runs.find(r => r.runId === runId && r.browserSession === browserSession);
+            if (!run?.evidence || run.evidence.name !== name || run.evidence.checkpointAvailable) throw Error();
+            const { evidencePreview } = await import('./table-export.mjs');
+            return sendJson(res, 200, await evidencePreview(dataPaths.dataDir, name));
+          } catch { return sendJson(res, 404, { ok: false, error: 'EVIDENCE_PREVIEW_UNAVAILABLE' }); }
         }
 
         return sendJson(res, 404, { ok: false, error: 'NOT_FOUND' });

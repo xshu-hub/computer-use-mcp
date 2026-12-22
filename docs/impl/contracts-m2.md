@@ -1,6 +1,6 @@
 # Computer Use MCP 系统内部接口契约
 
-本文档定义 Computer Use MCP 跨进程与跨模块内部接口、线协议、共享状态边界及默认值，对应架构说明见 [独立架构设计](../design/final-v2.md)，公开功能清单见 [内部功能清单](../design/parity-matrix.md)。内部 Broker 线协议版本为 `1`，公开 MCP 工具 Schema、26 项工具目录、默认权限与错误语义保持稳定。
+本文档定义 Computer Use MCP 跨进程与跨模块内部接口、线协议、共享状态边界及默认值，对应架构说明见 [独立架构设计](../design/final-v2.md)，公开功能清单见 [内部功能清单](../design/parity-matrix.md)。内部 Broker 线协议版本为 `1`，公开 MCP 工具 Schema、28 项工具目录、默认权限与错误语义保持稳定。
 
 ## 1. 共享值、模块导出与进程边界
 

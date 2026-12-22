@@ -141,6 +141,19 @@ globalThis.wcuDebugPolicy = (() => {
       onIndicator?.(executionContextId, p.status);
       return send('Runtime.callFunctionOn',{executionContextId,functionDeclaration:updateWorkIndicator.toString(),arguments:[{value:p.status},{value:p.point??null}],returnByValue:true});
     }
+    if (method === 'WCU.readTable') {
+      exactKeys(p, ['selector', 'tableIndex', 'offset', 'limit']);
+      if (typeof p.selector !== 'string' || !p.selector.trim() || p.selector.length > 512 || !globalThis.wcuTableDom) deny();
+      const args = globalThis.wcuTableDom.tableDomArgs(p);
+      const version = getDocVersion?.();
+      const { frameTree } = await send('Page.getFrameTree', {});
+      if (!urls(frameTree?.frame?.url)) deny();
+      const { executionContextId } = await send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'wcu-frame-read' });
+      const result = await send('Runtime.callFunctionOn', { executionContextId, returnByValue: true,
+        functionDeclaration: globalThis.wcuTableDom.extractTableDom.toString(), arguments: args.map(value => ({ value })) });
+      if (version !== getDocVersion?.()) throw new Error('BROWSER_DOCUMENT_CHANGED: Read this page again.');
+      return result;
+    }
     if (method === 'WCU.scrollPage') {
       exactKeys(p,['x','y']); if(!Number.isFinite(p.x)||!Number.isFinite(p.y)) deny();
       const {frameTree}=await send('Page.getFrameTree',{});

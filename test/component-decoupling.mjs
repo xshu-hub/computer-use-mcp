@@ -33,7 +33,7 @@ const stripDescriptions = value => Array.isArray(value)
 
 // 1. Catalog partition & helper
 assert.deepEqual([...DESKTOP_ONLY_TOOLS].sort(), ['launch_app', 'move_window', 'ocr']);
-assert.equal(BROWSER_CAPABLE_TOOLS.size, 22);
+assert.equal(BROWSER_CAPABLE_TOOLS.size, 24);
 assert.equal(DESKTOP_ONLY_TOOLS.size + BROWSER_CAPABLE_TOOLS.size + 1, TOOL_CATALOG.length);
 for (const tool of TOOL_CATALOG) {
   if (tool.management) {
@@ -41,6 +41,9 @@ for (const tool of TOOL_CATALOG) {
   } else if (tool.desktopOnly) {
     assert.equal(isToolAvailableForComponents(tool.name, { computerUseEnabled: false, browserEnabled: true }), false);
     assert.equal(isToolAvailableForComponents(tool.name, { computerUseEnabled: true, browserEnabled: false }), true);
+  } else if (['extract_table', 'evidence_bundle'].includes(tool.name)) {
+    assert.equal(isToolAvailableForComponents(tool.name, { computerUseEnabled: true, browserEnabled: false }), false);
+    assert.equal(isToolAvailableForComponents(tool.name, { computerUseEnabled: false, browserEnabled: true }), true);
   } else {
     assert.equal(isToolAvailableForComponents(tool.name, { computerUseEnabled: false, browserEnabled: true }), true);
     assert.equal(isToolAvailableForComponents(tool.name, { computerUseEnabled: true, browserEnabled: false }), true);
@@ -169,7 +172,7 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
   // Mode A: (true, true) backward compatibility
   await withServer({ WCU_COMPUTER_USE_ENABLED: '1', WCU_BROWSER_ENABLED: '1' }, async ({ client, init }) => {
     const listed = (await client.request('tools/list')).tools;
-    assert.equal(listed.length, 26);
+    assert.equal(listed.length, 28);
     assert.ok(listed.find(t => t.name === `set_value`).inputSchema.properties.browserTab);
     assert.match(init.instructions, /Browser-first policy|browserTab/i);
     assert.match(init.instructions, /Excel:/);
@@ -178,7 +181,7 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
   // Mode B: (false, true) Browser-only
   await withServer({ WCU_COMPUTER_USE_ENABLED: '0', WCU_BROWSER_ENABLED: '1' }, async ({ client, init }) => {
     const listed = (await client.request('tools/list')).tools;
-    assert.equal(listed.length, 23);
+    assert.equal(listed.length, 25);
     for (const desktopOnly of ['launch_app', 'ocr', 'move_window']) {
       assert.equal(listed.some(t => t.name === desktopOnly), false, `${desktopOnly} must be hidden`);
     }
@@ -259,6 +262,8 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
     const listed = (await client.request('tools/list')).tools;
     assert.equal(listed.length, 26);
     for (const tool of listed) {
+      assert.equal(tool.inputSchema.properties?.observationRef, undefined);
+      assert.ok(!['extract_table', 'evidence_bundle'].includes(tool.name));
       assert.equal(tool.inputSchema.properties?.browserTab, undefined, `${tool.name} must omit browserTab`);
     }
     assert.doesNotMatch(init.instructions || '', /Browser-first policy|browserTab/i);
@@ -304,10 +309,10 @@ while($null -ne ($line=[Console]::In.ReadLine())) {
     assert.equal(await countSpawns(), 0);
   });
 
-  // Legacy WCU_BROWSER_LANE='off' must keep browserEnabled=true and 26 tools
+  // Legacy WCU_BROWSER_LANE='off' must keep browserEnabled=true and 28 tools
   await withServer({ WCU_BROWSER_LANE: 'off' }, async ({ client }) => {
     const listed = (await client.request('tools/list')).tools;
-    assert.equal(listed.length, 26);
+    assert.equal(listed.length, 28);
     const health = parseData(await client.call(`health`, {}));
     assert.equal(health.browserEnabled, true);
     assert.equal(health.browserLane.enabled, false);

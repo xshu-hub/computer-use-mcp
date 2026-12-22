@@ -191,7 +191,7 @@ Object.assign(rawConfigSchema, {
   'browser.cdpUrl': { type: 'url', protocols: Object.freeze(['http:', 'https:', 'ws:', 'wss:']), default: '', maxLength: 2048, allowEmpty: true, description: '外部 CDP 端点 / External CDP endpoint' },
   'browser.bidiUrl': { type: 'url', protocols: Object.freeze(['ws:', 'wss:']), default: '', maxLength: 2048, allowEmpty: true, description: '外部 WebDriver BiDi 端点 / External WebDriver BiDi endpoint' },
   'concurrency.defaultBrowserSession': { type: 'browserSession', default: '', allowEmpty: true, description: '默认具名浏览器工作区 / Default named browser session' },
-  'concurrency.maxBrowserSessions': integer(1, 32, 8, '每连接最大具名工作区 / Max named browser sessions per connection'),
+  'concurrency.maxBrowserSessions': integer(1, 32, 16, '每连接最大具名工作区 / Max named browser sessions per connection'),
   'concurrency.namedBrowserVisibility': choice(['headless', 'inherit'], 'inherit', '具名临时浏览器可见性 / Named browser visibility'),
   'concurrency.signInPolicy': choice(['share_tabs', 'ephemeral_context'], 'share_tabs', '并发持久登录策略 / Concurrent sign-in policy'),
   'concurrency.desktopContentionMode': choice(['smart_queue', 'fail_fast'], 'smart_queue', '桌面争用排队模式 / Desktop contention mode'),

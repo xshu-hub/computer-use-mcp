@@ -340,6 +340,10 @@ try {
 
     // 5. Wrong-kind / wrong-digest / wrong-scope / wrong-binding precheck MUST NOT consume ref
     const scoped = { connectionId: 'conn-A', principal: 'local', browserSession: 'worker-1' };
+    const localRef = await createImportRef({ devtoolsJson, env });
+    await assert.rejects(consumeImportRef(localRef.importRef, { scope: scoped, env }), /WORKFLOW_REF_INVALID/);
+    await assert.rejects(consumeImportRef(localRef.importRef, { scope: { principal: 'http-client:fixture' }, env }), /WORKFLOW_REF_INVALID/);
+    assert.equal((await consumeImportRef(localRef.importRef, { env })).kind, 'browser_workflow_draft');
     const scopedImp = await createImportRef({ devtoolsJson, scope: scoped, env });
     await assert.rejects(consumeValuesRef(scopedImp.importRef, { workflowName: saved.saved, workflowDigest: saved.digest, scope: scoped, env }), /WORKFLOW_REF_INVALID/);
     await assert.rejects(consumeImportRef(scopedImp.importRef, { scope: { ...scoped, browserSession: 'worker-2' }, env }), /WORKFLOW_REF_INVALID/);

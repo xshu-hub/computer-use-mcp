@@ -71,7 +71,7 @@ export function stdioLaunchConfig(config = {}, runtime = {}) {
       WCU_APPROVAL_LEDGER: runtime.approvalLedger,
       WCU_HOST_PID: String(runtime.hostPid ?? process.pid),
       WCU_HOST_EXECUTABLE: runtime.hostExecutable ?? process.execPath,
-      WCU_HOST_PORTS: (runtime.hostPorts ?? []).join('|'),
+      WCU_HOST_PORTS: [...new Set([...(runtime.hostPorts ?? []), ...(process.env.WCU_HOST_PORTS ?? '').split('|').filter(Boolean)])].join('|'),
       WCU_HOST_PORT_FILE: runtime.hostPortFile,
       WCU_USER_TABS_FILE: runtime.userTabsFile,
     });

@@ -24,7 +24,8 @@ import {
   sanitizeActivityText
 } from '../../../mcp/activity.mjs';
 import { loadStartup } from '../../../mcp/config.mjs';
-import { createLocalDomainAdapter } from '../../../mcp/broker.mjs';
+import { createActivityDomain, createLocalDomainAdapter } from '../../../mcp/broker.mjs';
+import { BrowserCallSlots } from '../../../mcp/browser-target-queue.mjs';
 
 const startedAt = Date.now();
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-m2-wf-activity-'));
@@ -287,6 +288,92 @@ try {
       assert.ok(frames.every((frame, i) => i === 0 || frame.seq > frames[i - 1].seq));
     } finally { tracker.close(); }
     checks.namedWorkspacesKeepIndependentActivity = true;
+  }
+
+  {
+    const frames = [];
+    const tracker = createActivityTracker({ getLocale: () => 'en', onActivityFrame: frame => frames.push(frame) });
+    const scope = { principal: 'local-user:alice', connectionId: 'one', turnId: 'one', browserSession: 'alpha' };
+    let requestId = 0;
+    const begin = (tool = 'click', browserSession = 'alpha') => tracker.onCallStart({ ...scope, browserSession, tool, requestId: ++requestId });
+    const taskState = () => tracker.getState().progress.tasks[0].state;
+    try {
+      const slots = new BrowserCallSlots();
+      const release = await slots.acquire(1);
+      const call = begin();
+      const pending = slots.acquire(1, call);
+      assert.equal(taskState(), 'resource_wait');
+      assert.equal(frames.at(-1).taskState, 'resource_wait');
+      const sibling = begin();
+      assert.equal(taskState(), 'running', 'one active call in the same workspace is still running');
+      tracker.onCallEnd(sibling);
+      assert.equal(taskState(), 'resource_wait');
+      release();
+      (await pending)();
+      assert.equal(taskState(), 'running');
+      tracker.onCallEnd(call);
+      assert.equal(taskState(), 'recent');
+      const cancel = new AbortController();
+      const blocker = await slots.acquire(1);
+      const cancelled = begin();
+      const blocked = slots.acquire(1, { ...cancelled, signal: cancel.signal });
+      assert.equal(taskState(), 'resource_wait');
+      cancel.abort();
+      await assert.rejects(blocked, { code: 'COMPUTER_USE_CANCELLED' });
+      blocker();
+      assert.equal(taskState(), 'running');
+      tracker.onCallEnd({ ...cancelled, ok: false });
+      assert.equal(taskState(), 'error');
+      for (const [errorCode, state] of [
+        ['BROWSER_SESSION_LIMIT_REACHED', 'workspace_full'], ['BROWSER_TAB_LIMIT_REACHED', 'tabs_full'],
+        ['BROWSER_ELEMENT_COVERED', 'covered'], ['BROWSER_TAB_NOT_FOUND', 'tab_missing'],
+        ['BROWSER_ELEMENT_STALE', 'stale'], ['BROWSER_DOCUMENT_CHANGED', 'stale'],
+        ['BROWSER_OBSERVATION_STALE', 'stale'], ['BROWSER_SESSION_MISMATCH', 'workspace_mismatch'],
+        ['BROWSER_BUSY', 'busy'], ['COMPUTER_USE_BUSY', 'busy'], ['BROWSER_TIMEOUT', 'error'],
+        ['unknown BROWSER_ELEMENT_COVERED', 'error'],
+      ]) {
+        const active = begin();
+        assert.equal(taskState(), 'running');
+        tracker.onCallEnd({ ...active, ok: false, errorCode: `${errorCode}: private-value` });
+        assert.equal(taskState(), state);
+        assert.equal(frames.at(-1).taskState, state);
+        assert.equal(buildActivityFrame(frames.at(-1), scope).taskState, state);
+      }
+      tracker.onCallEnd({ ...begin('batch'), ok: false, batchError: 'BROWSER_ELEMENT_COVERED: private-value' });
+      assert.equal(taskState(), 'covered');
+      tracker.onCallEnd({ ...begin('list_windows', 'beta'), ok: true, browserLaneError: 'BROWSER_SESSION_LIMIT_REACHED: private-value' });
+      assert.equal(frames.at(-1).taskState, 'workspace_full');
+      assert.equal(frames.at(-1).counts.failed, 0, 'desktop listing still succeeded');
+      assert.equal(taskState(), 'covered');
+      tracker.onCallEnd({ ...begin('find', null), ok: false, errorCode: 'BROWSER_TAB_NOT_FOUND' });
+      assert.match(frames.at(-1).steps.at(-1).label, /Tab not found/);
+      tracker.onCallEnd(begin());
+      assert.equal(taskState(), 'recent', 'fresh success clears the previous failure');
+      assert.doesNotMatch(JSON.stringify([frames, tracker.getState()]), /private-value/);
+      assert.equal(buildActivityFrame({ ...frames.at(-1), taskState: 'private-value' }, scope).taskState, undefined);
+    } finally { tracker.close(); }
+    checks.browserWaitAndFailureStates = true;
+  }
+
+  {
+    let view;
+    const domain = createActivityDomain({ now: Date.now, config: { current: () => ({ config: {} }), revision: () => 1 },
+      desktop: { scopeActive: () => false }, getTakeover: () => ({ setBrokerActivity(value) { view = value; } }) });
+    const scope = { principal: 'local-user:alice', connectionId: 'one', turnId: 'one', browserSession: 'alpha' };
+    const frame = buildActivityFrame({ seq: 1, status: 'running', taskState: 'running',
+      steps: [{ label: 'Action', status: 'running' }] }, scope);
+    try {
+      await (await domain.prepare('publish', frame, scope)).invoke();
+      const other = domain.onBrowserResourceWait({ ...scope, connectionId: 'other' });
+      assert.equal(view.progress.tasks[0].state, 'running');
+      const end = domain.onBrowserResourceWait(scope);
+      assert.equal(view.progress.tasks[0].state, 'resource_wait');
+      assert.equal(view.progress.idle, false);
+      end();
+      assert.equal(view.progress.tasks[0].state, 'running');
+      other();
+    } finally { await domain.close(); }
+    checks.scopedBrokerResourceWait = true;
   }
 
   {

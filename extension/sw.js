@@ -10,7 +10,7 @@
 // when a turn ends (a quiet spell does too), so the browser's "started
 // debugging" bar shows only during active work. Cancel on that bar, or Stop in
 // the popup, stops automation for the rest of its turn.
-importScripts('page-operations.js', 'debug-policy.js', 'tab-access.js', 'task-tab-groups.js', 'browser-tools.js', 'task-downloads.js', 'library-requests.js');
+importScripts('page-operations.js', 'table-dom.js', 'debug-policy.js', 'tab-access.js', 'task-tab-groups.js', 'browser-tools.js', 'task-downloads.js', 'library-requests.js');
 const HOST = 'com.wcu.computer_use';
 const TAB_POLICY = 2;
 const IDLE_DETACH_MS = 60000;
@@ -1003,7 +1003,7 @@ function connect() {
     setState('off');
     retryTimer = setTimeout(connect, retryMs); retryMs = Math.min(retryMs * 2, 30000);
   });
-  post({ type: 'extension-hello', id: chrome.runtime.id, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, librarySearch: 1, workflowRecording: 1, workflowReplay: 1, userAgent: navigator.userAgent, product: product(), profile });
+  post({ type: 'extension-hello', id: chrome.runtime.id, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, librarySearch: 1, workflowRecording: 1, workflowReplay: 1, tableRead: 1, userAgent: navigator.userAgent, product: product(), profile });
   setState('waiting');
 }
 
@@ -1021,7 +1021,7 @@ async function setAllowed(value) {
 // The popup asks for the state and sends the switch and Stop.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return;
-  const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY,
+  const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, tableRead: 1,
     scope: wcuTabAccess.scope(), tabs: [...tabs.keys()], recording: activeRecordingSummary() });
   if (message?.type === 'status') { void ready.then(() => reply(status())); return true; }
   if (message?.type === 'set-tab-scope') {

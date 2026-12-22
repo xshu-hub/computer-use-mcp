@@ -2,7 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { BrowserScreenshotSlots, BrowserTargetQueue, browserError, checkBrowserRequest, waitForBrowser } from './browser-target-queue.mjs';
+import { BrowserCallSlots, BrowserScreenshotSlots, BrowserTargetQueue, browserError, checkBrowserRequest, waitForBrowser, waitForBrowserEvent } from './browser-target-queue.mjs';
+import { createAssistLifecycle } from './assist-lifecycle.mjs';
 
 export const AGENT_NEW_TAB = 'agent:new-tab';
 export { NEW_TAB as BROWSER_NEW_TAB } from './catalog.mjs';
@@ -54,7 +55,7 @@ export function workspaceDirectory(connectionId, name) {
 }
 
 const DEFAULTS = {
-  maxBrowserSessions: 8,
+  maxBrowserSessions: 16,
   maxTabsPerSession: 8,
   maxTotalTabs: 32,
   maxBrowserProcesses: 4,
@@ -82,6 +83,8 @@ export class BrowserWorkspaces {
   #claims = new WeakMap();
   #defaultClaims = new WeakMap();
   #targets = new WeakMap();
+  #waiting = new Set();
+  #detachedDownloads = new Map();
 
   constructor({ concurrency, downloadRoot, desktop, revalidate, releaseWorkspace, onWorkspaceClosed, now = Date.now }) {
     this.concurrency = concurrency;
@@ -120,7 +123,7 @@ export class BrowserWorkspaces {
     if (workspace || !create) return workspace;
     const named = browserSession !== 'default';
     if (named && (sessions?.size ?? 0) - Number(sessions?.has('default') ?? false) >= this.limits.maxBrowserSessions) {
-      throw browserError('BROWSER_SESSION_LIMIT_REACHED', 'too many browser workspaces on this connection');
+      throw browserError('BROWSER_SESSION_LIMIT_REACHED', `All ${this.limits.maxBrowserSessions} named workspaces are occupied. Reuse your browserSession or release a finished task with close_window({browserSession}).`);
     }
     if (!principals) this.#connections.set(connectionId, principals = new Map());
     if (!sessions) principals.set(principal, sessions = new Map());
@@ -131,6 +134,7 @@ export class BrowserWorkspaces {
       generation: randomBytes(16).toString('hex'),
       abort: new AbortController(), active: new Set(), calls: new Set(), tabs: new Set(), defaultTabs: new Set(), bindings: new Map(),
       aliases: new Map(), elements: new Map(), outlines: new WeakMap(), lastUsed: this.now(), sessions,
+      assist: createAssistLifecycle(), tabAssists: new Map(),
     };
     sessions.set(browserSession, workspace);
     return workspace;
@@ -140,16 +144,114 @@ export class BrowserWorkspaces {
     return Object.freeze({ name: workspace.name, named: workspace.named, directory: workspace.directory, generation: workspace.generation });
   }
 
+  assist(context, create = true) {
+    const workspace = this.workspace(context, create);
+    if (workspace && context.browserTab) {
+      let lifecycle = workspace.tabAssists.get(context.browserTab);
+      if (!lifecycle && create) {
+        lifecycle = createAssistLifecycle();
+        workspace.tabAssists.set(context.browserTab, lifecycle);
+      }
+      return lifecycle ?? null;
+    }
+    return workspace?.assist ?? null;
+  }
+
+  assistSnapshot(context, create = true) {
+    return this.assist(context, create)?.snapshot() ?? { schemaVersion: 1, status: 'idle' };
+  }
+
+  #wake(workspace) {
+    for (const waiter of this.#waiting) {
+      if (waiter.connectionId === workspace.connectionId && waiter.principal === workspace.principal) waiter.resolve();
+    }
+  }
+
+  #pinned(workspace) {
+    const now = this.now();
+    for (const [id, request] of workspace.libraryRequests ?? []) {
+      if (request.expires <= now) workspace.libraryRequests.delete(id);
+    }
+    if (workspace.libraryRequests?.size) return true;
+    for (const lifecycle of [workspace.assist, ...workspace.tabAssists.values()]) {
+      if (['waiting', 'requested'].includes(lifecycle.snapshot().status)) return true;
+    }
+    for (const [item, owner] of this.#detachedDownloads) {
+      if (owner.workspace !== workspace) continue;
+      if (now - owner.progressAt < Math.max(this.limits.browserSessionIdleMs, 1800000)) return true;
+      this.#detachedDownloads.delete(item);
+    }
+    return false;
+  }
+
+  // A download can outlive the tab which initiated it. Keep the context alive
+  // without retaining the closed tab or exposing its old public references.
+  downloadProgress(browser, params) {
+    for (const [item, owner] of this.#detachedDownloads) {
+      if (owner.browser !== browser || item.guid !== params.guid) continue;
+      if (params.state !== 'inProgress') {
+        this.#detachedDownloads.delete(item);
+        this.#wake(owner.workspace);
+      } else if (params.receivedBytes > (item.bytes ?? 0)) {
+        item.bytes = params.receivedBytes;
+        owner.progressAt = this.now();
+      }
+    }
+  }
+
+  async #waitForSpace(context, discovery, ms) {
+    const { connectionId, principal } = context;
+    const sessions = this.#connections.get(connectionId)?.get(principal);
+    let oldest;
+    for (const ws of sessions?.values() ?? []) {
+      if (!ws.named) continue;
+      // Let an in-progress release finish before disposing another context.
+      if (ws.closing) { oldest = null; break; }
+      if (ws.active.size || ws.tabs.size || ws.aliases.size || this.#pinned(ws)) continue;
+      if (!oldest || ws.lastUsed < oldest.lastUsed) oldest = ws;
+    }
+    const cancel = new AbortController();
+    const signal = context.signal ? AbortSignal.any([context.signal, cancel.signal]) : cancel.signal;
+    await waitForBrowserEvent(ms, { signal, deadlineAt: context.deadlineAt }, resolve => {
+      const waiter = { connectionId, principal, discovery, cancel, resolve };
+      this.#waiting.add(waiter);
+      if (oldest) void this.close(oldest).catch(() => {});
+      return () => this.#waiting.delete(waiter);
+    });
+    checkBrowserRequest({ signal, deadlineAt: context.deadlineAt });
+  }
+
   async run(context, execute, { discovery = false } = {}) {
     checkBrowserRequest(context);
-    const workspace = this.workspace(context);
+    const until = Date.now() + 2000;
+    let workspace;
+    // Claim and mark active in the same turn. A competing opener must never
+    // reclaim a workspace between allocation and its first tab reservation.
+    let waiting = false, doneWaiting;
+    try {
+      while (!workspace) {
+        try { workspace = this.workspace(context); }
+        catch (error) {
+          const remaining = until - Date.now();
+          if (error.code !== 'BROWSER_SESSION_LIMIT_REACHED' || remaining <= 0) throw error;
+          if (!waiting) {
+            waiting = true;
+            try { doneWaiting = context.onBrowserResourceWait?.(); } catch { /* Display is optional. */ }
+          }
+          await this.#waitForSpace(context, discovery, remaining);
+          checkBrowserRequest(context);
+        }
+      }
+    } finally {
+      try { doneWaiting?.(); } catch { /* Preserve the original admission result. */ }
+    }
     if (this.current?.workspace === workspace && this.current.context === context &&
         (!this.current.discovery || discovery)) return execute(this.current);
     const cancel = new AbortController();
     const signals = [workspace.abort.signal, cancel.signal];
     if (context.signal) signals.push(context.signal);
     const signal = AbortSignal.any(signals);
-    const call = { workspace, context, signal, cancel, discovery, admitted: new Set(), sharedCalls: new Map() };
+    const call = { workspace, context, signal, cancel, discovery, admitted: new Map(), sharedCalls: new Map() };
     const done = Promise.withResolvers();
     workspace.active.add(done.promise);
     workspace.calls.add(call);
@@ -160,11 +262,12 @@ export class BrowserWorkspaces {
       });
     } finally {
       await Promise.allSettled([...call.sharedCalls.values()].map(async pending => (await pending)()));
-      for (const controller of call.admitted) controller.inFlight--;
+      await Promise.allSettled([...call.admitted.values()].map(async pending => (await pending)()));
       workspace.lastUsed = this.now();
       workspace.active.delete(done.promise);
       workspace.calls.delete(call);
       done.resolve();
+      if (!workspace.active.size && !workspace.tabs.size) this.#wake(workspace);
     }
   }
 
@@ -190,7 +293,8 @@ export class BrowserWorkspaces {
     const physical = browser.physicalBrowser ?? browser;
     let controller = this.#controllers.get(physical);
     if (!controller) {
-      controller = { targets: new BrowserTargetQueue(), windows: new BrowserTargetQueue(), screenshots: new BrowserScreenshotSlots(), inFlight: 0, tabs: new Map() };
+      controller = { targets: new BrowserTargetQueue(), windows: new BrowserTargetQueue(), screenshots: new BrowserScreenshotSlots(),
+        calls: new BrowserCallSlots(), get inFlight() { return this.calls.active; }, tabs: new Map() };
       this.#controllers.set(physical, controller);
     }
     return controller;
@@ -200,10 +304,11 @@ export class BrowserWorkspaces {
     const call = this.current;
     if (!call?.workspace.named) return;
     const controller = this.controller(browser);
-    if (call.admitted.has(controller)) return;
-    if (controller.inFlight >= this.limits.maxInFlightBrowserCalls) throw browserError('BROWSER_BUSY', 'the browser call limit was reached');
-    controller.inFlight++;
-    call.admitted.add(controller);
+    if (call.target?.tab?.activeReplayLease && this.controller(call.target.tab.browser) === controller) return;
+    if (!call.admitted.has(controller)) {
+      call.admitted.set(controller, controller.calls.acquire(this.limits.maxInFlightBrowserCalls, this.request()));
+    }
+    return call.admitted.get(controller);
   }
 
   admitShared(browser) {
@@ -241,6 +346,7 @@ export class BrowserWorkspaces {
     if (!ticket.workspace.tabs.delete(ticket)) return;
     this.uncount(ticket);
     if (ticket.tab) this.#claims.get(ticket.tab)?.delete(ticket.workspace);
+    if (!ticket.workspace.tabs.size) this.#wake(ticket.workspace);
   }
 
   claim(tab, workspace, { created = false, ticket } = {}) {
@@ -314,6 +420,13 @@ export class BrowserWorkspaces {
     return entry.key;
   }
 
+  sessionForReference(context, key) {
+    const ref = this.#references.get(key);
+    if (!ref || ref.workspace.connectionId !== context.connectionId || ref.workspace.principal !== context.principal ||
+        ref.workspace.abort.signal.aborted || !this.visible(ref.tab, ref.workspace)) return;
+    return ref.workspace.name;
+  }
+
   lookup(key, workspace, element = false) {
     const ref = this.#references.get(key);
     if (!ref || ref.tab.closed || ref.workspace.connectionId !== workspace.connectionId || ref.workspace.principal !== workspace.principal) {
@@ -321,8 +434,8 @@ export class BrowserWorkspaces {
     }
     if (ref.workspace.name !== workspace.name) throw browserError('BROWSER_SESSION_MISMATCH',
       ref.workspace.named
-        ? 'This tab belongs to a named workspace. Repeat the browserSession used when opening it on every call, including batch.'
-        : 'This tab was opened in the default workspace. Omit browserSession on every call for this tab.');
+        ? 'This tab belongs to a different workspace. Use the original browserSession with this tab.'
+        : 'This tab belongs to the default workspace. Use browserSession "default" with this tab.');
     if (!this.visible(ref.tab, workspace)) throw missing(element);
     return ref.tab;
   }
@@ -403,13 +516,22 @@ export class BrowserWorkspaces {
   }
 
   forget(tab) {
+    const workspace = tab.workspaceOwner;
+    if (workspace?.named && !workspace.abort.signal.aborted) {
+      for (const item of tab.downloads ?? []) if (item.state === 'inProgress') {
+        this.#detachedDownloads.set(item, { workspace, browser: tab.browser, progressAt: item.progressAt ?? this.now() });
+      }
+    }
     for (const ticket of this.#claims.get(tab)?.values() ?? []) this.release(ticket);
     for (const entry of [...(this.#defaultClaims.get(tab)?.values() ?? [])]) this.releaseDefault(entry);
     for (const [key, ref] of this.#references) {
       if (ref.tab !== tab) continue;
       this.#references.delete(key);
+      ref.workspace.tabAssists.get(key)?.close();
+      ref.workspace.tabAssists.delete(key);
       ref.workspace.aliases.delete(tab.key);
       ref.workspace.elements.delete(tab.key);
+      this.#wake(ref.workspace);
     }
   }
 
@@ -450,7 +572,7 @@ export class BrowserWorkspaces {
     const call = this.current;
     const request = this.request(context);
     this.assertLive(tab, request);
-    this.admit(tab.browser);
+    await this.admit(tab.browser);
     await this.admitShared(tab.browser);
     const queue = this.controller(tab.browser).targets;
     const held = call?.target;
@@ -528,7 +650,7 @@ export class BrowserWorkspaces {
 
   async capture(browser, execute) {
     if (!this.current?.workspace.named) return execute();
-    this.admit(browser);
+    await this.admit(browser);
     if (browser.physicalBrowser) {
       const release = await this.remoteLease(browser, { kind: 'screenshot', limit: this.limits.maxConcurrentScreenshots }, this.request());
       try { return await execute(); }
@@ -543,13 +665,18 @@ export class BrowserWorkspaces {
       await Promise.allSettled([...workspace.active]);
       await this.releaseWorkspace(workspace);
       await this.onWorkspaceClosed?.(workspace);
+      workspace.assist?.close();
+      for (const lifecycle of workspace.tabAssists.values()) lifecycle.close();
+      workspace.tabAssists.clear();
       workspace.libraryRequests?.clear();
+      for (const [item, owner] of this.#detachedDownloads) if (owner.workspace === workspace) this.#detachedDownloads.delete(item);
       for (const ref of workspace.aliases.values()) this.#references.delete(ref);
       workspace.aliases.clear();
       workspace.sessions.delete(workspace.name);
       const principals = this.#connections.get(workspace.connectionId);
       if (!workspace.sessions.size) principals?.delete(workspace.principal);
       if (!principals?.size) this.#connections.delete(workspace.connectionId);
+      this.#wake(workspace);
     })().catch(error => {
       workspace.closing = null;
       throw error;
@@ -563,7 +690,7 @@ export class BrowserWorkspaces {
       for (const sessions of principals.values()) {
         for (const workspace of sessions.values()) {
           if (workspace.abort.signal.aborted) { closing.push(this.close(workspace)); continue; }
-          if (!workspace.named || workspace.active.size) continue;
+          if (!workspace.named || workspace.active.size || this.#pinned(workspace)) continue;
           let idle = 0;
           const now = this.now();
           let pinned = false;
@@ -582,6 +709,9 @@ export class BrowserWorkspaces {
   }
 
   async closeConnection({ connectionId, principal }) {
+    for (const waiter of this.#waiting) {
+      if (waiter.connectionId === connectionId && waiter.principal === principal) waiter.cancel.abort();
+    }
     const principals = this.#connections.get(connectionId);
     const sessions = principals?.get(principal);
     await Promise.allSettled([...sessions?.values() ?? []].map(workspace => this.close(workspace)));
@@ -592,6 +722,9 @@ export class BrowserWorkspaces {
   }
 
   cancelActive(controllers, reason) {
+    if (!controllers) for (const waiter of this.#waiting) {
+      if (!waiter.discovery || reason?.code !== 'COMPUTER_USE_STOPPED_BY_USER') waiter.cancel.abort(reason);
+    }
     for (const principals of this.#connections.values()) {
       for (const sessions of principals.values()) {
         for (const workspace of sessions.values()) {
@@ -600,7 +733,7 @@ export class BrowserWorkspaces {
             // read-only tab list must remain available like desktop discovery.
             // Individual cancellations, workspace close and errors still abort.
             if (!controllers && call.discovery && reason?.code === 'COMPUTER_USE_STOPPED_BY_USER') continue;
-            if (!controllers || [...call.admitted].some(controller => controllers.has(controller))) call.cancel.abort(reason);
+            if (!controllers || [...call.admitted.keys()].some(controller => controllers.has(controller))) call.cancel.abort(reason);
           }
         }
       }
@@ -608,6 +741,7 @@ export class BrowserWorkspaces {
   }
 
   async shutdown() {
+    for (const waiter of this.#waiting) waiter.cancel.abort();
     const closing = [];
     for (const principals of this.#connections.values()) {
       for (const sessions of principals.values()) {

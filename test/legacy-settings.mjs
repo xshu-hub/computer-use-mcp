@@ -97,7 +97,7 @@ assert.equal(normalizeSettings({ toolPreset: 'auto', enabledTools: ['health'] })
 assert.equal(toolSelectionKey(DEFAULT_SETTINGS), toolSelectionKey(normalizeConfig({})));
 assert.equal(Object.keys(SETTINGS_SCHEMA).length, 43);
 assert.equal(Object.keys(CONFIG_SCHEMA).length, 75);
-assert.equal(TOOL_NAMES.length, 26);
+assert.equal(TOOL_NAMES.length, 28);
 
 console.log(JSON.stringify({
   passed: true,

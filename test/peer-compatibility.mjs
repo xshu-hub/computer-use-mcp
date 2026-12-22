@@ -67,7 +67,7 @@ export async function runPeerCompatibility({ strict = false } = {}) {
         });
         assert.equal(init.protocolVersion, '2025-06-18');
         const { tools } = await client.request('tools/list', {}, 15000);
-        assert.equal(tools.length, 26);
+        assert.equal(tools.length, 28);
         const { resources } = await client.request('resources/list', {}, 15000);
         assert.equal(resources.length, 7);
         assert.equal(client.invalidStdoutLines, 0);

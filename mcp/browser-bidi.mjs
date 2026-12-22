@@ -8,15 +8,18 @@ import { randomBytes, createHash } from 'node:crypto';
 import { existsSync, readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import path from 'node:path';
 import { pluginDataRoot } from './data-paths.mjs';
+import { table as normalizeExtraction } from './structured-extraction.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { domOutline, domElement, domFocused } from './browser-bidi-dom.mjs';
 import { BIDI_TAB_HINT, browserElementId, browserTabListing, clipBrowserText as clip } from './browser-workspaces.mjs';
 import { acquireProfileLock } from './browser-profile-lock.mjs';
 import { BrowserTargetQueue, browserError, checkBrowserRequest as check, pollBrowserCondition, waitForBrowser } from './browser-target-queue.mjs';
+import { createFirefoxCapabilityMatrix } from './firefox-capabilities.mjs';
+import { dispatchedMutation, recoveryFor } from './autonomy.mjs';
 
 export const GECKO_APP_ID = '{ec8030f7-c20a-464f-9b0e-13a3a9e97384}';
 export const MIN_CONCURRENT_GECKO_MAJOR = 128;
-const READ_BIDI_ACTIONS = new Set(['tree', 'snapshot', 'find', 'wait_for', 'screenshot', 'element_info']);
+const READ_BIDI_ACTIONS = new Set(['tree', 'snapshot', 'find', 'wait_for', 'screenshot', 'element_info', 'extract_table']);
 const fail = (code, detail) => { throw browserError(code, detail); };
 export function parseGeckoMajorVersion(version) {
   const match = /^(\d+)(?:\.|$)/.exec(String(version ?? '').trim());
@@ -40,6 +43,8 @@ function scrollPageBy(x, y) {
   scrollBy({ left: x, top: y, behavior: 'instant' });
   return { before, after: [scrollX, scrollY] };
 }
+
+import { extractTableDom, tableDomArgs } from './table-dom.mjs';
 
 // reg.exe prints in the OEM code page (GBK on Chinese Windows), so a browser
 // installed under a Chinese folder came back garbled when read as UTF-8.
@@ -413,7 +418,7 @@ export class BidiBrowserLane {
     }
     if (keptProfile) degradations.push('kept_profile_single_process_lock');
     degradations.push('input_release_session_serial');
-    return {
+    const capabilities = {
       probed: false,
       sessionMode: configuredEndpoint ? 'external-endpoint' : keptProfile ? 'owned-kept-profile' : 'owned-ephemeral',
       browserName: this.executable?.name ?? null,
@@ -435,6 +440,8 @@ export class BidiBrowserLane {
       },
       degradations,
     };
+    capabilities.capabilityMatrix = createFirefoxCapabilityMatrix({ ...capabilities, configuredEndpoint, keptProfile });
+    return capabilities;
   }
   concurrencyDiagnostics() {
     const caps = this.capabilities;
@@ -457,6 +464,7 @@ export class BidiBrowserLane {
       profileLockProtected: caps.profileLockProtected,
       serialScope: { ...caps.serialScope },
       degradations: [...caps.degradations],
+      capabilityMatrix: caps.capabilityMatrix,
       ...(this.lastSessionError ? { lastSessionError: this.lastSessionError } : {}),
     };
   }
@@ -635,6 +643,12 @@ export class BidiBrowserLane {
       },
       degradations: [...degradations],
     };
+    this.capabilities.capabilityMatrix = createFirefoxCapabilityMatrix({
+      ...this.capabilities,
+      configuredEndpoint,
+      keptProfile,
+      degradations: [...degradations],
+    });
     this.trace('capabilities', this.capabilities);
     return this.capabilities;
   }
@@ -846,6 +860,8 @@ export class BidiBrowserLane {
       title: tab.title,
       url: tab.url,
       browser: this.key,
+      tabOrigin: tab.opened ? 'created_tab' : this.owned ? 'dedicated_tab' : 'existing_tab',
+      profileKind: this.env.WCU_BROWSER_BIDI_URL ? 'external_profile' : this.env.WCU_BROWSER_SIGNIN === '1' ? 'persistent_profile' : 'temporary_profile',
       ...(tab.userContext && tab.userContext !== 'default' ? { userContext: tab.userContext } : {}),
     };
   }
@@ -955,7 +971,7 @@ export class BidiBrowserLane {
       }),
     );
   }
-  async run(action, args = {}, request) {
+  async run(action, args = {}, request, options = {}) {
     if (action === 'keypress' && args.holdMs > 0) fail('BROWSER_BIDI_UNSUPPORTED', 'keypress holdMs is supported in Chromium tabs only.');
     if (action === 'click' && args.modifiers?.length) fail('BROWSER_BIDI_UNSUPPORTED', 'click modifiers are supported in Chromium tabs only.');
     check(request);
@@ -969,29 +985,50 @@ export class BidiBrowserLane {
     if (match && args.browserTab && args.browserTab !== match[1]) fail('INVALID_ARGUMENTS', 'elementId and browserTab disagree');
 
     if (opener) {
+      if (args.observationRef !== undefined) fail('BROWSER_OBSERVATION_STALE', 'An observation belongs to an existing browser tab.');
       if (normalizedAction !== 'set_value') fail('INVALID_ARGUMENTS', 'new-tab requires set_value');
       if (opener[1] && opener[1] !== this.key) fail('BROWSER_TAB_NOT_FOUND', 'unknown browser');
       const url = bidiUrl(args.value);
       assertBrowserUrl(url, { env: this.env, grants: request?.approvalGrants, approved: request?.policyApproved === true });
       await this.ensure(request);
       check(request);
-      if (!this.capabilities.perTabConcurrency) {
-        return this.runOnTab(null, { mode: 'write', request }, () => this.openTabPage(url, request));
-      }
-      return this.openTabPage(url, request);
+      const result = this.capabilities.perTabConcurrency ? await this.openTabPage(url, request)
+        : await this.runOnTab(null, { mode: 'write', request }, () => this.openTabPage(url, request));
+      const opened = this.tabs.get(result?.meta?.opened?.id);
+      return opened ? recoveryFor(opened, options.workspace ?? this).publish(result) : result;
     }
 
     const tab = this.tabs.get(match?.[1] ?? args.browserTab);
     if (!tab || tab.closed) fail('BROWSER_TAB_NOT_FOUND', 'read list_windows for current tab ids');
     if (!this.connection || this.connection.closed) fail('BROWSER_DISCONNECTED', 'BiDi session is unavailable');
     const mode = request?.mode ?? (READ_BIDI_ACTIONS.has(normalizedAction) ? 'read' : 'write');
+    const recovery = options.recovery ?? recoveryFor(tab, this);
     if (normalizedAction === 'wait_for') {
       // Only the observation needs the tab (or legacy session) ticket. An
       // enclosing batch already owns it and remains atomic across polls.
-      return this.waitFor(tab, args, request, (query, limited) =>
-        this.runOnTab(tab, { mode, request: limited }, () => this.runPage('find', query, limited, tab, match)));
+      const result = await this.waitFor(tab, args, request, (query, limited) =>
+        this.runOnTab(tab, { mode, request: limited }, () => {
+          recovery.validate(args.observationRef);
+          return this.runPage('find', query, limited, tab, match);
+        }));
+      recovery.validate(args.observationRef);
+      return recovery.publish(result, args);
     }
-    return this.runOnTab(tab, { mode, request }, () => this.runPage(normalizedAction, args, request, tab, match));
+    return this.runOnTab(tab, { mode, request }, () => {
+      options.guard?.();
+      return recovery.execute({
+        action: normalizedAction, args, request, read: READ_BIDI_ACTIONS.has(normalizedAction), assist: options.assist,
+        observe: async () => (await this.outline(tab, 100, request)).lines.join('\n'),
+        verifyField: async () => {
+          const sharedId = tab.ids.get(Number(match?.[2]));
+          if (!sharedId) return;
+          await this.checkLocation(tab, request);
+          const { tag, type, value } = await this.call(tab, domElement, ['info'], sharedId, request);
+          if (['input', 'textarea'].includes(tag) && !['file', 'checkbox', 'radio', 'password'].includes(type)) return value;
+        },
+        run: () => this.runPage(normalizedAction, args, request, tab, match),
+      });
+    });
   }
   async openTabPage(url, request) {
     check(request);
@@ -1101,6 +1138,12 @@ export class BidiBrowserLane {
       if (action === 'snapshot' && args.includeScreenshot) result.screenshot = await this.screenshot(tab, args.maxWidth, request);
       return result;
     }
+    if (action === 'extract_table') {
+      await this.checkLocation(tab, request);
+      const extraction = normalizeExtraction(await this.call(tab, extractTableDom, tableDomArgs(args), undefined, request));
+      await this.checkLocation(tab, request);
+      return { meta: { ok: true, channel: 'browser', backend: 'bidi', action, tab: this.describe(tab), extraction } };
+    }
     if (action === 'find') return this.find(tab, args, request);
     if (action === 'screenshot') return { meta: { ok: true, channel: 'browser', backend: 'bidi', action, tab: this.describe(tab) }, screenshot: await this.screenshot(tab, args.maxWidth, request) };
     if (action === 'element_info') return { meta: { ok: true, channel: 'browser', action, ...await this.call(tab, domElement, ['info'], sharedId, request) } };
@@ -1125,7 +1168,7 @@ export class BidiBrowserLane {
         if (action !== 'move') for (let i = 0; i < (action === 'double_click' ? 2 : 1); i++) actions.push({ type: 'pointerDown', button }, { type: 'pointerUp', button });
         await this.perform(tab, [{ type: 'pointer', id: 'wcu-pointer', parameters: { pointerType: 'mouse' }, actions }], request);
       } else if (action === 'focus') await this.call(tab, domElement, ['focus'], sharedId, request);
-      else if (action === 'set_value') { detail.verifyValue = await this.call(tab, domElement, ['set', args.value], sharedId, request); detail.inputMethod = 'DOM setter and synthetic events'; }
+      else if (action === 'set_value') { detail.verifyValue = await dispatchedMutation(this.call(tab, domElement, ['set', args.value], sharedId, request)); detail.inputMethod = 'DOM setter and synthetic events'; }
       else if (action === 'type_text') {
         if (typeof args.text !== 'string') fail('INVALID_ARGUMENTS', 'text must be a string');
         if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\uE000-\uF8FF]/u.test(args.text)) fail('INVALID_ARGUMENTS', 'text contains control or WebDriver reserved Private Use Area characters');
@@ -1172,9 +1215,12 @@ export class BidiBrowserLane {
     if (action === 'type_text' && tab.dialog.type === 'prompt') { tab.dialog.text = args.text; return this.dialogResult(tab, action); }
     const key = args.keys?.length === 1 ? String(args.keys[0]).toLowerCase() : '';
     if (action !== 'keypress' || !['enter', 'escape', 'esc'].includes(key)) fail('BROWSER_DIALOG_OPEN', 'use keypress Enter/Escape; type_text sets a prompt response');
+    const dialog = tab.dialog;
     const accept = key === 'enter', userText = tab.dialog.text ?? tab.dialog.defaultValue;
     await this.send('browsingContext.handleUserPrompt', { context: tab.context, accept, ...(accept && userText !== undefined && tab.dialog.type === 'prompt' ? { userText } : {}) }, 15000, request);
-    tab.dialog = null; await delay(80);
+    if (tab.dialog === dialog) tab.dialog = null;
+    await waitForBrowser(delay(80), request);
+    if (tab.dialog) return this.dialogResult(tab, action, { handledDialog: accept ? 'accepted' : 'dismissed' });
     return this.page(tab, action, await this.outline(tab, 500, request), { handledDialog: accept ? 'accepted' : 'dismissed' });
   }
   async find(tab, args, request) {

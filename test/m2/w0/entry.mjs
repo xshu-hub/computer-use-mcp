@@ -38,7 +38,7 @@ try {
   if (!suite || suite === 'config') {
     for (const entry of ['server', 'cli']) {
       writeFileSync(configFile, '{}');
-      await withClient(entry, {}, async client => assert.equal((await names(client)).length, 26));
+      await withClient(entry, {}, async client => assert.equal((await names(client)).length, 28));
       for (const [file, extraEnv] of [
         [{ session: { defaultEnabled: 'off' } }, {}],
         [{}, { WCU_SETTINGS_JSON: JSON.stringify({ chatDefault: 'off' }) }],

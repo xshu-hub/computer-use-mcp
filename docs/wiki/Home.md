@@ -14,7 +14,7 @@
 
 - The MCP server provides operating guidance during initialization and in tool descriptions. Clients can work through tools alone.
 - [Architecture](architecture.md) covers native capture, UI Automation (UIA), OCR, worker lifecycle, parallel browser workspaces, local vision, learning, and action verification.
-- [MCP tools](mcp-tools.md) describes tool schemas, presets (`full` 26 / `lite` 12 / `lazy` 1 / `custom`), parameters, and examples. Check `tools/list` for the active tool definitions in your connection.
+- [MCP tools](mcp-tools.md) describes tool schemas, presets (`full` 28 / `lite` 12 / `lazy` 1 / `custom`), parameters, and examples. Check `tools/list` for the active tool definitions in your connection.
 - [App technology matrix](app-technology-matrix.md) compares Windows UI frameworks and recommends observation and interaction fallbacks.
 - [Safety](safety.md) explains approval gates, browser authorization, stop and failsafe controls, clipboard handling, and private-data boundaries.
 - [Windows platform model](windows-platform.md) summarizes Windows accessibility, capture, input, and authorization mechanics behind the server.

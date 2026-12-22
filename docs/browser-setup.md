@@ -10,7 +10,7 @@ Computer Use MCP 既可以启动专用浏览器，也可以通过 Computer Use M
 
 给每个任务使用独立的 `browserSession`。专用 Chromium 默认以 1600×900 的窗口启动。多个窗口可能重叠，可以手动调整位置和大小。
 
-使用独立模式时，进度浮窗按会话显示当前操作。“操作已空闲”表示暂时没有工具调用，客户端可能仍在整理答案。遇到“需要人工验证”，可以自行处理，或让助手跳过该来源。
+使用独立模式时，进度浮窗按会话显示当前操作。“操作已空闲”表示暂时没有工具调用，客户端可能仍在整理答案。要将某个可见标签页带到前台，可向 `activate_window` 传入 `browserTab` 和打开该页时使用的 `browserSession`。
 
 ## 选择浏览器
 
@@ -91,6 +91,8 @@ cu-mcp browser signins clear
 
 **更新已有扩展**　任务结束后，重新运行安装程序并选择原浏览器。在工具栏点击「应用扩展更新」，或在扩展管理页重新加载本地扩展。当前版本为 `0.1.5`。运行 `cu-mcp browser extension status` 可检查本地连接服务。
 
+授权标签页支持 `extract_table` 和 `evidence_bundle`。若出现 `BROWSER_EXTENSION_UPDATE_REQUIRED`，请更新本地扩展文件并在任务结束后重新加载。浏览器可能缓存同版本的旧后台脚本，服务会核对实际读表能力。读表沿用现有标签页授权。
+
 - 若扩展显示「等待本地服务连接」，请确认 MCP 客户端已启动服务且已开启「浏览器扩展」。运行 `cu-mcp browser extension status` 查看连接状态。若旧版连接程序持续显示 `waiting_for_server`，而服务已在监听，请在任务结束后到扩展管理页重新加载 Computer Use MCP。
 - 使用已解压的开发版时，若 Edge 重启后找不到扩展，请在同一个配置的 `edge://extensions/` 页面检查开发人员模式和扩展开关。仅通过启动参数加载的开发版在下次启动时可能被 Edge 停用。扩展标签页沿用该浏览器配置的 Cookie，已有标签页断连后仍需重新授权。
 - **WCU-ACL** 安装时，若当前账户拥有的默认目录 `%LOCALAPPDATA%\computer-use-mcp` 继承了其他用户组的只读权限，安装程序会在该目录内收紧权限并复查。它不会修改上级目录或自定义数据目录。若仍报错，请检查提示中的路径，确保使用当前账户专用的本地 NTFS 目录。显式共享、共享写入等情况需要自行处理。
@@ -107,7 +109,8 @@ cu-mcp browser signins clear
 | `BROWSER_PROFILE_BUSY` / `BROWSER_PROFILE_IN_USE` | 确认是否仍有其他任务或残留浏览器进程占用该配置；等待原任务正常退出或改用空闲目录，勿手工删除使用中的锁文件。 |
 | `BROWSER_VISIBILITY_CONFLICT` | 已运行的持久化专用浏览器处于另一种窗口可见模式。确认共享任务全部结束后，再切换 `browser.visible`。 |
 | `BROWSER_TAB_NOT_FOUND` / `BROWSER_ELEMENT_STALE` | 在同一连接和 `browserSession` 下重新调用 `list_windows` 获取标签页 ID；页面导航或刷新后重新观察页面获取新元素 ID。 |
-| `BROWSER_BUSY` / `BROWSER_SESSION_LIMIT_REACHED` / `BROWSER_TAB_LIMIT_REACHED` | 检查并发配额、未关闭的具名工作区、长批次或大量并发截图，优先释放已完成的工作区。 |
+| `BROWSER_SESSION_LIMIT_REACHED` | 同一连接默认允许 16 个具名工作区。满时自动回收空工作区并最多等待 2 秒。每个子任务复用自己的 `browserSession`，同一任务可打开多个标签页。确认整个任务结束且无需保留页面时，用 `close_window({browserSession})` 释放。回收会清除临时上下文中的登录态。 |
+| `BROWSER_BUSY` / `BROWSER_TAB_LIMIT_REACHED` | 检查长批次和标签页数量。浏览器调用名额不足时会短暂排队。每个具名工作区默认最多 8 个标签页，每个浏览器默认最多 32 个计入配额的标签页。 |
 | `COMPUTER_USE_STOPPED_BY_USER` | 本轮任务已被用户急停。停止继续操作，等用户明确要求恢复后再继续。 |
 
 ### 其他连接方式与环境注意

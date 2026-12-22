@@ -20,6 +20,8 @@
 
 ### 处理的数据
 
+`extract_table` 会向本地服务返回授权页面的表头和单元格文本，其中可能包含个人信息。`evidence_bundle` 还会把数据保存到本地数据目录下的 `evidence`，包括 CSV、原始 JSON、校验清单和未完成的分块。停止浏览器任务不会删除已写入的数据。分享前请检查文件内容。
+
 - **标签页发现**：扩展向本地服务报告浏览器类型、扩展版本和随机生成的配置标识。在允许读取页面内容之前，服务即可看到符合条件的标签页标题与地址；发现阶段会自动移除地址中的用户名、密码、查询字符串和片段，但标题和路径本身仍可能包含敏感信息。
 - **页面操作**：服务发送操作与参数后，扩展通过浏览器调试接口（`debugger`）及内置页面操作脚本返回结果，可能包含地址、页面文本、控件结构、表单内容、截图、导航和交互详情。结构化读取会过滤密码、验证码、银行卡等受保护字段，但无法遮盖页面其他区域或截图中的全部隐私内容。转发的网络请求通知仅含请求 ID 与资源类型，不包含请求正文、Cookie 和认证头。
 - **工作流录制**：单独授权后，示范录制会生成包含路由、选择器和动作类型的本地草稿，用户输入的值以参数或人工步骤代替。保存或分享草稿前，请务必核对控件名称、选择器和地址。
@@ -46,6 +48,8 @@
 This notice applies to the **Computer Use MCP** browser extension version `0.1.5`. See [browser setup](browser-setup.md) for installation, updates, and troubleshooting.
 
 ### Connection and tab access
+
+`extract_table` returns headers and cell text from authorized pages to the local service. Cells can contain personal information. `evidence_bundle` writes CSV, JSON, checksums and partial chunks under `evidence` in the local data directory. Stopping a task leaves written data in place. Review these files before sharing them.
 
 The extension connects a supported Chromium browser on Windows to the local Computer Use MCP service through the per-user native messaging host `com.wcu.computer_use`. The toolbar menu shows the control switch and connection status. When enabled, the extension can reconnect automatically after a browser or service restart.
 

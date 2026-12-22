@@ -122,7 +122,7 @@ async function measureWarmedCalls(serverPath, dataDir, count = 50) {
 
 // Keep individual samples so the 15% release budget can be audited offline.
 const baselineFile = new URL('./tool-baseline.json', import.meta.url);
-const presets = { full: 26, lite: 12, lazy: 1 };
+const presets = { full: 28, lite: 12, lazy: 1 };
 const hotBatches = 5;
 
 async function sampleTools({ coldRuns, warmRuns }) {

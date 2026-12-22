@@ -1,4 +1,4 @@
-import { ELEMENT_ID, USER_CONNECT, LIBRARY_TARGET, isVerificationPage } from './catalog.mjs';
+import { ELEMENT_ID, USER_CONNECT, LIBRARY_TARGET } from './catalog.mjs';
 export { BACKGROUND_FIRST, isBrowserCall, isBrowserElementId, isQuietCall } from './catalog.mjs';
 import { AGENT_NEW_TAB, BROWSER_NEW_TAB as NEW_TAB, BIDI_TAB_HINT, BrowserWorkspaces, browserElementId,
   browserTabListing, clipBrowserText as clip, isAgentBrowserKey, workspaceDirectory } from './browser-workspaces.mjs';
@@ -31,6 +31,8 @@ import { linuxPath } from './takeover.mjs';
 import { assertBrowserUrl, assertUpload, canonicalizeBrowserUrl, canonicalFileUrl, isBlockedRuntimeRequestUrl, browserChildEnv as browserEnv } from './policy.mjs';
 import { allowlistSharedProfileDirName, isUrlAllowedInSharedAllowlist, isUrlAllowedInSiteScope, matchSignInSite, mergeAuthorizedSiteHistory, parseSignInSitesEnv, safeDisplayHost, safeDisplayOrigin, shouldBlockSubresourceInSharedAllowlist, shouldBlockSubresourceInSiteScope, sitePolicyFingerprint, siteProfileDirName } from './browser-signin-policy.mjs';
 import { SITE_PROFILE_META_FILE } from './browser-signin-store.mjs';
+import { table as normalizeExtraction } from './structured-extraction.mjs';
+import { dispatchedMutation, recoveryFor } from './autonomy.mjs';
 // Browser lane: Chromium pages over the Chrome DevTools Protocol (CDP).
 // A page is read as an accessibility outline whose element ids act inside the
 // page itself, so a tab can be read and operated in the background: no desktop
@@ -428,9 +430,7 @@ async function hostKeptProfile(configFile) {
           const acquire = async () => {
             checkBrowserRequest(context);
             if (params.kind === 'call') {
-              if (views.inFlight >= Math.min(64, Math.max(1, params.limit || 16))) fail('BROWSER_BUSY', 'the browser call limit was reached');
-              views.inFlight++;
-              return () => { views.inFlight--; };
+              return views.calls.acquire(Math.min(64, Math.max(1, params.limit || 16)), context);
             }
             if (params.kind === 'screenshot') return views.screenshots.acquire(Math.min(8, Math.max(1, params.limit || 4)), context);
             if (params.kind === 'window') {
@@ -901,7 +901,7 @@ const EXTENSION_HINT = 'Browsers with source "extension" are the user\'s own, co
 
 export const NEW_TAB_ID = 'new-tab';
 export { AGENT_NEW_TAB };
-const READ_TAB_ACTIONS = new Set(['snapshot', 'tree', 'accessibility_tree', 'find', 'element_info', 'screenshot', 'wait_for']);
+const READ_TAB_ACTIONS = new Set(['snapshot', 'tree', 'accessibility_tree', 'find', 'element_info', 'screenshot', 'wait_for', 'extract_table']);
 // Said when a plain new-tab had to use the dedicated browser although the extension
 // has connected the user's own browser before (it is closed or paused now).
 const LOCAL_FALLBACK_NOTE = 'The user\'s own browser is not connected now, so this tab opened in the separate dedicated browser, which uses its own profile. Tell the user briefly. If they want to use their own browser, ask them to open it and check the extension connection before retrying.';
@@ -2099,6 +2099,127 @@ export class BrowserLane {
     if (env.WCU_BROWSER_EXTENSION_PIPE && !this.disabled) this.extensionReady = this.serveExtension();
   }
 
+  // Human assistance is scoped to the named browser workspace.  Keeping the
+  // lifecycle on BrowserWorkspaces makes requests survive individual calls and
+  // prevents one browserSession from acknowledging another one's page.
+  getAssistState(context, create = false) {
+    return this.workspaces.assistSnapshot(context, create);
+  }
+
+  assistState(context, create = false) {
+    return this.getAssistState(context, create);
+  }
+
+  getAssistLifecycle(context, create = false) {
+    return this.workspaces.assist(context, create);
+  }
+
+  assistEvents(context, create = false) {
+    return this.workspaces.assist(context, create)?.events() ?? [];
+  }
+
+  requestAssist(context, options = {}) {
+    if (!context.browserTab && options.metadata?.browserTab) context = { ...context, browserTab: options.metadata.browserTab };
+    const lifecycle = this.workspaces.assist(context, true);
+    const workspace = this.workspaces.workspace(context);
+    const reason = options.reason ?? 'manual_intervention';
+    const effectState = options.metadata?.effectState ?? (reason === 'dialog_pending' ? reason : 'unknown');
+    try {
+      return lifecycle.request({ ...options, reason, metadata: { workspace: this.workspaces.describe(workspace), ...options.metadata, effectState } });
+    } catch (error) {
+      if (error?.code === 'ASSIST_ALREADY_ACTIVE') return lifecycle.snapshot();
+      throw error;
+    }
+  }
+
+  completeAssist(context, requestId, options) {
+    const result = this.workspaces.assist(context, false)?.complete(requestId, options);
+    if (result?.invalidated?.observation) this.invalidateAssistObservation(context);
+    return result;
+  }
+
+  abortAssist(context, requestId, options) {
+    return this.workspaces.assist(context, false)?.abort(requestId, options);
+  }
+
+  interveneAssist(context, requestId, options) {
+    const result = this.workspaces.assist(context, false)?.intervene(requestId, options);
+    if (result) this.invalidateAssistObservation(context);
+    return result;
+  }
+
+  invalidateAssistObservation(context) {
+    const workspace = this.workspaces.workspace(context, false);
+    if (!workspace) return;
+    for (const [key, alias] of workspace.aliases) {
+      if (context.browserTab && context.browserTab !== alias) continue;
+      const tab = this.tabs.get(key) ?? this.findBidiTabByKey(key);
+      if (tab) {
+        recoveryFor(tab, workspace).invalidate();
+        workspace.outlines.delete(tab);
+      }
+    }
+  }
+
+  freshSyncAssist(context, requestId, options) {
+    return this.workspaces.assist(context, false)?.freshSync(requestId, options);
+  }
+
+  replanAssist(context, requestId, options) {
+    return this.workspaces.assist(context, false)?.replan(requestId, options);
+  }
+
+  assertAssistWriteAllowed(context, action, args = {}, tab) {
+    if (READ_TAB_ACTIONS.has(action) || action === 'locate' || !context?.connectionId || context.principal == null) return true;
+    const workspace = this.workspaces.workspace(context, false);
+    if (!workspace) return true;
+    const browserTab = tab ? this.workspaces.publicKey(tab, workspace) : context.browserTab ?? args.browserTab;
+    for (const lifecycle of [workspace.assist, workspace.tabAssists.get(browserTab)]) {
+      if (!lifecycle) continue;
+      const state = lifecycle.snapshot();
+      if (state.status === 'requested' || state.status === 'waiting') {
+        if (tab && this.recovery(tab).guards(state.requestId) && !lifecycle.needsRecovery()) continue;
+        if (state.reason === 'dialog_pending' && tab?.dialog && (action === 'keypress' ||
+            (action === 'type_text' && tab.dialog.type === 'prompt'))) continue;
+        lifecycle.assertCanReplayWrite(state.metadata?.effectState ?? 'unknown');
+      }
+      lifecycle.assertCanReplayWrite('applied');
+    }
+    return true;
+  }
+
+  recovery(tab) {
+    return recoveryFor(tab, this.workspaces.current?.workspace ?? this);
+  }
+
+  tabAssist(tab, request) {
+    const workspace = this.workspaces.current?.workspace;
+    if (!workspace) return;
+    const browserTab = this.workspaces.publicKey(tab, workspace);
+    const context = { ...request, browserTab };
+    return {
+      request: action => this.requestAssist(context, { reason: 'unknown', metadata: { browserTab, action } }).requestId,
+      reconciled: id => {
+        const state = this.assistState(context);
+        if (state.requestId === id && ['requested', 'waiting'].includes(state.status)) {
+          this.completeAssist(context, id, { manualChanged: false, outcome: 'field_verified' });
+        }
+      },
+      dialogHandled: () => {
+        for (const lifecycle of [workspace.assist, workspace.tabAssists.get(browserTab)]) {
+          const state = lifecycle?.snapshot();
+          if (state?.reason === 'dialog_pending' && ['requested', 'waiting'].includes(state.status)) {
+            lifecycle.complete(state.requestId, { manualChanged: false, outcome: 'dialog_handled' });
+          }
+        }
+      },
+      resolved: id => {
+        const state = this.assistState(context);
+        return state.requestId === id && state.status === 'completed' && state.planId && !state.recovery.required;
+      },
+    };
+  }
+
   isOwnPidAlive(pid, pidNs = this.pidNs) {
     return isLocalPidAlive(pid, pidNs, { ...this.wslOpts, currentNs: this.pidNs });
   }
@@ -2744,7 +2865,8 @@ export class BrowserLane {
             browser.librarySearch = extension.librarySearch === 1;
             browser.workflowRecording = extension.workflowRecording === 1;
             browser.workflowReplay = extension.workflowReplay === 1;
-            browser.extensionUpdatePending = EXTENSION_IDS.includes(extension.id) && (!browser.librarySearch || !browser.workflowRecording || !browser.workflowReplay);
+            browser.tableRead = extension.tableRead === 1;
+            browser.extensionUpdatePending = EXTENSION_IDS.includes(extension.id) && (!browser.librarySearch || !browser.workflowRecording || !browser.workflowReplay || !browser.tableRead);
             this.extensionLastHandshakeError = null;
             this.extensionStateChanged(browser);
             return this.pages(browser);
@@ -4170,6 +4292,7 @@ export class BrowserLane {
       return;
     }
     if (method === 'Browser.downloadProgress') {
+      this.workspaces.downloadProgress(browser, params);
       for (const tab of this.tabs.values()) {
         if (tab.browser !== browser) continue;
         const item = tab.downloads.find(download => download.guid === params.guid);
@@ -4512,13 +4635,21 @@ export class BrowserLane {
     let url = tab.url;
     if (personal(tab.browser) && !tab.opened) try { const parsed = new URL(url); parsed.search = ''; parsed.hash = ''; url = parsed.href; } catch {}
     return { id: tab.key, title: tab.title, url, browser: tab.browser.key,
+      tabOrigin: tab.opened ? 'created_tab' : tab.browser.source === 'agent' ? 'dedicated_tab' : 'existing_tab',
+      profileKind: personal(tab.browser) ? 'personal_profile' : tab.browser.source !== 'agent' ? 'external_profile' :
+        tab.browser.kept ? 'persistent_profile' : 'temporary_profile',
       ...(tab.browser.source === 'agent' ? { headless: Boolean(tab.browser.headless) } : {}) };
   }
 
   // The executor supplies a stable, authenticated connection and principal.
   // An exclusive executor can reuse the bound run and batchState callbacks.
   resolveWorkspace(context) {
-    return this.workspaces.describe(this.workspaces.workspace(context));
+    // Target resolution is a probe. Allocate only when the operation runs,
+    // so a probe cannot consume a slot or race admission of a parallel call.
+    const workspace = this.workspaces.workspace(context, false);
+    if (workspace) return this.workspaces.describe(workspace);
+    const { name } = this.workspaces.scope(context);
+    return Object.freeze({ name, named: name !== 'default' });
   }
 
   recordingSource(target, context) {
@@ -4566,12 +4697,12 @@ export class BrowserLane {
   }
 
   async runOnTarget(target, context, execute) {
-    return this.workspaces.run(context, call => {
+    return this.workspaces.run(context, async call => {
       const tab = this.workspaces.physicalTarget(target, call.workspace);
       if (target.kind === 'browser-bidi-tab' || tab.browser?.isBidi) {
         const request = this.workspaces.request();
         this.workspaces.assertLive(tab, request);
-        this.workspaces.admit(tab.browser);
+        await this.workspaces.admit(tab.browser);
         return tab.browser.bidiLane.runOnTab(tab, { mode: context.mode ?? target.mode ?? 'write', request }, async () => {
           this.workspaces.assertLive(tab, request);
           if (this.workspaces.revalidate && !tab.unpublished) {
@@ -5336,7 +5467,9 @@ export class BrowserLane {
     // A framed target still has to pass the hit test and its ancestor checks.
     try {
       const hit = await this.frames.hit(tab, backendNodeId, point, viewport);
-      if (!sameFrameNode(hit.backendNodeId, backendNodeId)) {
+      const hitIsTarget = Number.isInteger(backendNodeId) && hit.backendNodeId?.sessionId === tab.sessionId &&
+        hit.backendNodeId.backendNodeId === backendNodeId;
+      if (!hitIsTarget && !sameFrameNode(hit.backendNodeId, backendNodeId)) {
         const sameFrame = hit.backendNodeId?.frameId === backendNodeId?.frameId
           && hit.backendNodeId?.document === backendNodeId?.document
           && hit.backendNodeId?.sessionId === backendNodeId?.sessionId;
@@ -5364,7 +5497,10 @@ export class BrowserLane {
       }
     }
     // The covering element's id is offered for the next call.
-    if (covering) fail('BROWSER_ELEMENT_COVERED', `element ${this.idFor(tab, backendNodeId)} is covered by ${await this.describeNode(tab, covering)} [${this.idFor(tab, covering)}]; close or scroll past it first`);
+    if (covering) {
+      const coveringText = await this.describeNode(tab, covering);
+      fail('BROWSER_ELEMENT_COVERED', `element ${this.idFor(tab, backendNodeId)} is covered by ${coveringText} [${this.idFor(tab, covering)}]; close or scroll past it first`);
+    }
     return this.frames.rootPoint(tab,backendNodeId,point);
   }
 
@@ -6095,7 +6231,7 @@ export class BrowserLane {
   }
 
   async openNamedTab(physical, workspace, url, request, call, progress = {}) {
-    this.workspaces.admit(physical);
+    await this.workspaces.admit(physical);
     const binding = this.workspaceBinding(physical, workspace);
     await waitForBrowser(binding.ready, request);
     const browser = binding.browser;
@@ -6403,6 +6539,9 @@ export class BrowserLane {
   }
 
   async runBrowser(action, args, request) {
+    if (args.observationRef !== undefined && !ELEMENT_ID.test(args.elementId ?? '') && (!args.browserTab || args.elementId)) {
+      fail('BROWSER_OBSERVATION_STALE', 'An observation belongs to an existing browser tab.');
+    }
     const library = LIBRARY_TARGET.exec(args.elementId ?? '');
     if (library) {
       if (this.disabled || action !== 'set_value' || args.browserTab || ['windowTitle','processId','nativeWindowHandle','x','y'].some(key => args[key] !== undefined))
@@ -6445,8 +6584,11 @@ export class BrowserLane {
     const opener = NEW_TAB.exec(args.elementId ?? ''), browserKey = opener?.[1];
     const bidiTab = tabKey && !this.tabs.has(tabKey) ? this.findBidiTabByKey(tabKey) : null;
     if (bidiTab) {
-      this.workspaces.admit(bidiTab.browser);
-      return bidiTab.browser.bidiLane.run(action, args, request);
+      await this.workspaces.admit(bidiTab.browser);
+      return bidiTab.browser.bidiLane.run(action, args, request, {
+        recovery: this.recovery(bidiTab), assist: this.tabAssist(bidiTab, request),
+        guard: () => this.assertAssistWriteAllowed(request, action, args, bidiTab),
+      });
     }
     const useBidiForOpener = this.isBidiConfigured()
       && !this.tabs.has(tabKey)
@@ -6457,7 +6599,7 @@ export class BrowserLane {
     if (useBidiForOpener) {
       if (!workspace) {
         const bidi = await this.bidiBackend();
-        const result = await bidi.run(action, isAgentBrowserKey(browserKey) ? { ...args, elementId: NEW_TAB_ID } : args, request);
+        const result = await bidi.run(action, isAgentBrowserKey(browserKey) ? { ...args, elementId: NEW_TAB_ID } : args, request, { workspace: this });
         if (opener && !browserKey && result?.meta) Object.assign(result.meta, await this.localFallbackNote());
         return result;
       }
@@ -6469,13 +6611,14 @@ export class BrowserLane {
       const openViaBidi = async (forceDedicated = false) => {
         const binding = await this.ensureBidiBinding(workspace, request, { forceDedicated });
         const bidi = binding.lane;
-        this.workspaces.admit(bidi.browserAdapter);
+        await this.workspaces.admit(bidi.browserAdapter);
         const ticket = workspace.named ? this.workspaces.reserve(workspace, bidi.browserAdapter) : null;
         try {
           const result = await bidi.run(
             action,
             { ...args, elementId: NEW_TAB_ID },
             { ...request, bidiUserContext: binding.userContext, unpublished: true, closeOnOpenAbort: true },
+            { workspace },
           );
           const openedId = result?.meta?.opened?.id;
           const tab = openedId ? bidi.tabs.get(openedId) : null;
@@ -6541,7 +6684,7 @@ export class BrowserLane {
           if (tab.navigatingTo) return { meta: { ok: true, action, channel: 'browser', opened: this.describeTab(tab), background: true, ...fallback, ...this.slowNavigation(tab) } };
           const outline = await this.outline(tab, undefined, request);
           this.remember(tab, outline);
-          return this.page({ ok: true, action, opened: this.describeTab(tab), background: true, ...fallback }, `${this.header(tab)}\n${render(outline.lines)}`, outline);
+          return this.recovery(tab).publish(this.page({ ok: true, action, opened: this.describeTab(tab), background: true, ...fallback }, `${this.header(tab)}\n${render(outline.lines)}`, outline));
         });
         if (record) {
           checkBrowserRequest(request);
@@ -6562,15 +6705,37 @@ export class BrowserLane {
     if (match && args.browserTab && args.browserTab !== match[1]) fail('INVALID_ARGUMENTS', `elementId ${args.elementId} belongs to tab ${match[1]}, not ${args.browserTab}`);
     const tab = await this.findTab(tabKey, request);
     if (action === 'wait_for' && !this.workspaces.current?.target) {
-      return this.waitFor(tab, args, request, (sample, limited) => this.workspaces.runTarget(tab, { mode: 'read', context: limited }, async () => {
+      const recovery = this.recovery(tab);
+      recovery.validate(args.observationRef);
+      const result = await this.waitFor(tab, args, request, (sample, limited) => this.workspaces.runTarget(tab, { mode: 'read', context: limited }, async () => {
         await this.prepareTabCall(tab, args, limited, call, action);
+        recovery.validate(args.observationRef);
         return sample();
       }));
+      recovery.validate(args.observationRef);
+      return recovery.publish(result, args);
     }
     const native = this.nativeTabAction(tab, action, args);
     const mode = !native && READ_TAB_ACTIONS.has(action) ? 'read' : 'write';
     try {
-      return await this.workspaces.runTarget(tab, { mode, native, context: request }, () => this.runTab(tab, action, args, request, call, match, coordinates));
+      return await this.workspaces.runTarget(tab, { mode, native, context: request }, async () => {
+        await this.prepareTabCall(tab, args, request, call, action);
+        return this.recovery(tab).execute({
+          action, args, request, read: mode === 'read' || action === 'locate', assist: this.tabAssist(tab, request),
+          observe: async () => render((await this.outline(tab, 100, request)).lines),
+          verifyField: async () => {
+            const node = this.nodeFor(tab, Number(match?.[2]));
+            if (!node) return;
+            this.guardPage(tab, request);
+            await this.frames.validate(tab, node);
+            const object = await this.resolveElement(tab, node);
+            const kind = await this.call(tab, object, EDIT_KIND);
+            if (!['text', 'value', 'editable'].includes(kind)) return;
+            return this.call(tab, object, READ_VALUE);
+          },
+          run: () => this.runTab(tab, action, args, request, call, match, coordinates),
+        });
+      });
     } catch (error) {
       this.reclassifyIfBrowserDead(tab.browser, error, { tabKey: tab.key });
     }
@@ -6630,12 +6795,12 @@ export class BrowserLane {
     const skipGuardForRecovery = /:address$/.test(args.elementId ?? '')
       || (action === 'close_window' && tab.browser.source === 'agent');
     if (!skipGuardForRecovery) this.guardPage(tab, request);
+    this.assertAssistWriteAllowed(request, action, args, tab);
     await this.working(tab, call);
     checkBrowserRequest(request);
   }
 
   async runTab(tab, action, args, request, call, match, coordinates) {
-    await this.prepareTabCall(tab, args, request, call, action);
     // An open alert/confirm/prompt blocks the page: every other call would hang.
     if (tab.dialog) {
       if (action === 'locate') {
@@ -6652,10 +6817,6 @@ export class BrowserLane {
     if (address && action !== 'set_value') fail('INVALID_ARGUMENTS', `${args.elementId} is the tab address; use set_value with a web address to navigate`);
     if (tab.crashed && !address && action !== 'close_window') fail('BROWSER_TAB_CRASHED', `the page in tab ${tab.key} crashed; set_value ${tab.key}:address with its address loads it again, close_window closes the tab`);
     if (!match && !coordinates && ['click', 'double_click', 'move', 'focus', 'invoke', 'set_value', 'element_info'].includes(action)) fail('INVALID_ARGUMENTS', `${action} in a browser tab needs a page element id such as ${tab.key}:123 or explicit viewport coordinates where supported`);
-    if (!address && !tab.dialog && isVerificationPage(tab.title) &&
-        ['click', 'double_click', 'invoke', 'keypress', 'type_text', 'set_value'].includes(action)) {
-      fail('BROWSER_HUMAN_VERIFICATION_REQUIRED', 'Pause this page for human verification. Do not retry or switch to desktop input. Continue other tasks.');
-    }
     // From here on node is the DOM node behind the element id.
     if (node !== null) {
       node = this.nodeFor(tab, node);
@@ -6680,6 +6841,25 @@ export class BrowserLane {
       case 'find': return this.find(tab, args, request);
       case 'locate': return this.locate(tab, args, request);
       case 'wait_for': return this.waitFor(tab, args, request);
+      case 'extract_table': {
+        const { extractTableDom, tableDomArgs } = await import('./table-dom.mjs');
+        await this.frames.refresh(tab, request).catch(error => {
+          if (/^(?:WCU_|BROWSER_FRAME_LIMIT)/.test(error?.message ?? '')) throw error;
+        });
+        await this.checkLocation(tab, request);
+        const [selector, tableIndex, offset, limit] = tableDomArgs(args);
+        const extension = tab.browser.source === 'extension';
+        if (extension && !tab.browser.tableRead) fail('BROWSER_EXTENSION_UPDATE_REQUIRED', 'Reload the updated extension before reading tables on this tab.');
+        const evaluated = extension
+          ? await this.send(tab, 'WCU.readTable', { selector, tableIndex, offset, limit })
+          : await this.send(tab, 'Runtime.evaluate', { expression: `(${extractTableDom})(...${JSON.stringify([selector, tableIndex, offset, limit])})`, returnByValue: true });
+        if (evaluated?.exceptionDetails) fail('BROWSER_DOM_READ_FAILED', evaluated.exceptionDetails.text || 'The page DOM could not be read.');
+        await this.checkLocation(tab, request);
+        const rawExtraction = evaluated?.result?.value;
+        if (!rawExtraction || typeof rawExtraction !== 'object') fail('BROWSER_DOM_READ_FAILED', 'The page DOM returned no table data.');
+        const extraction = normalizeExtraction(rawExtraction);
+        return { meta: { ok: true, action, channel: 'browser', tab: this.describeTab(tab), extraction } };
+      }
       case 'element_info': {
         await this.frames.validate(tab, node);
         return this.elementInfo(tab, node);
@@ -6775,6 +6955,7 @@ export class BrowserLane {
     }
     try {
       checkBrowserRequest(request);
+      this.recovery(tab).validate(args.observationRef);
       switch (action) {
         case 'click': case 'double_click': case 'invoke': {
           const clickModifiers = action === 'click' && Array.isArray(args.modifiers) && args.modifiers.length ? args.modifiers : null;
@@ -6793,7 +6974,22 @@ export class BrowserLane {
             if (chosen) { Object.assign(detail, chosen); break; }
           }
           await this.refuseDisabled(tab, node, target, resolvedObj);
-          const point = await this.pointFor(tab, node, resolvedObj, true);
+          let point;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              point = await this.pointFor(tab, node, resolvedObj, true);
+              break;
+            } catch (error) {
+              if (attempt !== 0 || !String(error?.message ?? '').startsWith('BROWSER_ELEMENT_COVERED')) throw error;
+              await waitForBrowserEvent(60, request);
+              this.guardPage(tab, request);
+              this.recovery(tab).validate(args.observationRef);
+              if (document !== tab.document || tab.dialog) fail('BROWSER_ELEMENT_STALE', 'The target changed during the click readiness check. Read the page again.');
+              await this.frames.validate(tab, node);
+              resolvedObj = await this.resolveElement(tab, node);
+              await this.refuseDisabled(tab, node, target, resolvedObj);
+            }
+          }
           await this.pointAt(tab, point, true);
           await this.mouse(tab, point.x, point.y, action === 'invoke' ? 'left' : args.button, action === 'double_click' ? 2 : 1, modMask);
           break;
@@ -6853,12 +7049,12 @@ export class BrowserLane {
           // dialog; the action then ends at once and reports it.
           const write = pending => this.untilDialog(tab, pending);
           if (kind === 'select') {
-            const chosen = await write(this.call(tab, objectId, SELECT_OPTION, [args.value]));
+            const chosen = await write(dispatchedMutation(this.call(tab, objectId, SELECT_OPTION, [args.value])));
             if (chosen && !chosen.ok) fail(chosen.disabled ? 'BROWSER_OPTION_DISABLED' : 'BROWSER_OPTION_NOT_FOUND', chosen.disabled
               ? `option ${chosen.disabled.map(name => `'${clip(name, 60)}'`).join(', ')} is disabled; options: ${chosen.options.join(' | ')}`
               : `no option '${clip(args.value, 80)}'; options: ${chosen.options.join(' | ')}`);
           } else if (kind === 'value') {
-            await write(this.call(tab, objectId, SET_VALUE, [args.value.trim()]));
+            await write(dispatchedMutation(this.call(tab, objectId, SET_VALUE, [args.value.trim()])));
           } else if (kind === 'text' || kind === 'editable') {
             if (await write(this.send(tab, 'DOM.focus', { backendNodeId: node })) !== null) {
               if (this.showsIndicator(tab)) await this.pointAt(tab, await this.centerOf(tab, node));

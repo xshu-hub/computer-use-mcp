@@ -4,7 +4,10 @@
 // {0}, {1} are filled in order; an unknown language reads English.
 const zh = {
   browserTasks: '浏览器任务 {0}  ·  执行中 {1}', browserIdle: '操作已空闲', browserReady: '等待下一次操作',
-  browserClosed: '已关闭', browserBlocked: '需要人工验证', browserError: '操作受阻',
+  browserClosed: '已关闭', browserBlocked: '需要人工验证', browserError: '操作失败',
+  browserResourceWait: '等待浏览器资源', browserBusy: '浏览器资源忙', browserWorkspaceFull: '工作区名额已满',
+  browserTabsFull: '标签页数量已达上限', browserWrongWorkspace: '工作区不匹配', browserStale: '页面引用已失效',
+  browserMissingTab: '找不到标签页', browserCovered: '目标元素被遮挡',
   // Takeover banner.
   indicatorDefault: 'Computer Use MCP 正在使用你的电脑',
   stopHint: '{0} 停止',
@@ -90,7 +93,10 @@ const zh = {
 
 const en = {
   browserTasks: 'Browser tasks {0}  ·  Active {1}', browserIdle: 'Tools idle', browserReady: 'Awaiting next action',
-  browserClosed: 'Closed', browserBlocked: 'Human verification needed', browserError: 'Action blocked',
+  browserClosed: 'Closed', browserBlocked: 'Human verification needed', browserError: 'Action failed',
+  browserResourceWait: 'Waiting for browser resources', browserBusy: 'Browser resources busy', browserWorkspaceFull: 'Workspace limit reached',
+  browserTabsFull: 'Tab limit reached', browserWrongWorkspace: 'Workspace mismatch', browserStale: 'Page reference expired',
+  browserMissingTab: 'Tab not found', browserCovered: 'Target element covered',
   indicatorDefault: 'Computer Use MCP is using your computer',
   stopHint: '{0} to stop',
   headerWorking: 'Step {0} · {1}',
@@ -169,6 +175,9 @@ const en = {
 const ru = {
   browserTasks: 'Задачи {0}  ·  Активно {1}', browserIdle: 'Нет действий', browserReady: 'Ожидание действия',
   browserClosed: 'Закрыто', browserBlocked: 'Нужна проверка', browserError: 'Действие не удалось',
+  browserResourceWait: 'Ожидание ресурсов браузера', browserBusy: 'Ресурсы браузера заняты', browserWorkspaceFull: 'Достигнут лимит рабочих пространств',
+  browserTabsFull: 'Достигнут лимит вкладок', browserWrongWorkspace: 'Другое рабочее пространство', browserStale: 'Ссылка на объект устарела',
+  browserMissingTab: 'Вкладка не найдена', browserCovered: 'Элемент перекрыт',
   indicatorDefault: 'Computer Use MCP использует ваш компьютер',
   stopHint: '{0} — стоп',
   headerWorking: 'шаг {0} · {1}',
@@ -272,6 +281,17 @@ export function overlayLocale(tag) {
   return Object.hasOwn(OVERLAY_STRINGS, language) ? language : 'en';
 }
 export const overlayStrings = locale => OVERLAY_STRINGS[overlayLocale(locale)];
+// Only these states may cross the activity boundary. The existing Windows
+// helper renders the supplied label for states outside its built-in set.
+const taskWords = Object.freeze({
+  resource_wait: 'browserResourceWait', busy: 'browserBusy', workspace_full: 'browserWorkspaceFull',
+  tabs_full: 'browserTabsFull', workspace_mismatch: 'browserWrongWorkspace', stale: 'browserStale',
+  tab_missing: 'browserMissingTab', covered: 'browserCovered',
+});
+export const BROWSER_TASK_STATES = Object.freeze(['running', 'recent', 'blocked', 'closed', 'error', ...Object.keys(taskWords)]);
+export function browserTaskLabel(state, locale) {
+  return typeof state === 'string' && Object.hasOwn(taskWords, state) ? overlayStrings(locale)[taskWords[state]] : undefined;
+}
 // Without an explicit language, Node uses the operating system's regional format.
 export function systemLocale() {
   try { return Intl.DateTimeFormat().resolvedOptions().locale || 'en'; } catch { return 'en'; }

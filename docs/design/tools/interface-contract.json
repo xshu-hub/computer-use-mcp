@@ -39,9 +39,11 @@
       "screenshot",
       "wait_for",
       "close_window",
-      "move_window",
-      "batch",
-      "tools"
+       "move_window",
+       "batch",
+       "extract_table",
+       "evidence_bundle",
+       "tools"
     ],
     "lite": [
       "launch_app",
@@ -109,7 +111,8 @@
           "maxWidth": {"type": "integer", "minimum": 0, "maximum": 7680, "default": 1600},
           "maxDepth": {"type": "integer", "minimum": 0, "maximum": 12, "default": 5},
           "maxNodes": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 250},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -135,7 +138,8 @@
           "treeDeltaBase": {"type": "string", "pattern": "^(?:start|t[0-9a-f]{12})$"},
           "maxDepth": {"type": "integer", "minimum": 0, "maximum": 12, "default": 6},
           "maxNodes": {"type": "integer", "minimum": 1, "maximum": 3000, "default": 500},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -175,7 +179,8 @@
           "maxDepth": {"type": "integer", "minimum": 0, "maximum": 12, "default": 8},
           "maxNodes": {"type": "integer", "minimum": 1, "maximum": 5000, "default": 1200},
           "maxResults": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -197,7 +202,8 @@
           "detailLevel": {"type": "string", "enum": ["compact", "full"], "default": "compact"},
           "x": {"type": "integer"},
           "y": {"type": "integer"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -222,7 +228,8 @@
           "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
           "modifiers": {"type": "array", "items": {"type": "string", "enum": ["Control", "Shift", "Alt"]}, "maxItems": 3},
           "dispatch": {"type": "string", "enum": ["auto", "background", "foreground"], "default": "auto"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -246,7 +253,8 @@
           "y": {"type": "integer"},
           "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
           "dispatch": {"type": "string", "enum": ["auto", "background", "foreground"], "default": "auto"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -268,7 +276,8 @@
           "includeOffscreen": {"type": "boolean", "default": false},
           "x": {"type": "integer"},
           "y": {"type": "integer"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -297,7 +306,8 @@
             }
           },
           "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -321,7 +331,8 @@
           "y": {"type": "integer"},
           "deltaY": {"type": "integer", "default": 480},
           "deltaX": {"type": "integer", "default": 0},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -343,7 +354,8 @@
           "method": {"type": "string", "enum": ["auto", "clipboard", "sendinput", "background"], "default": "auto"},
           "focusMode": {"type": "string", "enum": ["preserve", "main"], "default": "preserve"},
           "restoreClipboard": {"type": "boolean", "default": true},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -371,7 +383,8 @@
           "intervalMs": {"type": "integer", "minimum": 0, "maximum": 500, "default": 60},
           "holdMs": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0},
           "dispatch": {"type": "string", "enum": ["foreground", "background"], "default": "foreground"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -391,7 +404,8 @@
           "activate": {"type": "boolean", "default": false},
           "viewMode": {"type": "string", "enum": ["control", "content", "raw"], "default": "control"},
           "includeOffscreen": {"type": "boolean", "default": false},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -413,7 +427,8 @@
           "includeOffscreen": {"type": "boolean", "default": false},
           "action": {"type": "string", "enum": ["default", "expand", "collapse", "scroll_into_view"], "default": "default"},
           "fallbackClick": {"type": "boolean", "default": true},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -437,7 +452,8 @@
           "value": {"type": "string"},
           "fallbackType": {"type": "boolean", "default": true},
           "restoreClipboard": {"type": "boolean", "default": true},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -454,7 +470,8 @@
           "nativeWindowHandle": {"type": "integer", "minimum": 1},
           "activate": {"type": "boolean", "default": false},
           "browserTab": {"type": "string"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -505,7 +522,8 @@
           "browserTab": {"type": "string"},
           "scope": {"type": "string", "enum": ["active_window", "desktop"], "default": "active_window"},
           "maxWidth": {"type": "integer", "minimum": 0, "maximum": 7680, "default": 1600},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -534,7 +552,8 @@
           "appear": {"type": "boolean", "default": true},
           "timeoutMs": {"type": "integer", "minimum": 100, "maximum": 60000, "default": 5000},
           "intervalMs": {"type": "integer", "minimum": 50, "maximum": 5000, "default": 250},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -551,7 +570,8 @@
           "nativeWindowHandle": {"type": "integer", "minimum": 1},
           "activate": {"type": "boolean", "default": false},
           "browserTab": {"type": "string"},
-          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
         }
       }
     },
@@ -683,6 +703,43 @@
         }
       }
     },
+    "extract_table": {
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["browserTab"],
+        "properties": {
+          "browserTab": {"type": "string"},
+          "selector": {"type": "string", "minLength": 1, "maxLength": 512, "default": "table"},
+          "tableIndex": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0},
+          "offset": {"type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1000},
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
+        }
+      }
+    },
+    "evidence_bundle": {
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["browserTab", "name"],
+        "properties": {
+          "browserTab": {"type": "string"},
+          "selector": {"type": "string", "minLength": 1, "maxLength": 512, "default": "table"},
+          "tableIndex": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 0},
+          "offset": {"type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 1000},
+          "checkpoint": {"type": "string", "minLength": 1, "maxLength": 512},
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "metadata": {"type": "object", "additionalProperties": true},
+          "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
+        }
+      }
+    },
     "tools": {
       "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
       "inputSchema": {
@@ -690,7 +747,7 @@
         "additionalProperties": false,
         "properties": {
           "operation": {"type": "string", "enum": ["list", "describe", "enable", "disable", "reset"], "default": "list"},
-          "names": {"type": "array", "maxItems": 26, "items": {"type": "string"}}
+          "names": {"type": "array", "maxItems": 28, "items": {"type": "string"}}
         }
       }
     }
@@ -821,9 +878,11 @@
     },
     {"name": "close_window", "uiOrder": 4, "group": "windows", "input": true, "browserCapable": true},
     {"name": "move_window", "uiOrder": 3, "group": "windows", "input": true, "desktopOnly": true},
-    {"name": "launch_app", "uiOrder": 0, "group": "windows", "lite": true, "quiet": "launch", "desktopOnly": true},
-    {"name": "batch", "uiOrder": 0, "group": "other", "lite": true, "browserCapable": true},
-    {"name": "tools", "uiOrder": 3, "group": "other", "lite": true, "management": true}
+     {"name": "launch_app", "uiOrder": 0, "group": "windows", "lite": true, "quiet": "launch", "desktopOnly": true},
+     {"name": "batch", "uiOrder": 0, "group": "other", "lite": true, "browserCapable": true},
+     {"name": "tools", "uiOrder": 3, "group": "other", "lite": true, "management": true},
+     {"name": "extract_table", "uiOrder": 7, "group": "observe", "readOnly": true, "quiet": "read", "interruptible": true, "browserCapable": true},
+     {"name": "evidence_bundle", "uiOrder": 8, "group": "observe", "quiet": "read", "interruptible": true, "browserCapable": true}
   ],
   "paths": {
     "computerUseEnabled": "computerUseEnabled",
@@ -954,7 +1013,9 @@
         "move_window",
         "launch_app",
         "batch",
-        "tools"
+        "tools",
+        "extract_table",
+        "evidence_bundle"
       ]
     },
     "indicatorEnabled": {"draft": true, "type": "boolean", "default": true},
@@ -1192,7 +1253,9 @@
         "move_window",
         "launch_app",
         "batch",
-        "tools"
+        "tools",
+        "extract_table",
+        "evidence_bundle"
       ],
       "legacyKey": "enabledTools"
     },
@@ -1269,7 +1332,7 @@
       "allowEmpty": true
     },
     "concurrency.defaultBrowserSession": {"path": "concurrency.defaultBrowserSession", "type": "browserSession", "default": "", "allowEmpty": true},
-    "concurrency.maxBrowserSessions": {"path": "concurrency.maxBrowserSessions", "type": "integer", "min": 1, "max": 32, "default": 8},
+    "concurrency.maxBrowserSessions": {"path": "concurrency.maxBrowserSessions", "type": "integer", "min": 1, "max": 32, "default": 16},
     "concurrency.namedBrowserVisibility": {"path": "concurrency.namedBrowserVisibility", "type": "enum", "values": ["headless", "inherit"], "default": "inherit"},
     "concurrency.signInPolicy": {"path": "concurrency.signInPolicy", "type": "enum", "values": ["share_tabs", "ephemeral_context"], "default": "share_tabs"},
     "concurrency.desktopContentionMode": {
@@ -1289,7 +1352,7 @@
       "workMode": "direct",
       "concurrency": {
         "defaultBrowserSession": "",
-        "maxBrowserSessions": 8,
+        "maxBrowserSessions": 16,
         "namedBrowserVisibility": "inherit",
         "signInPolicy": "share_tabs",
         "desktopContentionMode": "smart_queue"
@@ -1324,7 +1387,9 @@
           "move_window",
           "launch_app",
           "batch",
-          "tools"
+          "tools",
+          "extract_table",
+          "evidence_bundle"
         ]
       },
       "browser": {"enabled": true, "visible": true, "signInMode": "all", "signInIsolation": "isolated"},
@@ -1493,6 +1558,8 @@
     "WCU_PRIV_MODE",
     "WCU_PRIV_TARGET",
     "WCU_PRIV_VERIFY_PARENT",
+    "WCU_RUN_DOMAIN_METADATA",
+    "WCU_RUN_EVENTS_FILE",
     "WCU_RUN_LIVE_DESKTOP",
     "WCU_TEST_DIRECT_ADAPTER",
     "WCU_TEST_LEGACY_BACKEND",

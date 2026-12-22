@@ -44,8 +44,8 @@ try {
     assert.equal(init.serverInfo.version, version);
     assert.equal(init.capabilities.tools.listChanged, true);
     const { tools } = await client.request('tools/list');
-    assert.equal(tools.length, 26);
-    assert.equal(new Set(tools.map(tool => tool.name)).size, 26);
+    assert.equal(tools.length, 28);
+    assert.equal(new Set(tools.map(tool => tool.name)).size, 28);
     assert.ok(tools.every(tool => !['plan', 'task'].some(key => Object.hasOwn(tool.inputSchema.properties, key))));
     const { resources } = await client.request('resources/list');
     assert.equal(resources.filter(resource => resource.uri.startsWith('computer-use-mcp://wiki/')).length, 6);

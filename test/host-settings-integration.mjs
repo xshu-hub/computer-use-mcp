@@ -23,7 +23,7 @@ try {
   const notifications = [];
   let failOnce = false;
   const initial = loadStartup({ argv: ['--config', cfgFile], env: { WCU_DATA_DIR: scratch } });
-  assert.equal(enabledToolsForSettings(initial.config).length, 26);
+  assert.equal(enabledToolsForSettings(initial.config).length, 28);
 
   const watcher = createConfigWatcher({
     configFile: cfgFile,
@@ -70,12 +70,12 @@ try {
     setConfigValue(cfgFile, 'browser.enabled', true);
     await watcher.reloadFromDisk().promise;
     assert.equal(notifications.at(-1).tools.includes('launch_app'), false);
-    assert.equal(notifications.at(-1).tools.length, 23);
+    assert.equal(notifications.at(-1).tools.length, 25);
 
     setConfigValue(cfgFile, 'computerUseEnabled', true);
     setConfigValue(cfgFile, 'browser.enabled', false);
     await watcher.reloadFromDisk().promise;
-    assert.equal(notifications.at(-1).tools.length, 26);
+    assert.deepEqual(notifications.at(-1).tools, TOOL_NAMES.filter(name => !['extract_table', 'evidence_bundle'].includes(name)));
 
     // 4. Validation rejects invalid updates while leaving persisted config intact
     const beforeInvalid = readFileSync(cfgFile, 'utf8');

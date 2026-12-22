@@ -152,7 +152,7 @@ export function capabilityMetrics(report, { negatives = false } = {}) {
     return { negativeCases };
   }
   const required = {
-    covered: 304, total: 304, tools: 26, browserSessionTools: 20, settings: 43,
+    covered: 306, total: 306, tools: 28, browserSessionTools: 22, settings: 43,
     configPaths: 75, concurrencyOverrides: 6, startupModes: 10,
   };
   for (const [name, expected] of Object.entries(required)) {

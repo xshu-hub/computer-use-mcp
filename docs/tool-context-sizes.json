@@ -4,46 +4,46 @@
   "modes": [
     {
       "mode": "full",
-      "tools": 26,
-      "utf16CodeUnits": 37848,
-      "utf8Bytes": 37862,
-      "instructionsUtf16CodeUnits": 5582
+      "tools": 28,
+      "utf16CodeUnits": 38668,
+      "utf8Bytes": 38682,
+      "instructionsUtf16CodeUnits": 5734
     },
     {
       "mode": "lite",
       "tools": 12,
-      "utf16CodeUnits": 18923,
-      "utf8Bytes": 18935,
-      "instructionsUtf16CodeUnits": 4123
+      "utf16CodeUnits": 18341,
+      "utf8Bytes": 18353,
+      "instructionsUtf16CodeUnits": 4318
     },
     {
       "mode": "lazy",
       "tools": 1,
       "utf16CodeUnits": 705,
       "utf8Bytes": 705,
-      "instructionsUtf16CodeUnits": 6029
+      "instructionsUtf16CodeUnits": 6181
     }
   ],
   "componentModes": [
     {
       "mode": "browserOnly",
-      "tools": 23,
-      "utf16CodeUnits": 16439,
-      "utf8Bytes": 16451,
-      "instructionsUtf16CodeUnits": 3915
+      "tools": 25,
+      "utf16CodeUnits": 19115,
+      "utf8Bytes": 19127,
+      "instructionsUtf16CodeUnits": 4067
     },
     {
       "mode": "browserOnlyLazy",
       "tools": 1,
       "utf16CodeUnits": 703,
       "utf8Bytes": 703,
-      "instructionsUtf16CodeUnits": 4276
+      "instructionsUtf16CodeUnits": 4428
     },
     {
       "mode": "desktopOnly",
       "tools": 26,
-      "utf16CodeUnits": 31895,
-      "utf8Bytes": 31907,
+      "utf16CodeUnits": 29975,
+      "utf8Bytes": 29987,
       "instructionsUtf16CodeUnits": 2033
     },
     {

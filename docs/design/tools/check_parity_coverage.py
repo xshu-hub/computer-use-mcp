@@ -18,7 +18,7 @@ SESSION_TOOLS = {
     "snapshot", "accessibility_tree", "list_windows", "find", "element_info",
     "click", "double_click", "move", "drag", "scroll", "type_text", "keypress",
     "focus", "invoke", "set_value", "activate_window", "screenshot", "wait_for",
-    "close_window", "batch",
+    "close_window", "batch", "extract_table", "evidence_bundle",
 }
 SESSION_SCHEMA = {
     "type": "string", "minLength": 1, "maxLength": 64,
@@ -33,13 +33,13 @@ PROFILES = {
 EXPECTED_IDS = {
     f"{family}-{n:03}"
     for family, indices in {
-        "C": [*range(1, 139), *range(149, 189), 190, 191],
+        "C": [*range(1, 139), *range(149, 189), 190, 191, 192, 193],
         "CFG": [1, 3, *range(5, 9), *range(13, 25), *range(26, 45), 46, 48, 51, 52, 55, 56],
         "ENV": [*range(1, 28), *range(33, 80), *range(87, 93), 94],
     }.items()
     for n in indices
 }
-TOOL_IDS = [f"C-{n:03}" for n in range(1, 27)]
+TOOL_IDS = [*(f"C-{n:03}" for n in range(1, 26)), "C-026", "C-192", "C-193"]
 
 
 def require(condition, reason):
@@ -189,7 +189,7 @@ def check_runtime(actual, contract, check_scope=True):
 def check_contract(contract):
     compare(contract["version"], 1, "contract version")
     names = [action["name"] for action in contract["actions"]]
-    require(len(names) == len(set(names)) == 26, "expected 26 distinct actions")
+    require(len(names) == len(set(names)) == 28, "expected 28 distinct actions")
     check_keys(contract["tools"], names, "tools")
     check_keys(contract["profiles"]["full"], names, "full tool profile")
     for name, tool in contract["tools"].items():

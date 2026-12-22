@@ -53,7 +53,7 @@ globalThis.wcuPopupUpdate = (() => {
     // reloads. Only the updated worker advertises the operation policy.
     if (state.tabPolicy !== undefined && state.tabPolicy !== 2) return null;
     if (state.version === onDisk.version && capabilityValid &&
-        (onDisk.version !== '0.1.5' || typeof state.scope?.mode === 'string') &&
+        (onDisk.version !== '0.1.5' || (typeof state.scope?.mode === 'string' && state.tableRead === 1)) &&
         (['0.1.1', '0.1.2'].includes(onDisk.version) || state.tabPolicy === 2)) return 'current';
     const access = await api.runtime.sendMessage({ type: 'tab-access-status' });
     if (typeof access?.pending !== 'boolean') return null;

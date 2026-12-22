@@ -67,8 +67,8 @@ function check(schema, value, key) {
 }
 
 const validated = await withClient({ config: { computerUseEnabled: true, learning: { mode: 'auto' } } }, async ({ tools, instructions }) => {
-  assert.equal(tools.length, 26);
-  assert.equal(tools.filter(t => t.inputSchema.properties.browserSession).length, 20);
+  assert.equal(tools.length, 28);
+  assert.equal(tools.filter(t => t.inputSchema.properties.browserSession).length, 22);
   assert.match(instructions, /browserSession/);
   assert.match(instructions, /agent:new-tab/);
   assert.match(instructions, /without Resources or Prompts/);
@@ -119,6 +119,17 @@ const executed = await withSite(site => withClient({}, async ({ call, reject }) 
   assert.match(await read(), /Saved Sample/);
   assert.equal(site.submissions.get('direct/'), 1);
   await reject(/BROWSER_SESSION_MISMATCH/, 'accessibility_tree', 'wrong', { browserTab: tab });
+  await reject(/BROWSER_SESSION_MISMATCH/, 'accessibility_tree', 'default', { browserTab: tab }, true);
+  const inferred = await call('accessibility_tree', undefined, { browserTab: tab });
+  assert.equal(inferred.meta.browserSession, session);
+  assert.match(inferred.page, /Saved Sample/);
+  const inferredInput = element(inferred.page, /Test entry/);
+  await call('set_value', undefined, { elementId: inferredInput, value: 'Inferred' });
+  assert.match(await read(), /Inferred/);
+  const batch = await call('batch', undefined, { browserTab: tab,
+    steps: [{ action: 'set_value', arguments: { elementId: inferredInput, value: 'BatchInferred' } }] });
+  assert.equal(batch.meta.ok, true);
+  assert.match(await read(), /BatchInferred/);
   await reject(/INVALID_ARGUMENTS/, 'batch', session, { browserTab: tab,
     steps: [{ action: 'wait', arguments: { milliseconds: 1, browserSession: session } }] });
   await call('set_value', session, { elementId: tab + ':address', value: site.url + '/form/next' });

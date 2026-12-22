@@ -1,6 +1,6 @@
 # Firefox 系浏览器自动化（实验性）
 
-[浏览器选择与排障](browser-setup.md) · [设置指南](computer-use-settings.md) · [工具目录](wiki/mcp-tools.md)
+[浏览器选择与排障](browser-setup.md) · [设置指南](computer-use-settings.md) · [工具目录](wiki/mcp-tools.md) · [Firefox capability matrix](wiki/firefox-capabilities.md)
 
 当显式选择 Firefox 系浏览器时，Computer Use MCP 通过 WebDriver BiDi 后端进行控制；Chrome 与 Edge 继续使用 CDP。默认选项 `browser.app="default"` 不会自动切换到 Firefox。
 
@@ -64,6 +64,34 @@
   - 受管临时实例会尝试使用 `browser.createUserContext` 隔离工作区存储；不支持时回退为独立进程。
   - 即使退化到单会话队列，独立的 `wait_for` 仍会在轮询间隙释放队列；同一标签页上的 `batch` 在执行期间持续持有队列。
   - 键盘与指针动作（`input.performActions` 与 `input.releaseActions`）始终在会话级串行队列中执行。
+
+### Capability / degraded matrix
+
+`health` 的 `concurrency.capabilityMatrix` 是启动探测后的机器可读矩阵；每项
+都有 `status`：
+
+- `verified`：已由当前 BiDi 会话的只读探针或无副作用往返验证，不代表其他
+  Firefox 版本或外部控制器也具备该能力。
+- `unsupported`：端点明确拒绝该能力，或该操作在 Firefox 上有意不提供；必须
+  使用同一项的 `fallback`，不得猜测成功。例如 `userContextIsolation` 不支持
+  时，受管临时实例回退到独立进程；外部端点则保持共享会话并报告限制。
+- `degraded`：能力可用性未达到安全并发条件（例如输入释放隔离未验证），服务
+  采用更保守的会话级串行队列或要求再次观察页面。
+- `unknown`：会话尚未完成探测；在状态变成 `verified` 前按 `fallback` 处理。
+
+矩阵同时列出顶层 `verified`、`degraded`、`unsupported` 和 `safeFallbacks`，方便
+健康检查或 UI 直接展示。关键安全降级是：
+
+1. 未通过并发探针时，页面操作按会话串行，不并发重放命令。
+2. `input.performActions` 后始终在同一会话发送 `input.releaseActions`，未验证按标签
+   隔离时不放宽队列。
+3. 不支持 `browser.createUserContext` 时，只对受管临时浏览器使用独立进程回退；
+   对配置的外部端点不关闭、不接管对方浏览器，保留共享会话提示。
+4. 可见 Firefox 启动保持 `unsupported`，避免 Windows 键盘焦点抢占；需要可见窗口
+   时选择 Chromium。
+
+矩阵的纯函数定义位于 `mcp/firefox-capabilities.mjs`，离线契约测试为
+`node test/firefox-capabilities.mjs`；这组测试不启动浏览器。
 
 ## 启动故障排查
 

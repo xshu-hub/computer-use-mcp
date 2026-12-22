@@ -149,7 +149,22 @@ const exercise = transport => withSite(async site => {
   assert.equal(serial.peak, 1);
   assert.equal(serial.timeout, true);
 
-  const ephemeral = await withClient({ transport }, async (agent, { downloads }) => {
+  if (transport === 'stdio') {
+    await withClient({ transport }, async agent => {
+      const names = Array.from({ length: 16 }, (_, i) => 'default-limit-' + i);
+      const barrier = site.barrier(names);
+      const ids = await Promise.all(names.map(name => agent.open(name, barrier.url(name))));
+      assert.equal(new Set(ids).size, names.length);
+      assert.deepEqual(barrier.measure(), { tasks: 16, distinct: 16, peak: 16, timeout: false, pending: 0 });
+      const typo = ids[0].slice(0, 9) + '834' + ids[0].slice(9);
+      await agent.reject(/BROWSER_TAB_NOT_FOUND|INVALID_ARGUMENTS/, 'snapshot', null, { browserTab: typo });
+      await Promise.all(names.map(name => agent.call('close_window', name)));
+      console.error('Verified default session capacity ' + JSON.stringify(barrier.measure()));
+    });
+  }
+
+  // Keep the historical quota explicit so a higher default cannot mask leaks.
+  const ephemeral = await withClient({ transport, config: { concurrency: { maxBrowserSessions: 8 } } }, async (agent, { downloads }) => {
     const rounds = [];
     let last;
     for (const count of [1, 4, 8]) {
@@ -167,8 +182,11 @@ const exercise = transport => withSite(async site => {
       elementId: 'agent:new-tab', value: site.url + '/check/overflow/blocked',
     });
     assert.equal(site.visits.has('overflow/blocked'), false);
-    await agent.call('close_window', first.name);
-    const ninth = await agent.open('ninth', site.url + '/check/overflow/accepted');
+    const waiting = agent.open('ninth', site.url + '/check/overflow/accepted');
+    await delay(100);
+    assert.equal(site.visits.has('overflow/accepted'), false);
+    await agent.call('close_window', first.name, { browserTab: first.browserTab });
+    const ninth = await waiting;
     assert.deepEqual(await agent.tabs('ninth'), [ninth]);
     assert.equal(site.visits.get('overflow/accepted'), 1);
     assert.equal(site.visits.has('overflow/blocked'), false);
@@ -179,7 +197,15 @@ const exercise = transport => withSite(async site => {
     assert.notEqual(replacement, first.browserTab);
     await agent.reject(/BROWSER_TAB_NOT_FOUND|BROWSER_SESSION_MISMATCH/, 'snapshot', first.name, { browserTab: first.browserTab });
     await agent.reject(/BROWSER_TAB_NOT_FOUND|BROWSER_SESSION_MISMATCH|STALE/, 'element_info', first.name, { elementId: first.input });
-    await Promise.all(entries.map(e => agent.call('close_window', e.name)));
+    await Promise.all(entries.map(e => agent.call('close_window', e.name, { browserTab: e === first ? replacement : e.browserTab })));
+    await Promise.all(entries.map(async e => assert.deepEqual(await agent.tabs(e.name), [])));
+    // Model-free reproduction of OpenCode closing tabs but not workspaces.
+    const next = entries.map((_, index) => 'subagent-' + index);
+    const barrier = site.barrier(next);
+    const ids = await Promise.all(next.map(name => agent.open(name, barrier.url(name))));
+    assert.equal(new Set(ids).size, next.length);
+    assert.equal(barrier.peak, next.length);
+    await Promise.all(next.map(name => agent.call('close_window', name)));
     const unnamed = await agent.open(null, site.url + '/default/unnamed');
     const named = await agent.open('via-meta', site.url + '/meta/named', true);
     assert.deepEqual(await agent.tabs(null), [unnamed]);
@@ -189,7 +215,7 @@ const exercise = transport => withSite(async site => {
     await agent.call('close_window', 'via-meta');
     assert.deepEqual(await agent.tabs(null), []);
     return { rounds, sameTabPeak, cancelled: 1, isolatedDownloads: 2, limitRejected: true,
-      slotReused: true, oldReferencesRejected: true, remainingTabs: 0 };
+      slotReused: true, tabOnlyReclaims: next.length, oldReferencesRejected: true, remainingTabs: 0 };
   });
   const kept = await withClient({ transport, keep: true }, async ({ open, call, tabs }) => {
     const a = await open('keeper', site.url + '/login/kept/one');

@@ -883,7 +883,9 @@ export function projectConfigToEnv(config, {
   if (runtime.backgroundFile) out.WCU_BACKGROUND_FILE = runtime.backgroundFile;
   if (runtime.approvalSecret) out.WCU_APPROVAL_SECRET = runtime.approvalSecret;
   if (runtime.approvalLedger) out.WCU_APPROVAL_LEDGER = runtime.approvalLedger;
-  if (runtime.hostPorts?.length) out.WCU_HOST_PORTS = runtime.hostPorts.join('|');
+  const inheritedHostPorts = String(env.WCU_HOST_PORTS ?? '').split('|').map(value => value.trim()).filter(Boolean);
+  const projectedHostPorts = [...new Set([...(runtime.hostPorts ?? []).map(String), ...inheritedHostPorts])];
+  if (projectedHostPorts.length) out.WCU_HOST_PORTS = projectedHostPorts.join('|');
   if (runtime.hostPortFile) out.WCU_HOST_PORT_FILE = runtime.hostPortFile;
   if (runtime.userTabsFile) out.WCU_USER_TABS_FILE = runtime.userTabsFile;
   if (configNotices.length) out.WCU_ADAPTER_NOTICES = JSON.stringify(configNotices);

@@ -42,6 +42,8 @@ export function createRequestContextFactory({
       componentOverrides: { computerUse: binding.computerUse, browser: binding.browser },
       clientCapabilities, approvalInput,
       browserSession: authenticated ? null : undefined,
+      // An explicit 'default' normalizes to null, but still pins this request.
+      browserSessionBound: binding.browserSession !== undefined || Boolean(meta && Object.hasOwn(meta, BROWSER_SESSION_META)),
       resolveBrowserSession(args, acceptsBrowserSession) {
         const explicit = acceptsBrowserSession && Object.hasOwn(args, 'browserSession')
           ? validateBrowserSession(args.browserSession) : undefined;

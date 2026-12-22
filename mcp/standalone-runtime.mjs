@@ -240,6 +240,7 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
 
   const browser = new Proxy({}, { get(_target, method) {
     if (method === 'closeConnection') return context => getLoadedBrowser()?.closeConnection(context);
+    if (method === 'sessionForReference') return (context, key) => getLoadedBrowser()?.workspaces?.sessionForReference?.(context, key);
     if (method === 'workflowLane') return async context => {
       const lane = await getBrowser();
       return new Proxy(lane, { get(target, key) {
@@ -263,6 +264,9 @@ export function createStandaloneRuntime({ startup, readStartup, powershell, getB
         await app.drainTurn(turnId);
         const current = turnScopes.get(turnId);
         if (!hostOutcome) activityOutcome = current?.activityOutcome;
+        // The activity overlay aggregates workspaces. Its final call cannot
+        // determine the outcome of another concurrent browserSession.
+        app.finishRunTurn?.(turnId, hostOutcome);
         for (const scope of current?.scopes.values() ?? []) {
           const key = JSON.stringify([scope.scopeKey, scope.turn]);
           const nextSurface = hostOutcome === 'done' && !current.interleaved ? scope.nextSurface : undefined;

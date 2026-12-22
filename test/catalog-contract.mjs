@@ -9,8 +9,8 @@ assert.equal(isHostTool('mcp__other__click'), false);
 assert.equal(isHostTool('not_a_tool'), false);
 assert.equal(isDesktopTool('tools'), false);
 assert.equal(isDesktopTool('health'), false);
-assert.equal(TOOL_NAMES.length,26);assert.equal(new Set(TOOL_NAMES).size,26);assert.equal(LITE_TOOL_NAMES.length,12);
-assert.equal(DESKTOP_ONLY_TOOLS.size,3);assert.equal(BROWSER_CAPABLE_TOOLS.size,22);
+assert.equal(TOOL_NAMES.length,28);assert.equal(new Set(TOOL_NAMES).size,28);assert.equal(LITE_TOOL_NAMES.length,12);
+assert.equal(DESKTOP_ONLY_TOOLS.size,3);assert.equal(BROWSER_CAPABLE_TOOLS.size,24);
 assert.equal(isToolAvailableForComponents('launch_app',{computerUseEnabled:false,browserEnabled:true}),false);
 assert.equal(isToolAvailableForComponents('set_value',{computerUseEnabled:false,browserEnabled:true}),true);
 assert.equal(isToolAvailableForComponents('set_value',{computerUseEnabled:false,browserEnabled:false}),false);
@@ -32,8 +32,16 @@ for(const mode of ['full','lite']){
  const env={...process.env,NODE_ENV:'test',WCU_TEST_NO_TAKEOVER:'1',WCU_TOOL_MODE:mode};delete env.WCU_ENABLED_TOOLS;
  const client=new McpTestClient(process.execPath,[path.resolve(import.meta.dirname,'../mcp/server.mjs')],{env});
  try{
-  await client.init();const {tools}=await client.request('tools/list');
-  assert.deepEqual(tools.map(x=>x.name).sort(),[...(mode==='full'?TOOL_NAMES:LITE_TOOL_NAMES)].sort());
+   await client.init();const {tools}=await client.request('tools/list');
+   assert.deepEqual(tools.map(x=>x.name).sort(),[...(mode==='full'?TOOL_NAMES:LITE_TOOL_NAMES)].sort());
+   if (mode === 'full') {
+    const extract = tools.find(tool => tool.name === 'extract_table');
+    const bundle = tools.find(tool => tool.name === 'evidence_bundle');
+    assert.deepEqual(extract.inputSchema.required, ['browserTab']);
+    assert.deepEqual(bundle.inputSchema.required, ['browserTab', 'name']);
+    assert.equal(extract.inputSchema.additionalProperties, false);
+    assert.equal(bundle.inputSchema.additionalProperties, false);
+   }
   // Neither obsolete names nor client display labels are wire aliases.
   for (const invalid of ['windows_computer_use_health', 'cu-mcp.health', 'mcp__cu-mcp__health']) {
    const result = await client.call(invalid, {});
@@ -46,4 +54,4 @@ for(const mode of ['full','lite']){
   }
  }finally{client.close()}
 }
-console.log(JSON.stringify({passed:true,tools:26,lite:12,oneActionCatalog:true,nativeActionParity:true,annotations:true,classificationCases:cases.length}));
+console.log(JSON.stringify({passed:true,tools:28,lite:12,oneActionCatalog:true,nativeActionParity:true,annotations:true,classificationCases:cases.length}));

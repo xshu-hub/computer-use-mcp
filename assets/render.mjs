@@ -78,6 +78,7 @@ const sources = [
   ...files.filter(name => /\.(?:svg|css|html|m?js)$/.test(name)),
   'screenshots.json', 'client/strings/en.json', 'client/strings/zh.json',
   'mcp/management-ui.mjs', 'mcp/management-library.mjs', 'mcp/management-controls.mjs', 'mcp/management-theme.mjs',
+  'mcp/management-run-center.mjs',
   'mcp/overlay-strings.mjs', 'mcp/settings-schema.mjs', 'mcp/settings.mjs',
 ].sort();
 // The isolated page and management UI must work without external assets.

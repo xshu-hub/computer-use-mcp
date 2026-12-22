@@ -406,7 +406,7 @@ try {
       assert.equal(foreignSess.status, 404);
       assert.equal(unknownSess.text, foreignSess.text);
 
-      // tools/list returns 26 tools, health includes startup.configNotices (getConfigNotices wiring)
+      // tools/list returns 28 tools, health includes startup.configNotices (getConfigNotices wiring)
       const listRes = await rawRequest({
         port: listener.port,
         headers: { host: `127.0.0.1:${listener.port}`, ...authA, 'mcp-session-id': sidA, 'mcp-protocol-version': '2025-11-25' },

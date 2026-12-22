@@ -391,7 +391,7 @@ try {
         const discoverJson = parseModernResponse(discover, 1);
         assert.deepEqual(discoverJson.result.supportedVersions, ['2026-07-28']);
 
-        // tools/list -> 26 tools, reuses Client A's single active appSession!
+        // tools/list returns 28 tools and reuses Client A's single active appSession.
         const listRes = await rawRequest({
           port: listener.port,
           headers: modernHeaders({ port: listener.port, token: clientA.token, method: 'tools/list' }),

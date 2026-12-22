@@ -167,7 +167,7 @@ async function renderLocale(visit, locale, images) {
       assert.equal(actual.title, strings.title);
       assert.equal(actual.heading, basic ? strings[basicHeadings[name]] : section.title);
       assert.ok(actual.fields.length, 'Empty settings view ' + name);
-      assert.deepEqual(actual.tabs, [...basicPages, 'workflows', 'notes', 'signins', 'advanced']);
+      assert.deepEqual(actual.tabs, [...basicPages, 'workflows', 'notes', 'signins', 'runs', 'advanced']);
       assert.ok(!actual.failed && !actual.clipped, 'Layout or validation error in ' + name);
       assert.deepEqual(actual.blocked, [], 'Obscured controls in ' + name);
       assert.deepEqual(actual.clippedText, [], 'Default values truncated in ' + name);

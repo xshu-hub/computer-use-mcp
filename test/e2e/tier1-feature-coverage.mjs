@@ -146,7 +146,7 @@ export const tier1Tests = [
     tier: 1,
     feature: 'F5',
     issues: ['104'],
-    name: 'MCP stdio with (computerUseEnabled=true, browserEnabled=true) exposes all 26 tools and both instruction blocks',
+    name: 'MCP stdio with (computerUseEnabled=true, browserEnabled=true) exposes all 28 tools and both instruction blocks',
     async run() {
       await withFakeUiaSession({
         WCU_COMPUTER_USE_ENABLED: '1',

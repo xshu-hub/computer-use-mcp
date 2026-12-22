@@ -122,9 +122,15 @@ Page observations can return an `observationRef`. Send it on a later page action
 
 Call `extract_table` with a `browserTab`, optional CSS `selector` (default `table`), zero-based `tableIndex`, `offset` and `limit` (1–1000). Read the structured `extraction` once from the first JSON block. Follow `next_offset` on the same tab to request another chunk. A null cursor ends the available DOM rows. Check `dataset_complete`, `warnings` and `coverage` separately, especially for virtualized tables, loading indicators or external pagination. Repeated column labels receive distinct names. Vertically merged values repeat and `spans` describes their extent. A found, empty table can be complete.
 
+Text fields and text areas report their current values. Selects report the selected labels, with multiple selections separated by a comma and a space. Checkboxes and radio buttons use `checked`, `unchecked` or `mixed`. Omitted controls produce a warning. Changes to readable values anywhere in the table invalidate an earlier export checkpoint.
+
+`coverage.external_pagination` indicates that the site may have more pages. Use the page controls to navigate and verify them separately. If `coverage.oversized_row` is true, start an `evidence_bundle` export at offset zero to retrieve the full row.
+
 ### evidence_bundle
 
 Call `evidence_bundle` with the same table arguments and a fresh `name` such as `orders-2026-12`. The server writes under the local data directory in `evidence/<name>`. Do not put secrets in the name or optional `metadata`. When `committed` is false, keep the same connection, workspace, tab, table and name. Pass the returned `checkpoint` and set `offset` to `next_offset`. A changed table or mismatched checkpoint requires a fresh export under another name. Check the final manifest's `dataset_complete` before claiming full coverage. The response carries a preview. The CSV is prepared for spreadsheet opening and the JSON retains the underlying values. Existing bundles are never replaced.
+
+Large rows are read in parts within a single export call. If the row preview exceeds 64 KiB, `extraction.preview_omitted` is `size` and the preview rows are empty. Read `bundle.metadata.row_count` for the saved row count. A scan limit or a changed source during reassembly fails the export without publishing an empty bundle. A verified empty table still exports its headers.
 
 ### tools — discovery and on-demand loading
 

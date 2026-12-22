@@ -4,13 +4,24 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { BrowserLane } from '../mcp/browser.mjs';
 import { BidiBrowserLane, localValue, remoteValue } from '../mcp/browser-bidi.mjs';
-import { tableDomArgs } from '../mcp/table-dom.mjs';
+import { readTableDom, tableDomArgs } from '../mcp/table-dom.mjs';
 import { table, validateExtraction } from '../mcp/structured-extraction.mjs';
 import { browserFixture } from './browser-fixture.mjs';
 
 assert.deepEqual(tableDomArgs({}), ['table', 0, 0, 1000]);
-for (const args of [{ offset: -1 }, { offset: 1.2 }, { limit: 0 }, { limit: 1001 }, { limit: '2' }]) {
+for (const args of [{ offset: -1 }, { offset: 1.2 }, { limit: 0 }, { limit: 1001 }, { limit: '2' },
+  { rowPart: -1 }, { rowPart: 128 }, { rowPart: '0' }]) {
   assert.throws(() => tableDomArgs(args), /INVALID_ARGUMENTS/);
+}
+
+// A stale or damaged fragment must not be exposed as a row or checkpoint.
+const start = { source_id: 'A', offset: 0, coverage: { oversized_row: true } };
+for (const last of [{ source_id: 'B' }, { offset: 1 }, { row_part: null },
+  { row_part: { index: 1, count: 2, text: 'incomplete' } }]) {
+  await assert.rejects(readTableDom({ exportRows: true }, async ([, , , , index]) => {
+    if (index === undefined) return start;
+    return { ...start, row_part: { index, count: 2, text: index ? '],[]]' : '[["abc"' }, ...(index === 1 && last) };
+  }), /BROWSER_DOM_READ_FAILED/);
 }
 
 const html = `<!doctype html><meta charset="utf-8"><title>Table fixture</title><h1>Data</h1><div hidden>
@@ -64,6 +75,7 @@ try {
   // Exercise the actual BiDi request serializer and response decoder using
   // the same document as the CDP test. This is a transport shim, not Firefox.
   const tab = lane.tabs.get(browserTab);
+  const parts = [];
   const bidi = Object.assign(Object.create(BidiBrowserLane.prototype), {
     env: fixture.env, connection: { closed: false }, describe: () => ({ id: browserTab }),
     checkLocation: () => lane.checkLocation(tab, {}),
@@ -71,7 +83,8 @@ try {
       assert.equal(method, 'script.callFunction');
       assert.equal(params.target.sandbox, 'wcu-bidi');
       const args = params.arguments.map(remoteValue);
-      assert.deepEqual(args, ['#merged', 0, 1, 1]);
+      if (args[0] === '#oversize') parts.push(args[4]);
+      else assert.deepEqual(args, ['#merged', 0, 1, 1]);
       const expression = `(${params.functionDeclaration})(...${JSON.stringify(args)})`;
       const returned = await lane.send(tab, 'Runtime.evaluate', { expression, returnByValue: true });
       assert.equal(returned.exceptionDetails, undefined);
@@ -81,6 +94,10 @@ try {
   const bidiResult = await bidi.runPage('extract_table', { browserTab, selector: '#merged', offset: 1, limit: 1 }, {}, tab);
   assert.deepEqual(bidiResult.meta.extraction, { ...tail, limit: 1 });
   assert.equal(bidiResult.text, undefined);
+  const large = await bidi.runPage('extract_table', { browserTab, selector: '#oversize', exportRows: true }, {}, tab);
+  assert.deepEqual(parts, [undefined, 0, 1, 2, 3, 4]);
+  assert.equal(large.meta.extraction.rows[0].column_1, 'x'.repeat(256 * 1024));
+  assert.equal(large.meta.extraction.dataset_complete, true);
   const groups = await read('#groups');
   assert.deepEqual(groups.rows, [{ Name: 'A', 'Cost / Min': 'Free', 'Cost / Max': null }, { Name: 'B', 'Cost / Min': '1', 'Cost / Max': '2' }]);
   assert.deepEqual(groups.spans, [{ row: 0, column: 1, rowspan: 1, colspan: 2 }]);

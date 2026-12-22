@@ -1,7 +1,7 @@
 // Exercise the public protocol. No browser mocks, user profile or desktop input.
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { McpTestClient } from './mcp-test-client.mjs';
 import { browserFixture } from './browser-fixture.mjs';
@@ -11,6 +11,7 @@ import { classifyEffect } from '../mcp/run-tracker.mjs';
 import { createLocalUiServer, createManagementService } from '../mcp/cli.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const longValue = '中'.repeat(76000);
 const fixture = http.createServer((_, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.end(`<!doctype html><title>请稍候</title>
@@ -18,7 +19,13 @@ const fixture = http.createServer((_, res) => {
     <tr><td rowspan="2">Book</td><td>10</td><td>20</td></tr><tr><td>30</td><td>40</td></tr></table>
     <table id="empty"><tr><th>Name</th></tr></table>
     <button onclick="alert('Saved')">Save</button>
-    <button onclick="this.textContent='Completed'">Next</button>`);
+    <button onclick="this.textContent='Completed'">Next</button>
+    <div hidden>
+      <table id="long"><tr><th>Notes</th></tr><tr><td>${longValue}</td></tr></table>
+      <table id="mixed"><tr><th>Notes</th></tr><tr><td>before</td></tr>
+        <tr><td>${'中'.repeat(65532)}🙂,&quot;end&quot;</td></tr><tr><td>after</td></tr></table>
+      <table id="wide"><tr><td colspan="999">too wide</td></tr></table>
+    </div>`);
 });
 await new Promise(resolve => fixture.listen(0, '127.0.0.1', resolve));
 const value = `http://127.0.0.1:${fixture.address().port}/`;
@@ -114,6 +121,32 @@ async function verify(mode, env) {
     const empty = await call('extract_table', { ...alpha, selector: '#empty', observationRef: first.observationRef });
     assert.equal(empty.extraction.dataset_complete, true);
     assert.equal(empty.extraction.rows.length, 0);
+    const blank = await call('evidence_bundle', { ...alpha, name: 'blank', selector: '#empty' });
+    assert.equal(blank.committed, true);
+    assert.equal(blank.bundle.metadata.row_count, 0);
+    assert.equal(blank.extraction.dataset_complete, true);
+    const stopped = await call('extract_table', { ...alpha, selector: '#long' });
+    assert.equal(stopped.extraction.coverage.oversized_row, true);
+    assert.match(stopped.extraction.warnings.join(' '), /evidence_bundle/);
+    assert.ok(JSON.stringify(stopped).length < 10000);
+    const large = await call('evidence_bundle', { ...alpha, name: 'long', selector: '#long' });
+    assert.equal(large.committed, true);
+    assert.equal(large.bundle.metadata.row_count, 1);
+    assert.equal(large.extraction.dataset_complete, true);
+    assert.equal(large.extraction.preview_omitted, 'size');
+    assert.ok(JSON.stringify(large).length < 10000);
+    assert.equal((await readEvidenceBundle(large.bundle.path)).csv, `Notes\r\n${longValue}\r\n`);
+    const mixed = { ...alpha, name: 'mixed', selector: '#mixed' };
+    const head = await call('evidence_bundle', mixed);
+    assert.equal(head.next_offset, 1);
+    const middle = await call('evidence_bundle', { ...mixed, offset: 1, checkpoint: head.checkpoint });
+    assert.equal(middle.next_offset, 2);
+    const tail = await call('evidence_bundle', { ...mixed, offset: 2, checkpoint: middle.checkpoint });
+    assert.equal(tail.extraction.dataset_complete, true);
+    const combined = await readEvidenceBundle(tail.bundle.path);
+    assert.deepEqual(combined.extraction.rows.map(row => row.Notes), ['before', '中'.repeat(65532) + '🙂,"end"', 'after']);
+    await call('evidence_bundle', { ...alpha, name: 'wide', selector: '#wide' }, /EVIDENCE_INVALID.*column scan budget/);
+    assert.ok(!(await readdir(path.join(dir, 'evidence'))).some(name => name.includes('wide')));
     const task = { ...alpha, name: 'prices', limit: 1 };
     const part = await call('evidence_bundle', task);
     assert.equal(part.committed, false);

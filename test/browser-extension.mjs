@@ -133,13 +133,19 @@ const route = (request, response) => {
     return;
   }
   const pages = {
+    '/dynamic-form': '<!doctype html><meta charset="utf-8"><title>Dynamic form</title>' +
+      '<label>Alias <input id="alias"></label>' +
+      '<button onclick="document.querySelector(\'output\').textContent = document.getElementById(\'alias\').value + String(event.isTrusted)">' +
+      '<svg aria-hidden="true" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg></button>' +
+      '<div tabindex="0"><svg aria-hidden="true" width="20" height="20"></svg></div><output></output>',
     '/page': '<!doctype html><meta charset="utf-8"><title>Extension fixture</title><h1 id="state">Waiting</h1>' +
       '<button onclick="document.getElementById(\'state\').textContent=\'Clicked \' + event.isTrusted">Press me</button>' +
       '<label>Name <input oninput="document.getElementById(\'echo\').textContent=\'Typed \' + this.value"></label><p id="echo"></p>' +
       '<button onclick="alert(\'Hello from the page\')">Raise alert</button>' +
       '<label>Attachment <input type="file" onchange="document.getElementById(\'file\').textContent=\'Chose \' + this.files[0].name"></label><p id="file"></p>' +
       `<iframe title="Other site" src="${otherSite}/frame" width="320" height="90"></iframe>` +
-      '<table id="orders"><tr><th>Amount</th></tr><tr><td>42</td></tr><tr><td>17</td></tr></table>',
+      '<table id="orders"><tr><th>Amount</th></tr><tr><td>42</td></tr><tr><td>17</td></tr></table>' +
+      `<table hidden id="long"><tr><th>Notes</th></tr><tr><td>${'中'.repeat(76000)}</td></tr></table>`,
     '/frame': '<!doctype html><meta charset="utf-8"><title>Frame</title><button onclick="this.textContent=\'Frame clicked \' + event.isTrusted">Inside frame</button>',
     '/second': `<!doctype html><title>Second page</title><link id="fixture-icon" rel="icon" href="${originalIcon}"><p>Second fixture</p>`,
     '/ready-before-load': `<!doctype html><title>Early input</title><link id="fixture-icon" rel="icon" href="${originalIcon}">` +
@@ -466,7 +472,11 @@ try {
   assert.match(page, /Inside frame/, 'A cross-site frame is read through its own session');
   const table = await lane.run('extract_table', { browserTab: tab.id, selector: '#orders', offset: 1, limit: 1 }, {});
   assert.deepEqual(table.meta.extraction.rows, [{ Amount: '17' }]);
+  const large = await lane.run('extract_table', { browserTab: tab.id, selector: '#long', exportRows: true }, {});
+  assert.equal(large.meta.extraction.dataset_complete, true);
+  assert.equal(large.meta.extraction.rows[0].Notes, '中'.repeat(76000));
   await lane.run('click', { browserTab: tab.id, elementId: idOf(page, /button "Press me"/) }, {});
+  await lane.releaseExtensionTab(lane.tabs.get(tab.id));
   await lane.run('click', { browserTab: tab.id, elementId: idOf(page, /button "Inside frame"/) }, {});
   page = pageText(await lane.run('snapshot', { browserTab: tab.id }, {}));
   assert.match(page, /Clicked true/, 'The click reaches the page as a trusted event');
@@ -500,14 +510,54 @@ try {
   start = Date.now();
   await waitFor(() => laneTab.sessionId === null, 10000);
   report.releasedMs = Date.now() - start;
+  const runHere = (action, args) => lane.run(action, {browserTab: tab.id, ...args}, {});
+  assert.equal((await runHere('set_value', {elementId: field, value: 'After idle'})).meta.verifyValue, 'After idle');
+  await lane.releaseExtensionTab(laneTab);
+  const chooser = await runHere('click', {elementId: fileInput});
+  assert.equal(chooser.meta.fileChooser?.input, fileInput, 'A real file input still reports its chooser after reattachment');
+  assert.match(chooser.meta.verificationNote, /No file was selected/);
+  const {viewportBox: box} = (await runHere('element_info', {elementId: field})).meta;
+  const point = {x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2)};
+  await runHere('click', {elementId: idOf(page, /button "Press me"/)});
+  await runHere('screenshot', {});
+  await lane.releaseExtensionTab(laneTab);
+  await runHere('click', point);
+  await lane.releaseExtensionTab(laneTab);
+  await runHere('keypress', {keys: ['ctrl','a']});
+  await lane.releaseExtensionTab(laneTab);
+  assert.equal((await runHere('type_text', {text: 'Reconnected'})).meta.verifyValue, 'Reconnected');
+
+  // A genuine partial failure must undo interception on the other renderer
+  // and must not let a subsequent click skip the guard.
+  const raw = lane.frames.raw;
+  let armed = 0, disarmed = 0, mouseEvents = 0;
+  lane.frames.raw = function (target, session, method, params, ...rest) {
+    if (target === laneTab && method === 'Page.setInterceptFileChooserDialog') {
+      if (!params.enabled) disarmed++;
+      else if (++armed === 2) return Promise.reject(new Error('fixture renderer unavailable'));
+    }
+    return raw.call(this, target, session, method, params, ...rest);
+  };
+  const mouse = lane.mouse;
+  lane.mouse = function (...args) { mouseEvents++; return mouse.apply(this, args); };
+  try {
+    await assert.rejects(runHere('click', point), /BROWSER_FILE_CHOOSER_GUARD/);
+    assert.equal(mouseEvents, 0);
+    assert.equal(laneTab.acting, 0);
+    assert.equal(laneTab.intercepting, false);
+    assert.equal(disarmed, 2);
+    await runHere('click', point);
+    assert.equal(armed, 4);
+    assert.equal(mouseEvents, 1);
+  } finally { lane.frames.raw = raw; lane.mouse = mouse; }
+  await lane.releaseExtensionTab(laneTab);
   assert.match(pageText(await lane.run('snapshot', { browserTab: tab.id }, {})), /Clicked true/, 'A released tab attaches again on the next call');
   // A call that starts while the tab is being let go attaches anew rather
   // than using the session on its way out.
   const [, raced] = await Promise.all([lane.releaseExtensionTab(laneTab), lane.run('snapshot', { browserTab: tab.id }, {})]);
   assert.match(pageText(raced), /Clicked true/, 'A call during the release still reads the page');
   const refreshedInput = idOf(pageText(raced), /Attachment/);
-  assert.notEqual(refreshedInput, fileInput, 'A reattached frame issues fresh element references');
-  await assert.rejects(lane.run('element_info', { elementId: fileInput }, {}), /BROWSER_ELEMENT_STALE/);
+  assert.equal(refreshedInput, fileInput, 'Reattaching the same document preserves backend node identity');
   assert.equal((await lane.run('element_info', { elementId: refreshedInput }, {})).meta.ok, true);
 
   const opened = await lane.run('set_value', { elementId: `${entry.id}:new-tab`, value: `http://127.0.0.1:${site.address().port}/second` }, {});
@@ -636,10 +686,56 @@ try {
       return JSON.parse(toolText(list).split('\n')[0]).browserLane?.browsers?.find(item => item.source === 'extension');
     });
     await sleep(USER_STOP_PAUSE_MS);
-    const address = new URL('/second?toolbar-stop', url).href;
+    const address = new URL('/dynamic-form?toolbar-stop', url).href;
     const opened = await server.call('set_value', { elementId: browser.id + ':new-tab', value: address });
     assert.ok(!opened.isError, toolText(opened));
     const browserTab = JSON.parse(toolText(opened).split('\n')[0]).opened.id;
+    const form = await fixturePage(tools, address);
+    try {
+      const readForm = async () => {
+        const result = await server.call('snapshot', {browserTab});
+        assert.ok(!result.isError, toolText(result));
+        return toolText(result);
+      };
+      const detachForm = async () => {
+        // Use the worker's idle path so the native host also receives detach.
+        assert.ok(await tools.worker(`chrome.tabs.query({}).then(async list => {
+          const tabId = list.find(tab=>tab.url===${JSON.stringify(address)}).id;
+          const active = tabs.get(tabId);
+          if (active) await detach(active.session, 'idle');
+          return !tabs.has(tabId);
+        })`));
+      };
+      const before = await readForm();
+      const alias = idOf(before, /textbox "Alias"/);
+      const icon = idOf(before, /button \(unnamed\) center=\(\d+,\d+\)/);
+      assert.match(before, /generic \(focusable\) center=/);
+      await detachForm();
+      const edit = await server.call('set_value', {browserTab, elementId: alias, value: 'Fixture'});
+      assert.ok(!edit.isError, toolText(edit));
+      await detachForm();
+      const click = await server.call('click', {browserTab, elementId: icon});
+      assert.ok(!click.isError, toolText(click));
+      assert.equal(await form.evaluate('document.querySelector("output").textContent'), 'Fixturetrue');
+      await detachForm();
+      await form.evaluate('document.querySelector("input").replaceWith(document.querySelector("input").cloneNode())');
+      const removed = await server.call('set_value', {browserTab, elementId: alias, value: 'Wrong'});
+      assert.ok(removed.isError && /BROWSER_ELEMENT_STALE/.test(toolText(removed)), toolText(removed));
+      assert.equal(await form.evaluate('document.querySelector("input").value'), 'Fixture');
+      const current = idOf(await readForm(), /textbox "Alias"/);
+      assert.notEqual(current, alias);
+      await detachForm();
+      await form.send('Page.reload');
+      await waitFor(() => form.evaluate('document.querySelector("input")?.value === ""').catch(() => false));
+      const navigated = await server.call('set_value', {browserTab, elementId: current, value: 'Wrong'});
+      // The physical target check may detect the navigation before the DOM lookup.
+      assert.ok(navigated.isError && /BROWSER_ELEMENT_STALE|WORKFLOW_DOCUMENT_CHANGED/.test(toolText(navigated)), toolText(navigated));
+      assert.equal(await form.evaluate('document.querySelector("input").value'), '');
+      const refreshed = idOf(await readForm(), /textbox "Alias"/);
+      const retry = await server.call('set_value', {browserTab, elementId: refreshed, value: 'New page'});
+      assert.ok(!retry.isError, toolText(retry));
+      assert.equal(await form.evaluate('document.querySelector("input").value'), 'New page');
+    } finally { await form.close(); }
     let finished = false;
     const waiting = server.call('wait_for', {
       browserTab, condition: 'text', query: 'A marker absent from this fixture', timeoutMs: 30000, intervalMs: 100,
@@ -663,7 +759,8 @@ try {
     screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, noAutomaticReload: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
     siteScope: true, parallelExistingTabs: true, crossOriginScope: true, sessionScope: true, persistedScope: true, scopeRevoked: true,
     reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs,
-    tableRead: true, manifestVersion: running, stopCooldownMs: USER_STOP_PAUSE_MS - 100, manualReloadPending: !shippedMode }));
+    tableRead: true, reattachedInput: true, chooserRollback: true, unnamedIcon: true, replacedNodeRejected: true, detachedReloadRejected: true,
+    manifestVersion: running, stopCooldownMs: USER_STOP_PAUSE_MS - 100, manualReloadPending: !shippedMode }));
 } finally {
   tools?.close();
   lane?.close();

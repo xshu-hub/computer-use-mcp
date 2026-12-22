@@ -98,6 +98,14 @@ cu-mcp browser signins clear
 - **WCU-ACL** 安装时，若当前账户拥有的默认目录 `%LOCALAPPDATA%\computer-use-mcp` 继承了其他用户组的只读权限，安装程序会在该目录内收紧权限并复查。它不会修改上级目录或自定义数据目录。若仍报错，请检查提示中的路径，确保使用当前账户专用的本地 NTFS 目录。显式共享、共享写入等情况需要自行处理。
 - 停用扩展时，先运行 `cu-mcp browser extension uninstall` 移除本机主机注册，再在浏览器中移除扩展。
 
+## 读取和导出表格
+
+`extract_table` 读取输入框和文本域的当前值、下拉框已选项的显示文字，以及复选框和单选框的 `checked`、`unchecked` 或 `mixed` 状态。若有控件未读取，请检查 `warnings`。发现 `coverage.legacy_reader` 时，需在任务结束后更新并重新加载扩展。
+
+`next_offset` 只用于读取当前页面上的下一块数据。检测到网页分页控件时，`coverage.external_pagination` 为真，Agent 需要另行翻页并核对结果。`dataset_complete` 为假时，请检查警告后再判断数据是否齐全。
+
+单行过长时，`extract_table` 会提示使用 `evidence_bundle`。从第 0 行开始导出，服务会自动分段读取长行。需要续传时，保持标签页和导出名称不变，传入上次的 `checkpoint` 和 `next_offset` 对应的 `offset`。预览过大时返回 `preview_omitted: "size"`，实际写入行数见 `bundle.metadata.row_count`。若表格在读取中变更或超过扫描上限，本次导出不会提交空文件。
+
 ## 启动与连接故障
 
 | 现象 / 错误码 | 排查方式 |
@@ -108,7 +116,11 @@ cu-mcp browser signins clear
 | `spawn UNKNOWN` | 核对可执行文件签名及 Windows 应用控制策略，优先使用已签名且允许运行的版本。 |
 | `BROWSER_PROFILE_BUSY` / `BROWSER_PROFILE_IN_USE` | 确认是否仍有其他任务或残留浏览器进程占用该配置；等待原任务正常退出或改用空闲目录，勿手工删除使用中的锁文件。 |
 | `BROWSER_VISIBILITY_CONFLICT` | 已运行的持久化专用浏览器处于另一种窗口可见模式。确认共享任务全部结束后，再切换 `browser.visible`。 |
-| `BROWSER_TAB_NOT_FOUND` / `BROWSER_ELEMENT_STALE` | 在同一连接和 `browserSession` 下重新调用 `list_windows` 获取标签页 ID；页面导航或刷新后重新观察页面获取新元素 ID。 |
+| `BROWSER_TAB_NOT_FOUND` | 在同一连接和 `browserSession` 下重新调用 `list_windows` 获取标签页 ID。 |
+| `BROWSER_ELEMENT_STALE` | 扩展空闲后会释放调试连接。重连时，同一文档内仍存在的原节点可以继续使用原 ID。页面刷新、重定向、框架移除或组件替换了节点时，用 `accessibility_tree` 或 `find` 获取新 ID。 |
+| `BROWSER_FILE_CHOOSER_GUARD` | 浏览器未能启用文件选择框拦截，本次单独的点击或按键没有发出。该错误不表示点中了上传按钮。页面稳定后重新观察目标。 |
+| `BROWSER_NO_FOCUSED_FIELD` | `type_text` 需要一个已聚焦的可编辑字段。可用 `set_value` 直接填写输入框，或先按元素 ID 聚焦再输入。 |
+| 无名图标按钮 | 扩展的 `snapshot` 和 `accessibility_tree` 标出 `button (unnamed)` 和 `generic (focusable)`，对前 8 个有布局信息的候选项尝试提供视口中心 `center=(x,y)`。结合截图辨认目标后，优先按 ID 点击。中心位置为 CSS 像素，截图缩放后需换算。 |
 | `BROWSER_SESSION_LIMIT_REACHED` | 同一连接默认允许 16 个具名工作区。满时自动回收空工作区并最多等待 2 秒。每个子任务复用自己的 `browserSession`，同一任务可打开多个标签页。确认整个任务结束且无需保留页面时，用 `close_window({browserSession})` 释放。回收会清除临时上下文中的登录态。 |
 | `BROWSER_BUSY` / `BROWSER_TAB_LIMIT_REACHED` | 检查长批次和标签页数量。浏览器调用名额不足时会短暂排队。每个具名工作区默认最多 8 个标签页，每个浏览器默认最多 32 个计入配额的标签页。 |
 | `COMPUTER_USE_STOPPED_BY_USER` | 本轮任务已被用户急停。停止继续操作，等用户明确要求恢复后再继续。 |

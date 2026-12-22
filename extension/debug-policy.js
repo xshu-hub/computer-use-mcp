@@ -142,7 +142,7 @@ globalThis.wcuDebugPolicy = (() => {
       return send('Runtime.callFunctionOn',{executionContextId,functionDeclaration:updateWorkIndicator.toString(),arguments:[{value:p.status},{value:p.point??null}],returnByValue:true});
     }
     if (method === 'WCU.readTable') {
-      exactKeys(p, ['selector', 'tableIndex', 'offset', 'limit']);
+      exactKeys(p, ['selector', 'tableIndex', 'offset', 'limit', 'rowPart']);
       if (typeof p.selector !== 'string' || !p.selector.trim() || p.selector.length > 512 || !globalThis.wcuTableDom) deny();
       const args = globalThis.wcuTableDom.tableDomArgs(p);
       const version = getDocVersion?.();

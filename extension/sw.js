@@ -1003,7 +1003,7 @@ function connect() {
     setState('off');
     retryTimer = setTimeout(connect, retryMs); retryMs = Math.min(retryMs * 2, 30000);
   });
-  post({ type: 'extension-hello', id: chrome.runtime.id, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, librarySearch: 1, workflowRecording: 1, workflowReplay: 1, tableRead: 1, userAgent: navigator.userAgent, product: product(), profile });
+  post({ type: 'extension-hello', id: chrome.runtime.id, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, librarySearch: 1, workflowRecording: 1, workflowReplay: 1, tableRead: 1, tableRowParts: 1, userAgent: navigator.userAgent, product: product(), profile });
   setState('waiting');
 }
 
@@ -1021,7 +1021,7 @@ async function setAllowed(value) {
 // The popup asks for the state and sends the switch and Stop.
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return;
-  const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, tableRead: 1,
+  const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, tableRead: 1, tableRowParts: 1,
     scope: wcuTabAccess.scope(), tabs: [...tabs.keys()], recording: activeRecordingSummary() });
   if (message?.type === 'status') { void ready.then(() => reply(status())); return true; }
   if (message?.type === 'set-tab-scope') {

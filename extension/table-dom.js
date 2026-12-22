@@ -1,16 +1,21 @@
 // Shared with the Node adapters. MV3 loads this file as a classic local script.
 {
-// Only these four primitive arguments cross the boundary. Never interpolate a
+// Only primitive arguments cross the boundary. Never interpolate a
 // caller's selector into source code or follow pagination controls here.
-function tableDomArgs({ selector, tableIndex = 0, offset = 0, limit = 1000 } = {}) {
+function tableDomArgs({ selector, tableIndex = 0, offset = 0, limit = 1000, rowPart } = {}) {
   if (!Number.isSafeInteger(tableIndex) || tableIndex < 0 || tableIndex > 1000 ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
     throw new Error('INVALID_ARGUMENTS: Invalid table index, offset or limit.');
   }
-  return [typeof selector === 'string' && selector.trim() ? selector.trim() : 'table', tableIndex, offset, limit];
+  const args = [typeof selector === 'string' && selector.trim() ? selector.trim() : 'table', tableIndex, offset, limit];
+  if (rowPart !== undefined) {
+    if (!Number.isInteger(rowPart) || rowPart < 0 || rowPart >= 128) throw new Error('INVALID_ARGUMENTS: Invalid row part.');
+    args.push(rowPart);
+  }
+  return args;
 }
 
-function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit = 1000) {
+function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit = 1000, rowPart) {
   const tables = Array.from(document.querySelectorAll(selector)).filter(node => node.localName === 'table');
   const table = tables[tableIndex];
   const result = {
@@ -47,13 +52,39 @@ function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit =
   result.virtualized = declaredRows === -1 || declaredRows > rowNodes.length ||
     Boolean(table.closest('[data-virtualized]:not([data-virtualized="false"]),[data-virtual]:not([data-virtual="false"]),.virtualized,.virtual-scroll,.ReactVirtualized__Table')) ||
     rowNodes.some((row, i) => row.hasAttribute('aria-rowindex') && Number(row.getAttribute('aria-rowindex')) !== i + 1);
-  const pager = '[rel~="next"],[rel~="prev"],.pagination,.pager,[data-pagination],[aria-label*="pagination" i],[aria-label*="next page" i],[aria-label*="下一页"]';
-  const pagerNearby = [table.nextElementSibling, table.previousElementSibling].some(node => {
+  const pager = '[rel~="next"],[rel~="prev"],.pagination,.pager,[data-pagination],[aria-label*="pagination" i]';
+  const pageButton = 'button,a,[role="button"],[role="link"],input[type="button"]';
+  function visibleControl(el) {
+    if (el.closest('[hidden],[aria-hidden="true" i]')) return false;
+    if (el.checkVisibility) return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0' || style.contentVisibility === 'hidden') return false;
+    }
+    return true;
+  }
+  function hasPager(node) {
     if (!node || node.matches('table') || node.querySelector('table')) return false;
-    if (node.matches(pager) || node.querySelector(pager)) return true;
-    return node.matches('button,a,[role="button"]') && /^(?:(?:next|previous)(?: page)?|[上下]一?页)$/i.test(node.textContent.trim());
-  });
-  result.coverage.external_pagination = pagerNearby || Boolean(table.tFoot?.querySelector(pager)) ||
+    const candidates = document.createTreeWalker(node, 1);
+    for (let candidate = node; candidate; candidate = candidates.nextNode()) {
+      if (!candidate.matches(pager + ',' + pageButton)) continue;
+      // A DOM-only table and pager can share a hidden ancestor. Only ignore
+      // controls hidden separately from the table they might paginate.
+      if (!visibleControl(candidate) && visibleControl(table)) continue;
+      const target = candidate.closest('[aria-controls]')?.getAttribute('aria-controls');
+      if (target && !target.split(/\s+/).includes(table.id)) continue;
+      if (candidate.matches(pager)) return true;
+      if (!candidate.matches(pageButton)) continue;
+      // Match actual pagination controls, not incidental text in a sibling.
+      const labels = [candidate.getAttribute('aria-label'), candidate.title,
+        candidate.localName === 'input' ? candidate.value : candidate.textContent];
+      if (labels.some(value => /^(?:(?:go to )?(?:next|prev(?:ious)?) page|[上下]一?页)$/i.test(value?.trim()))) return true;
+      const other = candidate.closest('form,dialog,aside,article,[role="dialog"],.wizard,[data-wizard],[aria-roledescription="carousel" i]');
+      if ((!other || other.contains(table) || target) && labels.some(value => /^(?:next|prev(?:ious)?)$/i.test(value?.trim()))) return true;
+    }
+    return false;
+  }
+  result.coverage.external_pagination = [table.nextElementSibling, table.previousElementSibling, table.tFoot].some(hasPager) ||
     Number(table.getAttribute('data-total-rows')) > total || Number(table.getAttribute('data-total-pages')) > 1;
   if (result.virtualized) result.warnings.push('Virtualized table. Only rows loaded in the DOM are available.');
   if (result.coverage.external_pagination) result.warnings.push('Pagination detected. Other pages were not read.');
@@ -74,18 +105,56 @@ function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit =
   mix(JSON.stringify([selector, tableIndex, performance.timeOrigin, total, headers, table.id]));
   const encoder = new TextEncoder();
   const bytes = value => encoder.encode(JSON.stringify(value)).length;
+  let omittedControl = false;
+  const sensitive = /\b(?:password|passwd|pwd|otp|totp|one[- ]?time|verification[- ]?code|pin|cvv|cvc|csc|secret|token|api[- ]?key|cc[- ]?(?:number|csc|exp|name)|card[- ]?number)\b|密码|验证码|口令|密钥|卡号|安全码/i;
+  function controlValue(el) {
+    if (['hidden', 'password', 'file'].includes(el.type) || !visibleControl(el) ||
+        /(?:^|\s)(?:current-password|new-password|one-time-code|cc-\S+)(?:\s|$)/i.test(el.getAttribute('autocomplete'))) return;
+    const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+    const hints = [el.name, el.id, el.placeholder, el.title, el.getAttribute('aria-label'),
+      ...Array.from(el.labels ?? [], label => label.textContent),
+      ...labelled.map(id => document.getElementById(id)?.textContent)];
+    if (sensitive.test(hints.join(' ').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'))) return;
+    if (el.localName === 'select') return Array.from(el.selectedOptions, option => option.label.trim()).join(', ');
+    if (el.type === 'checkbox' && el.indeterminate) return 'mixed';
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'checked' : 'unchecked';
+    if (el.validity?.badInput) return;
+    return el.value;
+  }
   function cellText(cell) {
-    // Do not mix a nested table or executable/style content into the outer cell.
+    // Read controls as atomic fields. Never walk a textarea's default text or
+    // a select's list of alternatives, even for omitted fields.
+    let text = '', node;
+    const parts = [];
+    const flush = () => {
+      const part = text.replace(/\s+/g, ' ').trim();
+      if (part) parts.push(part);
+      text = '';
+    };
     const walker = document.createTreeWalker(cell, 5, node => {
       if (node.nodeType === 3) return 1;
-      return ['table', 'script', 'style', 'template'].includes(node.localName) ? 2 : 3;
+      if (['table', 'script', 'style', 'template', 'datalist'].includes(node.localName)) return 2;
+      if (['input', 'textarea', 'select'].includes(node.localName)) {
+        flush();
+        const value = controlValue(node);
+        if (typeof value !== 'string') omittedControl = true;
+        else parts.push(value);
+        // Include live fields outside the returned window. Never fingerprint
+        // the original content of a redacted field.
+        const selected = value !== undefined && node.localName === 'select'
+          ? Array.from(node.selectedOptions, option => option.index) : null;
+        mix(JSON.stringify([node.type, value ?? null, selected]));
+        return 2;
+      }
+      return 3;
     });
-    let text = '', node;
     while ((node = walker.nextNode())) {
       text += node.data;
       if (text.length > 1024 * 1024) return undefined;
     }
-    return text.replace(/\s+/g, ' ').trim() || null;
+    flush();
+    const value = parts.length ? parts.join(' ') : null;
+    return value?.length > 1024 * 1024 ? undefined : value;
   }
 
   const labels = [], pending = [], page = [];
@@ -140,7 +209,8 @@ function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit =
   result.columns = names;
   if (new Set(names).size !== names.length) result.warnings.push('Duplicate column names were disambiguated by position.');
   if (!width) result.warnings.push('No columns were available.');
-  result.schema_valid = width > 0;
+  if (omittedControl) result.warnings.push('Hidden, protected or unreadable form values were omitted.');
+  result.schema_valid = width > 0 && !omittedControl;
   result.cell_alignment_valid = aligned;
 
   // Reserve room for object keys after normalization, source references and
@@ -149,7 +219,21 @@ function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit =
   let remaining = 192 * 1024;
   for (const { values, spans, size } of page) {
     if (size + overhead > remaining) {
-      if (!result.rows.length) return exhausted('A single row exceeds the extraction byte budget.');
+      if (result.rows.length) break;
+      // The part payload wraps the two arrays in an outer array with a comma.
+      if (size + 3 > 8 * 1024 * 1024) return exhausted('A single row exceeds the export byte budget.');
+      if (rowPart === undefined) {
+        result.coverage.oversized_row = true;
+        return exhausted('A single row exceeds the extraction byte budget. Use evidence_bundle to export it in parts.');
+      }
+      // Split on code point boundaries. BiDi and native messaging may reject
+      // lone surrogates, even if both halves would later have been joined.
+      const json = JSON.stringify([values, spans]);
+      const chunk = 64 * 1024;
+      const boundary = n => /[\uDC00-\uDFFF]/.test(json[n]) ? n - 1 : n;
+      result.row_part = { index: rowPart, count: Math.ceil(json.length / chunk),
+        text: json.slice(boundary(rowPart * chunk), boundary((rowPart + 1) * chunk)) };
+      result.row_sources.push([{ source: `dom:table-${tableIndex}`, row: offset }]);
       break;
     }
     remaining -= size + overhead;
@@ -157,7 +241,7 @@ function extractTableDom(selector = 'table', tableIndex = 0, offset = 0, limit =
     result.rows.push(values);
     result.spans.push(...spans);
   }
-  const end = offset + result.rows.length;
+  const end = offset + (result.row_part ? 1 : result.rows.length);
   if (end < total) result.next_offset = end;
   result.truncated = end < total;
   result.pagination_complete = offset === 0 && end === total && !result.virtualized && !result.coverage.external_pagination && !result.coverage.loading;

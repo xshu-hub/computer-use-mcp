@@ -7,13 +7,18 @@ import { browserReport } from './browser-report.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const read = name => readFileSync(path.resolve(root, name), 'utf8').replaceAll('\r\n', '\n');
 const pkg = JSON.parse(read('package.json'));
+// npm and GitHub render the same READMEs. Check links to this repository
+// against the working tree, including images and anchors, without a network.
+const repo = new URL(pkg.repository.url.replace(/^git\+/, '')).pathname.replace(/\.git$/, '');
+const repoPrefixes = [`https://github.com${repo}/blob/master/`, `https://raw.githubusercontent.com${repo}/master/`];
+const packaged = new Set(pkg.files.map(file => path.normalize(file)));
 const files = [
   ...readdirSync(root),
   ...['assets', 'docs'].flatMap(dir => readdirSync(path.join(root, dir), { recursive: true }).map(f => path.join(dir, f))),
 ].filter(name => name.endsWith('.md')).sort();
 const docs = new Map(files.map(name => [name, read(name)]));
 const errors = [];
-const counts = { documents: files.length, links: 0, anchors: 0, json: 0, scripts: 0 };
+const counts = { documents: files.length, links: 0, repositoryLinks: 0, anchors: 0, json: 0, scripts: 0 };
 const headings = new Map();
 const fence = /^```([^\n]*)\n([\s\S]*?)^```[ \t]*$/gm;
 
@@ -47,9 +52,12 @@ for (const [name, text] of docs) {
   }
   const body = text.replace(fence, '').replace(/`[^`\n]*`/g, '');
   for (const [, url] of body.matchAll(/(?:\]\(\s*|<(?:img|a|source)\s[^>]*?\b(?:href|src|srcset)=["'])([^)"'\s]+)/gi)) {
-    if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(url)) continue;
-    const [link, fragment] = url.split('#');
-    const dest = link ? path.join(path.dirname(name), decodeURIComponent(link.split('?')[0])) : name;
+    const prefix = repoPrefixes.find(value => url.startsWith(value));
+    if (!prefix && /^(?:[a-z][\w+.-]*:|\/\/)/i.test(url)) continue;
+    const [link, fragment] = (prefix ? url.slice(prefix.length) : url).split('#');
+    const dest = link ? path.join(prefix ? '.' : path.dirname(name), decodeURIComponent(link.split('?')[0])) : name;
+    if (prefix) counts.repositoryLinks++;
+    else if (packaged.has(name) && !packaged.has(dest)) error('Link target missing from npm package ' + url);
     const file = path.resolve(root, dest);
     counts.links++;
     if (path.isAbsolute(dest) || !file.startsWith(root + path.sep) || !existsSync(file)) {

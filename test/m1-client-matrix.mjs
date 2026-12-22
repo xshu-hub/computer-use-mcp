@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -111,6 +111,76 @@ async function runCase(meta, fn) {
   }
 }
 
+async function checkOpenCodeNpx(cwd) {
+  const { install, checkOpenCode, clientConfig } = await import('../mcp/cli-commands/install.mjs');
+  const home = path.join(cwd, 'profile [npm]');
+  const env = { ...process.env, USERPROFILE: home, HOME: home, APPDATA: home, XDG_CONFIG_HOME: home,
+    WCU_DATA_DIR: path.join(home, 'data'), WCU_CONFIG_FILE: path.join(home, 'settings.json'), WCU_LOCALE: 'en' };
+  const jsonc = path.join(home, 'opencode/opencode.jsonc');
+  const global = path.join(home, 'global/node_modules/@xshu/computer-use-mcp');
+  const npx = path.join(home, 'cache/_npx/123/node_modules/@xshu/computer-use-mcp');
+  const manifest = await readFile(path.join(REPO_ROOT, 'package.json'), 'utf8');
+  await mkdir(path.dirname(jsonc), { recursive: true });
+  for (const root of [global, npx]) {
+    await mkdir(root, { recursive: true });
+    await writeFile(path.join(root, 'package.json'), manifest);
+    await cp(path.join(REPO_ROOT, 'mcp'), path.join(root, 'mcp'), { recursive: true });
+  }
+  const run = (root, flags = {}) => install({ positionals: ['install', 'opencode'], flags, env, root });
+  const diagnose = root => checkOpenCode({ root, env });
+  const command = root => clientConfig('opencode', root).mcp.servers['cu-mcp'].command;
+  const pinned = command(npx);
+  assert.deepEqual(pinned, [process.execPath, pinned[1], 'exec', '--yes',
+    `--package=@xshu/computer-use-mcp@${JSON.parse(manifest).version}`, '--', 'cu-mcp']);
+  const old = pinned.with(4, '--package=@xshu/computer-use-mcp@0.0.1');
+  const config = cmd => '\uFEFF{// keep\r\n"mcp":{"servers":{"other":{"command":["other"]},"cu-mcp":{' +
+    '"type":"local","timeout":30000,"environment":{"WCU_TOOL_MODE":"lite"},"command":/* keep */' + JSON.stringify(cmd) + ',},},}}';
+  const readConfig = () => readFile(jsonc, 'utf8');
+  await writeFile(jsonc, config(old));
+  assert.equal((await diagnose(npx)).error, 'OPENCODE_NPX_VERSION_MISMATCH');
+  for (const [from, to] of [[old, npx], [pinned, global], [command(global), npx]]) {
+    const files = () => readdir(path.dirname(jsonc));
+    const before = await files();
+    await run(to, { 'dry-run': true });
+    assert.equal(await readConfig(), config(from));
+    assert.deepEqual(await files(), before);
+    await run(to);
+    const backups = (await files()).filter(name => !before.includes(name));
+    assert.equal(backups.length, 1);
+    assert.equal(await readFile(path.join(path.dirname(jsonc), backups[0]), 'utf8'), config(from));
+    assert.equal(await readConfig(), config(command(to)));
+    assert.match((await run(to)).text, /Already configured/);
+    const result = await diagnose(to);
+    assert.equal(result.stdio, 'ok', JSON.stringify(result));
+    assert.equal(result.customEnvironment, true);
+    assert.equal(result.version, JSON.parse(manifest).version);
+    if (to === npx) assert.match(result.scope, /npm exec not run/);
+  }
+  assert.equal((await diagnose(global)).stdio, 'ok');
+  const trap = path.join(home, 'npm-cli.js');
+  const marker = path.join(home, 'must-not-run');
+  await writeFile(trap, `import('node:fs').then(fs => fs.writeFileSync(${JSON.stringify(marker)}, 'unexpected launch'))`);
+  const lookalike = path.join(home, 'other/node_modules/@xshu/computer-use-mcp');
+  await mkdir(path.join(lookalike, 'mcp'), { recursive: true });
+  await writeFile(path.join(lookalike, 'package.json'), JSON.stringify({ name: 'other', bin: { 'cu-mcp': 'mcp/cli.mjs' } }));
+  await cp(trap, path.join(lookalike, 'mcp/server.mjs'));
+  for (const cmd of [pinned.with(0, 'node'), pinned.with(1, trap), [...pinned, '--flag'],
+    pinned.with(4, '--package=@xshu/computer-use-mcp@latest'), pinned.with(4, '--package=other@1.0.0'),
+    pinned.with(6, 'other'), [process.execPath, trap], command(lookalike)]) {
+    await writeFile(jsonc, config(cmd));
+    assert.equal((await diagnose(npx)).error, 'OPENCODE_COMMAND_MISMATCH');
+    for (const root of [global, npx]) await assert.rejects(run(root), { code: 'CONFIG_CONFLICT' });
+    assert.equal(await readConfig(), config(cmd));
+    assert.equal(existsSync(marker), false);
+  }
+  await writeFile(jsonc, config(old).replace('"type":"local"', '"type":"local","command":["other"]'));
+  await assert.rejects(run(npx), { code: 'CONFIG_CONFLICT' });
+  await writeFile(jsonc, JSON.stringify({ mcp: { 'cu-mcp': { type: 'local', command: old, enabled: false } } }));
+  await run(global);
+  assert.equal((await diagnose(global)).error, 'OPENCODE_DISABLED');
+  assert.deepEqual(JSON.parse(await readConfig()).mcp['cu-mcp'].command, command(global));
+}
+
 async function checkClientSetup() {
   const cwd = await mkdtemp(path.join(tmpdir(), 'wcu setup 中文 '));
   try {
@@ -175,6 +245,7 @@ async function checkClientSetup() {
     assert.equal(existsSync(path.join(cwd, '.gemini/antigravity/mcp_config.json')), false, 'Do not install to an unrecognized Antigravity profile');
     assert.equal(existsSync(path.join(cwd, 'opencode/skills')), false);
     assert.equal(existsSync(path.join(cwd, '.agents')), false);
+    await checkOpenCodeNpx(cwd);
     const registered = JSON.parse(saved).mcp.servers['cu-mcp'];
     const jsonc = path.join(cwd, 'opencode/opencode.jsonc');
     await rm(jsonc.slice(0, -1));

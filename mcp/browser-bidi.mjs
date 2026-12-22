@@ -8,7 +8,6 @@ import { randomBytes, createHash } from 'node:crypto';
 import { existsSync, readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import path from 'node:path';
 import { pluginDataRoot } from './data-paths.mjs';
-import { table as normalizeExtraction } from './structured-extraction.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { domOutline, domElement, domFocused } from './browser-bidi-dom.mjs';
 import { BIDI_TAB_HINT, browserElementId, browserTabListing, clipBrowserText as clip } from './browser-workspaces.mjs';
@@ -44,7 +43,7 @@ function scrollPageBy(x, y) {
   return { before, after: [scrollX, scrollY] };
 }
 
-import { extractTableDom, tableDomArgs } from './table-dom.mjs';
+import { extractTableDom, readTableDom } from './table-dom.mjs';
 
 // reg.exe prints in the OEM code page (GBK on Chinese Windows), so a browser
 // installed under a Chinese folder came back garbled when read as UTF-8.
@@ -1139,9 +1138,12 @@ export class BidiBrowserLane {
       return result;
     }
     if (action === 'extract_table') {
-      await this.checkLocation(tab, request);
-      const extraction = normalizeExtraction(await this.call(tab, extractTableDom, tableDomArgs(args), undefined, request));
-      await this.checkLocation(tab, request);
+      const extraction = await readTableDom(args, async params => {
+        await this.checkLocation(tab, request);
+        const result = await this.call(tab, extractTableDom, params, undefined, request);
+        await this.checkLocation(tab, request);
+        return result;
+      }, request.signal);
       return { meta: { ok: true, channel: 'browser', backend: 'bidi', action, tab: this.describe(tab), extraction } };
     }
     if (action === 'find') return this.find(tab, args, request);

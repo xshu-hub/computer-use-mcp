@@ -20,6 +20,7 @@ export function classifyEffect({ mutating, dispatched, failed, outcome, status, 
   // Dispatch to the broker precedes workspace admission and click hit testing.
   // A batch may already have applied earlier steps before the same failure.
   if (failed && name && name !== 'batch' && (errorCode === 'BROWSER_SESSION_LIMIT_REACHED' ||
+      errorCode === 'BROWSER_FILE_CHOOSER_GUARD' || errorCode === 'BROWSER_NO_FOCUSED_FIELD' ||
       (errorCode === 'BROWSER_ELEMENT_COVERED' && ['click', 'double_click', 'invoke'].includes(name)))) return 'not_dispatched';
   if (failed || status === 'failed' || status === 'uncertain' || outcome?.unconfirmedEnterCount ||
       outcome?.tabClosed || outcome?.steps?.some(s => s.ok === false || s.actionStatus === 'uncertain')) return 'unknown';
@@ -60,7 +61,8 @@ export function createRunTracker(manager) {
       const tab = outcome?.tab ?? outcome?.opened;
       const browserTab = (isBrowserCall(args) && browserTargetKey(args)) || tab?.id;
       const errorCode = failed && /^(?:[A-Z][A-Z0-9_]{2,95})(?=:|\s|$)/.exec(error?.code || error?.message || result?.content?.[0]?.text)?.[0];
-      const effectState = name === 'evidence_bundle' && ['EVIDENCE_EXISTS', 'EVIDENCE_INVALID', 'INVALID_ARGUMENTS'].includes(errorCode) ? 'verified_not_applied' :
+      const effectState = name === 'evidence_bundle' && ['EVIDENCE_EXISTS', 'EVIDENCE_INVALID', 'INVALID_ARGUMENTS',
+        'BROWSER_DOM_READ_FAILED', 'BROWSER_TABLE_UNAVAILABLE'].includes(errorCode) ? 'verified_not_applied' :
         classifyEffect({ mutating: context.runMutating, dispatched: context.runDispatched, failed, outcome, status, name, errorCode });
       const data = { actionStatus: status, elapsedMs: Math.max(0, Date.now() - step.startedAt),
         ...(tab?.tabOrigin && { tabOrigin: tab.tabOrigin }),

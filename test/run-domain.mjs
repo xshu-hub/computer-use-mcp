@@ -7,6 +7,9 @@ import { createRunTracker } from '../mcp/run-tracker.mjs';
 
 for (const [name, code, effect] of [
   ['click', 'BROWSER_ELEMENT_COVERED', 'not_dispatched'],
+  ['click', 'BROWSER_FILE_CHOOSER_GUARD', 'not_dispatched'],
+  ['type_text', 'BROWSER_NO_FOCUSED_FIELD', 'not_dispatched'],
+  ['batch', 'BROWSER_FILE_CHOOSER_GUARD', 'unknown'],
   ['set_value', 'BROWSER_SESSION_LIMIT_REACHED', 'not_dispatched'],
   ['batch', 'BROWSER_ELEMENT_COVERED', 'unknown'],
   ['click', 'BROWSER_DISCONNECTED', 'unknown'],

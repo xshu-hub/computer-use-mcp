@@ -5,9 +5,9 @@ import {readSafeValue} from './page-values.mjs';
 import {browserError, checkBrowserRequest, mapBrowserReads} from './browser-target-queue.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 const fail=message=>{throw new Error('BROWSER_ELEMENT_STALE: '+message);};
-// A connector can detach between calls without navigating. A fresh outline
-// must not reuse a reference bound to the previous debugger session.
-const keyOf=node=>node?.frameId?`${node.sessionId}/${node.frameId}@${node.document}:${node.backendNodeId}`:node;
+// Extension debugger sessions are short-lived. A Chromium backend node belongs
+// to the renderer and document, while Runtime object handles belong to a session.
+const keyOf=node=>node?.frameId?`${node.rendererRoot??node.sessionId}/${node.frameId}@${node.document}:${node.backendNodeId}`:node;
 const QUIET_SCRIPT=globalThis.wcuPageOperations.QUIET_SCRIPT;
 export const sameFrameNode=(left,right)=>keyOf(left)===keyOf(right);
 
@@ -37,7 +37,10 @@ export class BrowserFrames {
   }
   state(tab){return tab.frames??=new Map();}
   raw(tab,session,method,params={},timeout=5000){return tab.browser.cdp.send(method,params,session,timeout);}
-  node(frame,backendNodeId){return {frameId:frame.id,document:frame.document,sessionId:frame.sessionId,backendNodeId};}
+  node(frame,backendNodeId){
+    return {frameId:frame.id,document:frame.document,sessionId:frame.sessionId,backendNodeId,
+      ...(frame.rebindable&&backendNodeId?{rendererRoot:frame.rendererRoot}:{})};
+  }
   key(node){return keyOf(node);}
   frame(tab,node){
     if(!node?.frameId)return null;
@@ -129,6 +132,7 @@ export class BrowserFrames {
       if(!/^about:(?:blank|srcdoc)$/i.test(value.url??''))assertBrowserUrl(value.url||'about:blank',parentId==null?{env:this.lane.env,approvedFileUrl:tab.approvedFileUrl,grants:request?.approvalGrants,approved:request?.policyApproved===true}:{env:this.lane.env,approvedFileUrl:tab.approvedFileUrl});
       const old=previous.get(info.id);
       const frame={id:info.id,parentId:parentId??value.parentId??null,sessionId:session,rendererRoot:renderer,document:value.loaderId??info.loaderId??'',url:value.url};
+      frame.rebindable=tab.browser.source==='extension'&&Boolean(frame.document);
       if(old?.document===frame.document&&old.sessionId===session)frame.world=old.world;
       current.set(frame.id,frame);
       await this.lane.registerDownloadFrames?.(tab, [frame]);
@@ -179,7 +183,18 @@ export class BrowserFrames {
     const frame=tab.frames?.get(info.id);
     if(frame&&frame.document!==info.loaderId){frame.document=info.loaderId;frame.world=undefined;}
   }
-  async validate(tab,node){await this.refresh(tab);this.frame(tab,node);}
+  async validate(tab,node,request){
+    await this.refresh(tab,request);
+    const frame=this.state(tab).get(node?.frameId);
+    // Only route the original backend node through a new session after reading
+    // the live frame tree. Never transfer a Runtime object or match by position.
+    if(frame?.rebindable&&node.rendererRoot===frame.rendererRoot&&node.document===frame.document&&
+       node.sessionId!==frame.sessionId&&node.backendNodeId){
+      return this.node(frame,node.backendNodeId);
+    }
+    this.frame(tab,node);
+    return node;
+  }
   prepare(tab,method,params){
     const clean={...params};let frame=null;
     const group=this.callContext.getStore();

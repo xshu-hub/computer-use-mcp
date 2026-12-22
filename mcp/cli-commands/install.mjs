@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { resolveDataPaths } from '../data-paths.mjs';
 import { removeRetiredSettings } from '../settings.mjs';
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,17 +15,58 @@ const labels = { opencode: 'OpenCode', codex: 'Codex', cursor: 'Cursor',
 const invalid = message => Object.assign(new Error(message), { code: 'INVALID_ARGUMENTS' });
 const conflict = file => Object.assign(new Error('未更改现有配置，请检查 cu-mcp 条目或文件格式 / Check existing configuration: ' + file), { code: 'CONFIG_CONFLICT' });
 
+const packageName = '@xshu/computer-use-mcp';
+const packageVersion = root => JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const isFile = file => statSync(file, { throwIfNoEntry: false })?.isFile();
+
+// Use the invoking npm or a standard location relative to this Node. Never
+// discover an npm installation by searching the client's command or PATH.
+function localNpmPaths() {
+  const bin = path.dirname(process.execPath);
+  const npm = process.env.npm_execpath;
+  const paths = [path.join(bin, 'node_modules/npm/bin/npm-cli.js')];
+  if (process.platform !== 'win32') paths.push(path.resolve(bin, '../lib/node_modules/npm/bin/npm-cli.js'),
+    path.resolve(bin, '../share/nodejs/npm/bin/npm-cli.js'));
+  if (npm && path.isAbsolute(npm) && /^(?:npm|npx)-cli\.js$/.test(path.basename(npm))) {
+    paths.unshift(path.join(path.dirname(npm), 'npm-cli.js'));
+  }
+  return paths;
+}
+
+function npxCommand(npm, version) {
+  return [process.execPath, npm, 'exec', '--yes', `--package=${packageName}@${version}`, '--', 'cu-mcp'];
+}
+
+function pinnedNpxVersion(entry) {
+  const cmd = entry?.command;
+  if (entry?.type !== 'local' || !Array.isArray(cmd) || cmd.length !== 7 || typeof cmd[4] !== 'string') return null;
+  const version = cmd[4].slice(`--package=${packageName}@`.length);
+  if (!/^\d+\.\d+\.\d+(?:-[a-z\d-]+(?:\.[a-z\d-]+)*)?(?:\+[a-z\d-]+(?:\.[a-z\d-]+)*)?$/i.test(version)) return null;
+  return localNpmPaths().some(npm => isDeepStrictEqual(cmd, npxCommand(npm, version)) && isFile(npm)) ? version : null;
+}
+
+// Registration migration only. A different package's entry point is never
+// launched by doctor, even if its directory happens to look like ours.
+function installedPackage(entry) {
+  const cmd = entry?.command;
+  if (entry?.type !== 'local' || !Array.isArray(cmd) || cmd.length !== 2 || cmd[0] !== process.execPath) return false;
+  const server = cmd[1];
+  if (typeof server !== 'string' || !path.isAbsolute(server) || /^[\\/]{2}/.test(server)) return false;
+  const root = path.dirname(path.dirname(server));
+  if (!root.endsWith(path.join(path.sep, 'node_modules', packageName)) || server !== path.join(root, 'mcp/server.mjs')) return false;
+  try {
+    const manifest = path.join(root, 'package.json');
+    if (!isFile(manifest) || !isFile(server)) return false;
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    return pkg.name === packageName && pkg.bin?.['cu-mcp'] === 'mcp/cli.mjs';
+  } catch { return false; }
+}
+
 export function clientConfig(client, root) {
-  const command = process.execPath;
   // npx caches are disposable. A client added via npx should run the pinned
   // package again instead of pointing into a temporary cache directory.
-  const npm = process.env.npm_execpath;
-  const fromNpx = root.split(path.sep).includes('_npx') && npm && path.isAbsolute(npm);
-  const args = fromNpx
-    ? [path.join(path.dirname(npm), 'npm-cli.js'), 'exec', '--yes',
-        '--package=@xshu/computer-use-mcp@' + JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version,
-        '--', 'cu-mcp']
-    : [path.join(root, 'mcp', 'server.mjs')];
+  const npm = root.split(path.sep).includes('_npx') && localNpmPaths().find(isFile);
+  const [command, ...args] = npm ? npxCommand(npm, packageVersion(root)) : [process.execPath, path.join(root, 'mcp', 'server.mjs')];
   if (client === 'codex') return `[mcp_servers.cu-mcp]\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify(args)}`;
   if (client === 'opencode') return { mcp: { servers: { 'cu-mcp': { type: 'local', command: [command, ...args] } } } };
   return { mcpServers: { 'cu-mcp': { command, args } } };
@@ -102,6 +143,27 @@ function upgradeOpenCodeName(source, clean, start, target, expected, file) {
   return next;
 }
 
+// clean has exactly the offsets of source, including JSONC comments and BOM.
+function memberStart(clean, start, key, file) {
+  let depth = 0, position;
+  const section = clean.slice(start);
+  for (const match of section.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]]/g)) {
+    const token = match[0];
+    if (token === '{' || token === '[') depth++;
+    else if (token === '}' || token === ']') depth--;
+    else if (depth === 1 && JSON.parse(token) === key) {
+      const open = /^\s*:\s*/.exec(section.slice(match.index + token.length));
+      if (open) {
+        if (position !== undefined) throw conflict(file);
+        position = start + match.index + token.length + open[0].length;
+      }
+    }
+    if (!depth) break;
+  }
+  if (position === undefined) throw conflict(file);
+  return position;
+}
+
 function mergeJson(source, config, file) {
   const { target: root, clean } = parseJsonc(source, file);
   let target = root;
@@ -119,21 +181,8 @@ function mergeJson(source, config, file) {
   while (key !== 'cu-mcp' && Object.hasOwn(target, key)) {
     target = target[key];
     if (!object(target)) throw conflict(file);
-    let depth = 0;
-    const positions = [];
-    const section = clean.slice(start);
-    for (const match of section.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\]]/g)) {
-      const token = match[0];
-      if (token === '{' || token === '[') depth++;
-      else if (token === '}' || token === ']') depth--;
-      else if (depth === 1 && JSON.parse(token) === key) {
-        const open = /^\s*:\s*/.exec(section.slice(match.index + token.length));
-        if (open) positions.push(start + match.index + token.length + open[0].length);
-      }
-      if (!depth) break;
-    }
-    if (positions.length !== 1 || clean[positions[0]] !== '{') throw conflict(file);
-    start = positions[0];
+    start = memberStart(clean, start, key, file);
+    if (clean[start] !== '{') throw conflict(file);
     indent += '  ';
     config = config[key];
     [key] = Object.keys(config);
@@ -142,6 +191,15 @@ function mergeJson(source, config, file) {
     const upgraded = upgradeOpenCodeName(source, clean, start, target, config[key], file);
     if (upgraded !== null) return upgraded;
     if (ownServer(target[key], config[key])) return source;
+    if (pinnedNpxVersion(target[key]) || (pinnedNpxVersion(config[key]) && installedPackage(target[key]))) {
+      const entry = memberStart(clean, start, key, file);
+      const at = memberStart(clean, entry, 'command', file);
+      // The recognized array contains strings only. Skip quoted brackets in paths.
+      for (const token of clean.slice(at).matchAll(/"(?:\\.|[^"\\])*"|\]/g)) {
+        if (token[0] === ']') return source.slice(0, at) + JSON.stringify(config[key].command) + source.slice(at + token.index + 1);
+      }
+      throw conflict(file);
+    }
   }
   if (Object.hasOwn(target, key)) {
     if (isDeepStrictEqual(target[key], config[key])) return source;
@@ -208,8 +266,11 @@ export async function checkOpenCode({ env, root }) {
   const failure = error => ({ ok: false, error, file, hint: 'cu-mcp install opencode' });
   if (!entry) return failure('OPENCODE_NOT_CONFIGURED');
   if (entry.enabled === false) return failure('OPENCODE_DISABLED');
-  if (!ownServer(entry, expected)) return failure('OPENCODE_COMMAND_MISMATCH');
-  if (expected.command.length !== 2) return failure('OPENCODE_NPX_UNVERIFIED');
+  const pinned = pinnedNpxVersion(entry);
+  if (pinned && pinned !== packageVersion(root)) return failure('OPENCODE_NPX_VERSION_MISMATCH');
+  if (!pinned && (expected.command.length !== 2 || !ownServer(entry, expected))) return failure('OPENCODE_COMMAND_MISMATCH');
+  // Probe the very package running this doctor. npm exec could download a
+  // package or resolve an unrelated project-local binary from the current cwd.
   const child = spawn(process.execPath, [path.join(root, 'mcp', 'server.mjs')], {
     env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
   });
@@ -245,7 +306,8 @@ export async function checkOpenCode({ env, root }) {
         const tools = msg.result?.tools;
         if (!version || !Array.isArray(tools)) return fail();
         finish({ ok: true, file, configured: true, stdio: 'ok', version, tools: tools.length,
-          scope: 'global registration + fresh stdio process', customEnvironment: Boolean(entry.environment) });
+          scope: pinned ? 'pinned npm registration + current package stdio (npm exec not run)' : 'global registration + fresh stdio process',
+          customEnvironment: Boolean(entry.environment) });
       }
     });
     send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'cu-mcp-doctor', version: '1' } }, 1);

@@ -31,7 +31,6 @@ import { linuxPath } from './takeover.mjs';
 import { assertBrowserUrl, assertUpload, canonicalizeBrowserUrl, canonicalFileUrl, isBlockedRuntimeRequestUrl, browserChildEnv as browserEnv } from './policy.mjs';
 import { allowlistSharedProfileDirName, isUrlAllowedInSharedAllowlist, isUrlAllowedInSiteScope, matchSignInSite, mergeAuthorizedSiteHistory, parseSignInSitesEnv, safeDisplayHost, safeDisplayOrigin, shouldBlockSubresourceInSharedAllowlist, shouldBlockSubresourceInSiteScope, sitePolicyFingerprint, siteProfileDirName } from './browser-signin-policy.mjs';
 import { SITE_PROFILE_META_FILE } from './browser-signin-store.mjs';
-import { table as normalizeExtraction } from './structured-extraction.mjs';
 import { dispatchedMutation, recoveryFor } from './autonomy.mjs';
 // Browser lane: Chromium pages over the Chrome DevTools Protocol (CDP).
 // A page is read as an accessibility outline whose element ids act inside the
@@ -1110,11 +1109,17 @@ function controlFilter(controlType, { includeDocument = false } = {}) {
   };
 }
 const property = (node, name) => node.properties?.find(item => item.name === name)?.value?.value;
+const focusableWrapper = node => node.role?.value === 'generic' && property(node, 'focusable') === true;
 
 function nodeLine(node, name) {
   const role = node.role?.value ?? '';
   let line = ROLE_NAMES[role] ?? role;
   if (name) line += ` "${clip(name, 160)}"`;
+  else if (role === 'button' || focusableWrapper(node)) {
+    const description = squash(node.description?.value);
+    line += role === 'button' ? ' (unnamed)' : ' (focusable)';
+    if (description) line += ` description="${clip(description, 100)}"`;
+  }
   const value = squash(node.value?.value);
   if (value && value !== name && TEXT_ROLES.has(role)) line += ` value="${clip(value, 120)}"`;
   const states = [];
@@ -1841,7 +1846,8 @@ function buildOutline(nodes, idOf, keyOf, maxLines) {
     const isFocused = property(node, 'focused') === true;
     const id = lines.length < maxLines || isFocused ? idOf(ref) : '';
     const key = ref ? keyOf(ref) : `~${lines.length}`;
-    lines.push({ key, id, depth, text, ...(!id && ref && { ref }), ...(plain !== undefined && { plain }) });
+    const hintTarget = id && !name && (node.role?.value === 'button' || focusableWrapper(node));
+    lines.push({ key, id, depth, text, ...(!id && ref && { ref }), ...(plain !== undefined && { plain }), ...(hintTarget && { hintTarget: ref }) });
     if (isFocused && id) {
       focused = id;
       focusedValue = TEXT_ROLES.has(node.role?.value) ? squash(node.value?.value) : undefined;
@@ -1870,7 +1876,7 @@ function buildOutline(nodes, idOf, keyOf, maxLines) {
     const role = node.role?.value ?? '';
     if (SKIPPED.has(role)) continue;
     const name = squash(node.name?.value);
-    if (node.ignored || (TRANSPARENT.has(role) && !name)) {
+    if (node.ignored || (TRANSPARENT.has(role) && !name && !focusableWrapper(node))) {
       const block = !node.ignored && !INLINE.has(role);
       if (block) flush(level);
       if (node.childIds?.length) stack.push({ ids: node.childIds, index: 0, depth: level.depth, parent: level.parent, block });
@@ -2866,7 +2872,8 @@ export class BrowserLane {
             browser.workflowRecording = extension.workflowRecording === 1;
             browser.workflowReplay = extension.workflowReplay === 1;
             browser.tableRead = extension.tableRead === 1;
-            browser.extensionUpdatePending = EXTENSION_IDS.includes(extension.id) && (!browser.librarySearch || !browser.workflowRecording || !browser.workflowReplay || !browser.tableRead);
+            browser.tableRowParts = extension.tableRowParts === 1;
+            browser.extensionUpdatePending = EXTENSION_IDS.includes(extension.id) && (!browser.librarySearch || !browser.workflowRecording || !browser.workflowReplay || !browser.tableRead || !browser.tableRowParts);
             this.extensionLastHandshakeError = null;
             this.extensionStateChanged(browser);
             return this.pages(browser);
@@ -5013,11 +5020,19 @@ export class BrowserLane {
     // from what the new session reports: the user may have answered a dialog
     // meanwhile, and the old session's script world is gone.
     tab.dialog = null; tab.statusContextId = null;
+    if (tab.browser.source === 'extension') {
+      this.frames.forget(tab);
+      tab.frames = new Map();
+      tab.intercepting = false;
+      tab.network = false;
+    }
     const send = (method, params) => cdp.send(method, params, sessionId);
     try {
       await send('Page.enable');
       const { frameTree } = await send('Page.getFrameTree');
-      tab.mainFrameId = frameTree.frame.id; tab.document ??= frameTree.frame.loaderId;
+      tab.mainFrameId = frameTree.frame.id;
+      if (tab.browser.source === 'extension') tab.document = frameTree.frame.loaderId;
+      else tab.document ??= frameTree.frame.loaderId;
       await this.registerDownloadFrames(tab, [frameTree.frame]);
       if (tab.browser.source === 'extension' && !Number.isInteger(tab.documentVersion)) {
         const refreshed = await cdp.send('Target.getTargetInfo', { targetId: tab.targetId }).catch(() => null);
@@ -6727,8 +6742,8 @@ export class BrowserLane {
             const node = this.nodeFor(tab, Number(match?.[2]));
             if (!node) return;
             this.guardPage(tab, request);
-            await this.frames.validate(tab, node);
-            const object = await this.resolveElement(tab, node);
+            const current = await this.frames.validate(tab, node, request);
+            const object = await this.resolveElement(tab, current);
             const kind = await this.call(tab, object, EDIT_KIND);
             if (!['text', 'value', 'editable'].includes(kind)) return;
             return this.call(tab, object, READ_VALUE);
@@ -6827,6 +6842,15 @@ export class BrowserLane {
       case 'snapshot': case 'tree': {
         const outline = await this.outline(tab, args.maxNodes, request);
         this.remember(tab, outline);
+        // Correlate controls with the screenshot without guessing the icon's
+        // meaning. Keep positions out of action diffs and bound the extra reads.
+        if (tab.browser.source === 'extension') {
+          const hints = outline.lines.filter(line => line.hintTarget).slice(0, 8);
+          await mapBrowserReads(hints, 8, request, async line => {
+            const point = await this.centerOf(tab, line.hintTarget);
+            if (point) line.text += ` center=(${Math.round(point.x)},${Math.round(point.y)})`;
+          });
+        }
         const result = this.page({ ok: true, action, tab: this.describeTab(tab), ...(tab.navigatingTo ? { stillLoading: true, navigatingTo: tab.navigatingTo } : {}) }, `${this.header(tab)}\n${render(outline.lines)}`, outline);
         if (tab.downloads.length) result.meta.downloads = reportDownloads(tab, this.workspaces.current?.workspace ?? null);
         if (action === 'snapshot' && args.includeScreenshot) {
@@ -6842,26 +6866,31 @@ export class BrowserLane {
       case 'locate': return this.locate(tab, args, request);
       case 'wait_for': return this.waitFor(tab, args, request);
       case 'extract_table': {
-        const { extractTableDom, tableDomArgs } = await import('./table-dom.mjs');
+        const { extractTableDom, readTableDom } = await import('./table-dom.mjs');
         await this.frames.refresh(tab, request).catch(error => {
           if (/^(?:WCU_|BROWSER_FRAME_LIMIT)/.test(error?.message ?? '')) throw error;
         });
-        await this.checkLocation(tab, request);
-        const [selector, tableIndex, offset, limit] = tableDomArgs(args);
         const extension = tab.browser.source === 'extension';
         if (extension && !tab.browser.tableRead) fail('BROWSER_EXTENSION_UPDATE_REQUIRED', 'Reload the updated extension before reading tables on this tab.');
-        const evaluated = extension
-          ? await this.send(tab, 'WCU.readTable', { selector, tableIndex, offset, limit })
-          : await this.send(tab, 'Runtime.evaluate', { expression: `(${extractTableDom})(...${JSON.stringify([selector, tableIndex, offset, limit])})`, returnByValue: true });
-        if (evaluated?.exceptionDetails) fail('BROWSER_DOM_READ_FAILED', evaluated.exceptionDetails.text || 'The page DOM could not be read.');
-        await this.checkLocation(tab, request);
-        const rawExtraction = evaluated?.result?.value;
-        if (!rawExtraction || typeof rawExtraction !== 'object') fail('BROWSER_DOM_READ_FAILED', 'The page DOM returned no table data.');
-        const extraction = normalizeExtraction(rawExtraction);
+        const extraction = await readTableDom(args, async params => {
+          await this.checkLocation(tab, request);
+          const [selector, tableIndex, offset, limit, rowPart] = params;
+          const evaluated = extension
+            ? await this.send(tab, 'WCU.readTable', { selector, tableIndex, offset, limit, rowPart })
+            : await this.send(tab, 'Runtime.evaluate', { expression: `(${extractTableDom})(...${JSON.stringify(params)})`, returnByValue: true });
+          if (evaluated?.exceptionDetails) fail('BROWSER_DOM_READ_FAILED', evaluated.exceptionDetails.text || 'The page DOM could not be read.');
+          await this.checkLocation(tab, request);
+          return evaluated?.result?.value;
+        }, request.signal);
+        if (extension && !tab.browser.tableRowParts) {
+          extraction.coverage.legacy_reader = true;
+          extraction.dataset_complete = false;
+          extraction.warnings.push('Reload the updated extension to read live form values, pagination and oversized rows reliably.');
+        }
         return { meta: { ok: true, action, channel: 'browser', tab: this.describeTab(tab), extraction } };
       }
       case 'element_info': {
-        await this.frames.validate(tab, node);
+        node = await this.frames.validate(tab, node, request);
         return this.elementInfo(tab, node);
       }
       case 'screenshot': {
@@ -6912,7 +6941,7 @@ export class BrowserLane {
     if (action === 'type_text' && /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\uE000-\uF8FF]/.test(String(args.text ?? ''))) {
       fail('INVALID_ARGUMENTS', 'Control and private-use characters are not allowed in type_text.');
     }
-    if(node!==null)await this.frames.validate(tab,node);
+    if(node!==null)node=await this.frames.validate(tab,node,request);
     // The action before this one may have left a dialog or a new page.
     if (tab.closed) {
       const lost = this.exitedTabs.get(tab.key);
@@ -6940,20 +6969,22 @@ export class BrowserLane {
     tab.openedTabs = []; tab.blockedPopups = []; tab.chooser = null; tab.requests.clear(); tab.lastBlockedReason = null;
     tab.acting++;
     const since = tab.loadSeq;
-    // A user's tab intercepts the file chooser only while the lane acts on it.
-    // Both switches are page commands: a crashed or busy renderer must not hold the action.
-    const ready = !tab.dialog && !tab.crashed;
-    if (ready && !tab.intercepting && tab.browser.source !== 'agent' && ['click', 'double_click', 'invoke', 'keypress'].includes(action)) {
-      tab.intercepting = true; await this.frames.intercept(tab,true);
-    }
-    // Network events only while acting: requests the action sets off are waited for.
-    if (ready && !tab.network && action !== 'focus' && action !== 'move') {
-      tab.network = true; await this.send(tab, 'Network.enable', { maxPostDataSize: 0 }, 3000).catch(() => { });
-    }
-    if (!tab.dialog && (tab.pendingKeyUpFlush || tab.pendingKeyUps) && ['click', 'double_click', 'invoke', 'drag', 'set_value', 'type_text', 'scroll'].includes(action)) {
-      await this.settlePendingKeyUps(tab, 500);
-    }
     try {
+      // Coordinate clicks and keys skip element validation. Rebuild the live
+      // renderer set after an extension detach before arming the chooser.
+      const ready = !tab.dialog && !tab.crashed;
+      if (ready && !tab.intercepting && tab.browser.source !== 'agent' && ['click', 'double_click', 'invoke', 'keypress'].includes(action)) {
+        if (node === null && tab.browser.source === 'extension') await this.frames.refresh(tab, request);
+        tab.intercepting = true;
+        await this.frames.intercept(tab, true);
+      }
+      // Network events only while acting: requests the action sets off are waited for.
+      if (ready && !tab.network && action !== 'focus' && action !== 'move') {
+        tab.network = true; await this.send(tab, 'Network.enable', { maxPostDataSize: 0 }, 3000).catch(() => { });
+      }
+      if (!tab.dialog && (tab.pendingKeyUpFlush || tab.pendingKeyUps) && ['click', 'double_click', 'invoke', 'drag', 'set_value', 'type_text', 'scroll'].includes(action)) {
+        await this.settlePendingKeyUps(tab, 500);
+      }
       checkBrowserRequest(request);
       this.recovery(tab).validate(args.observationRef);
       switch (action) {
@@ -6985,7 +7016,7 @@ export class BrowserLane {
               this.guardPage(tab, request);
               this.recovery(tab).validate(args.observationRef);
               if (document !== tab.document || tab.dialog) fail('BROWSER_ELEMENT_STALE', 'The target changed during the click readiness check. Read the page again.');
-              await this.frames.validate(tab, node);
+              node = await this.frames.validate(tab, node, request);
               resolvedObj = await this.resolveElement(tab, node);
               await this.refuseDisabled(tab, node, target, resolvedObj);
             }
@@ -7177,7 +7208,13 @@ export class BrowserLane {
       detail.downloads = downloads;
       notes.push('Check downloads for the state. A file path is included when known. For ongoing downloads, read the tab again.');
     }
-    if (tab.chooser) { detail.fileChooser = tab.chooser; tab.chooser = null; notes.push('A file chooser opened; set_value on the file input (fileChooser.input) with absolute file paths uploads them.'); }
+    if (tab.chooser) {
+      detail.fileChooser = tab.chooser;
+      tab.chooser = null;
+      notes.push(tab.browser.source === 'extension'
+        ? 'The extension intercepted a file chooser. No file was selected. The user can select a file in the browser.'
+        : 'A file chooser opened. Use set_value on the file input (fileChooser.input) with absolute file paths to upload files.');
+    }
     if (tab.navigatingTo) return { meta: { ok: true, action, channel: 'browser', target, ...detail, ...this.slowNavigation(tab) } };
     if (tab.loading && tab.loadSeq !== since && !tab.closed && !tab.dialog) { detail.stillLoading = true; notes.push('The page is still loading; read it again or wait_for an element.'); }
     if (tab.closed) return { meta: { ok: true, action, channel: 'browser', target, ...detail, tabClosed: true, verification: 'sent' } };

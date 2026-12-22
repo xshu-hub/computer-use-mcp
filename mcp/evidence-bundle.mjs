@@ -124,7 +124,7 @@ function validatePage(page) {
 
 function mergePages(pages) {
   const first = pages[0];
-  const valid = pages.every(page => page.table_found && page.schema_valid && page.cell_alignment_valid);
+  const valid = pages.every(page => page.table_found && page.schema_valid && page.cell_alignment_valid && !page.coverage.legacy_reader);
   const virtualized = pages.some(page => page.virtualized);
   const external_pagination = pages.some(page => page.coverage.external_pagination);
   const budget_exceeded = pages.some(page => page.coverage.budget_exceeded);

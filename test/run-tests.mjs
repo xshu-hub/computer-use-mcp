@@ -177,6 +177,7 @@ const suites = [
   ['management-run-center', process.execPath, ['test/m4/management-run-center.mjs']],
   ['structured-extraction', process.execPath, ['test/structured-extraction.mjs']],
   ['table-dom', process.execPath, ['test/table-dom.mjs']],
+  ['table-controls', process.execPath, ['test/table-controls.mjs']],
   ['evidence-bundle', process.execPath, ['test/evidence-bundle.mjs']],
   ['browser-business', process.execPath, ['test/browser-business.mjs']],
   ['firefox-capabilities', process.execPath, ['test/firefox-capabilities.mjs']],

@@ -50,7 +50,7 @@
 - **仅启用桌面**（`computerUseEnabled=true, browser.enabled=false`）：保留 26 个工具，裁剪 `browserTab`、`browserSession`、`click.modifiers` 及浏览器相关引导说明。
 - **两项均关闭**：仅保留管理工具（1 项），无法通过 `enable` 启用已关闭组件的工具。
 
-## 当前测量数据（v0.5.0）
+## 当前测量数据（v0.5.1）
 
 下表汇总自 [tool-context-sizes.json](tool-context-sizes.json)，口径为 `JSON.stringify({ tools })` 的精确字节与字符统计（`initialize.instructions` 单独统计，不做估算 token 换算）：
 

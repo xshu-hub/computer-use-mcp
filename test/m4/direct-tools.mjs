@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { withSite } from './fixture-site.mjs';
 import { element, packageRoot, withClient } from './tools-client.mjs';
@@ -14,11 +14,9 @@ for (const file of pkg.files.filter(file => file.endsWith('.md'))) {
   docs.set(file, source);
   for (const [, href] of source.matchAll(/\]\(([^)\s]+)\)/g)) {
     if (/^(?:[a-z]+:|#)/i.test(href)) continue;
-    const target = path.posix.join(path.posix.dirname(file), href.split('#')[0]);
-    // Source guides and screenshots linked from the READMEs are checked by
-    // check-docs. The packaged guides must be usable on their own.
-    if (/^README(?:\.en)?\.md$/.test(file) && /^(assets|docs)\//.test(target)) continue;
+    const target = path.posix.join(path.posix.dirname(file), decodeURIComponent(href.split(/[?#]/)[0]));
     assert.ok(pkg.files.includes(target), file + ' links to an unpackaged file: ' + href);
+    await access(path.join(packageRoot, target));
   }
 }
 

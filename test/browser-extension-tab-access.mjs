@@ -202,6 +202,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 async function updateFixture(options = {}) {
   const loaded = options.loaded ?? old, worker = { state: 'connected', allowed: true, version: options.workerVersion ?? '0.1.1', tabs: [] };
   if (options.policy !== undefined) worker.tabPolicy = options.policy;
+  if (options.tableRead !== undefined) worker.tableRead = options.tableRead;
   if (options.scope) worker.scope = options.scope;
   if (options.recordAccess) worker.recording = null;
   const fixture = { worker, capability: options.capability, access: { pending: false }, reloads: 0 };
@@ -264,7 +265,12 @@ for (const busy of [{ capability: { pending: true } }, { recordAccess: { pending
   assert.equal(f.button.disabled, true);
   await f.button.click({ isTrusted: true }); assert.equal(f.reloads, 0);
 }
-for (const unsupported of [{ loaded: staged, workerVersion: staged.version, policy: 2, scope: { mode: 'tab' }, capability: { pending: false } },
+{
+  const cached = await updateFixture({ loaded: staged, workerVersion: staged.version, policy: 2, scope: { mode: 'tab' }, capability: { pending: false } });
+  assert.equal(cached.section.hidden, false, 'A cached worker without table read needs an explicit reload');
+  assert.equal(cached.reloads, 0);
+}
+for (const unsupported of [{ loaded: staged, workerVersion: staged.version, policy: 2, tableRead: 1, scope: { mode: 'tab' }, capability: { pending: false } },
   { loaded: staged, workerVersion: staged.version, policy: 3, capability: { pending: false } },
   { loaded: staged, workerVersion: staged.version, staged: staged012, capability: { pending: false } },
   { loaded: staged011, staged: staged011, capability: { pending: true } },

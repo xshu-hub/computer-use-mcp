@@ -18,7 +18,7 @@ import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { cp, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +39,8 @@ for (const hello of [null, {}, { tabPolicy: 2 }, { version: '0.1.1', tabPolicy: 
 const policy = globalThis.wcuDebugPolicy;
 for (const [method, params] of [
   ['Example.unavailable', {}], ['Runtime.evaluate', { expression: '1' }],
+  ['WCU.readTable', { selector: 'table', expression: '1' }],
+  ['WCU.readTable', { selector: 'table', contextId: 5 }],
   ['Runtime.callFunctionOn', { functionDeclaration: 'function () { return 1; }' }],
   ['Page.addScriptToEvaluateOnNewDocument', { source: '1' }],
   ['Page.reload', { scriptToEvaluateOnLoad: '1' }], ['Page.navigate', { url: 'about:settings' }],
@@ -71,7 +73,12 @@ const expectedExtension = chromeForTesting ? 'chromium' : app;
 const vendor = chromeForTesting ? ['Google', 'Chrome'] : ['Microsoft', 'Edge'];
 const executable = chromeForTesting || [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean)
   .map(dir => path.join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')).find(file => existsSync(file));
-if (!executable) { console.log(JSON.stringify({ skipped: 'Microsoft Edge is not installed' })); process.exit(0); }
+if (!executable) {
+  // The isolated runner recognizes an explicit SKIP line. A JSON payload with
+  // exit code zero used to look like a passing live-browser test.
+  console.log('SKIP Microsoft Edge is not installed');
+  process.exit(0);
+}
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'wcu-extension-'));
 const HOST = `com.wcu.computer_use.test${randomBytes(4).toString('hex')}`;
@@ -81,17 +88,21 @@ await mkdir(host, { recursive: true });
 await cp(path.join(repo, 'extension'), extension, { recursive: true });
 const sw = await readFile(path.join(extension, 'sw.js'), 'utf8');
 assert.ok(sw.includes("const HOST = 'com.wcu.computer_use';"));
-// After a Stop the copy refuses to attach for 1.5 s instead of 10 s, so the
-// test need not wait long before the next part.
+// The shipped acceptance path preserves the manifest and Stop cooldown.
+// Only the native host name changes to isolate the temporary registration.
+const shippedMode = process.argv.includes('--shipped');
 assert.ok(sw.includes('const USER_STOP_MS = 10000;'));
-await writeFile(path.join(extension, 'sw.js'), sw.replace("const HOST = 'com.wcu.computer_use';", `const HOST = '${HOST}';`).replace('const USER_STOP_MS = 10000;', 'const USER_STOP_MS = 1500;'));
+const isolatedWorker = sw.replace("const HOST = 'com.wcu.computer_use';", `const HOST = '${HOST}';`);
+await writeFile(path.join(extension, 'sw.js'), shippedMode ? isolatedWorker : isolatedWorker.replace('const USER_STOP_MS = 10000;', 'const USER_STOP_MS = 1500;'));
 const manifestFile = path.join(extension, 'manifest.json');
 const shippedManifest = await readFile(manifestFile, 'utf8');
 const { key, version: shipped } = JSON.parse(shippedManifest);
 // Use a known previous manifest to exercise the real popup's manual update path.
-const running = '0.1.4';
-assert.notEqual(running, shipped);
-await writeFile(manifestFile, JSON.stringify({ ...JSON.parse(shippedManifest), version: running }));
+const running = shippedMode ? shipped : '0.1.4';
+if (!shippedMode) {
+  assert.notEqual(running, shipped);
+  await writeFile(manifestFile, JSON.stringify({ ...JSON.parse(shippedManifest), version: running }));
+}
 const id = [...createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex').slice(0, 32)].map(c => String.fromCharCode(97 + parseInt(c, 16))).join('');
 
 const pipe = `\\\\.\\pipe\\wcu-extension-test-${randomBytes(6).toString('hex')}`;
@@ -127,7 +138,8 @@ const route = (request, response) => {
       '<label>Name <input oninput="document.getElementById(\'echo\').textContent=\'Typed \' + this.value"></label><p id="echo"></p>' +
       '<button onclick="alert(\'Hello from the page\')">Raise alert</button>' +
       '<label>Attachment <input type="file" onchange="document.getElementById(\'file\').textContent=\'Chose \' + this.files[0].name"></label><p id="file"></p>' +
-      `<iframe title="Other site" src="${otherSite}/frame" width="320" height="90"></iframe>`,
+      `<iframe title="Other site" src="${otherSite}/frame" width="320" height="90"></iframe>` +
+      '<table id="orders"><tr><th>Amount</th></tr><tr><td>42</td></tr><tr><td>17</td></tr></table>',
     '/frame': '<!doctype html><meta charset="utf-8"><title>Frame</title><button onclick="this.textContent=\'Frame clicked \' + event.isTrusted">Inside frame</button>',
     '/second': `<!doctype html><title>Second page</title><link id="fixture-icon" rel="icon" href="${originalIcon}"><p>Second fixture</p>`,
     '/ready-before-load': `<!doctype html><title>Early input</title><link id="fixture-icon" rel="icon" href="${originalIcon}">` +
@@ -164,7 +176,7 @@ let lane = newLane();
 // The test's own DevTools port reaches the extension's service worker (for
 // Stop in the popup); the lane never uses it.
 const launchBrowser = () => launchTestChromium(executable, ['--headless=new', `--user-data-dir=${profile}`, `--load-extension=${extension}`, '--remote-debugging-port=0',
-  '--no-first-run', '--no-default-browser-check', '--disable-sync', url]);
+  '--no-first-run', '--no-default-browser-check', '--disable-sync', chromeForTesting ? 'about:blank' : url]);
 let browserProcess = launchBrowser();
 const listed = async () => (await lane.annotateWindows({ windows: [] })).browserLane.browsers.find(item => item.source === 'extension');
 const waitFor = async (check, ms = 20000) => {
@@ -180,7 +192,7 @@ const idOf = (text, pattern) => {
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The test copy refuses to attach for this long after a Stop (USER_STOP_MS above).
-const USER_STOP_PAUSE_MS = 1600;
+const USER_STOP_PAUSE_MS = shippedMode ? 10100 : 1600;
 
 async function devtools() {
   const [port, target] = (await waitFor(async () => { try { return await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8'); } catch { return null; } })).split('\n');
@@ -198,6 +210,17 @@ async function devtools() {
     finally { await send('Target.detachFromTarget', { sessionId }).catch(() => { }); }
   };
   return { send, worker, close: () => socket.close() };
+}
+
+// Some Chrome for Testing releases replace the command-line URL with a startup
+// page. Create an ordinary user-side tab before exercising extension discovery.
+async function prepareFixtureTab() {
+  if (!chromeForTesting) return;
+  const setup = await devtools();
+  try {
+    await setup.send('Target.createTarget', { url });
+    await waitFor(async () => (await setup.send('Target.getTargets')).targetInfos.some(info => info.url === url));
+  } finally { setup.close(); }
 }
 
 // Tests use the isolated browser's DevTools connection to see the same rendered
@@ -354,11 +377,14 @@ async function verifyIconRecovery(observer, endWork, maxMs) {
 const report = { executable, root };
 let tools;
 try {
+  await prepareFixtureTab();
   let start = Date.now();
   const entry = await waitFor(async () => { const item = await listed(); return item?.tabs.some(tab => tab.title === 'Extension fixture') && item; }).catch(async error => {
     const probe = await devtools();
     try {
-      const status = await probe.worker('({state, allowed, hostError, product:product(), brands:navigator.userAgentData?.brands})');
+      const status = await probe.worker(`chrome.tabs.query({}).then(tabs => ({state, allowed, hostError, product:product(), brands:navigator.userAgentData?.brands,
+        tabCount:tabs.length, fixture:tabs.some(t=>t.title==='Extension fixture'), local:tabs.some(t=>t.url?.startsWith('http://127.0.0.1:'))}))`);
+      status.listedCount = (await listed())?.tabs?.length ?? null;
       throw new Error(`${app} extension did not list the fixture tab: ${JSON.stringify(status)}`, { cause: error });
     } finally { probe.close(); }
   });
@@ -381,6 +407,7 @@ try {
   assert.ok(!existing.url.includes('token='), 'Addresses of the user\'s own tabs are listed without their query');
   assert.equal(readJson(laneEnv.WCU_USER_TABS_FILE).tabs[existing.id].requiresApproval, false, 'The desktop delegates this tab to the browser popup');
   await assert.rejects(lane.run('snapshot', { browserTab: existing.id }, {}), /TAB_APPROVAL_REQUIRED/, 'An existing tab asks in the extension before first access');
+  await assert.rejects(lane.run('extract_table', { browserTab: existing.id }, {}), /TAB_APPROVAL_REQUIRED/);
   await assert.rejects(lane.run('snapshot', { browserTab: existing.id }, { policyApproved:true }), /TAB_APPROVAL_REQUIRED/, 'The local companion cannot approve a browser tab for the user');
   tools = await devtools();
   const untouchedPage = await fixturePage(tools, url);
@@ -437,6 +464,8 @@ try {
   }, 10000);
   assert.match(page, /Press me/);
   assert.match(page, /Inside frame/, 'A cross-site frame is read through its own session');
+  const table = await lane.run('extract_table', { browserTab: tab.id, selector: '#orders', offset: 1, limit: 1 }, {});
+  assert.deepEqual(table.meta.extraction.rows, [{ Amount: '17' }]);
   await lane.run('click', { browserTab: tab.id, elementId: idOf(page, /button "Press me"/) }, {});
   await lane.run('click', { browserTab: tab.id, elementId: idOf(page, /button "Inside frame"/) }, {});
   page = pageText(await lane.run('snapshot', { browserTab: tab.id }, {}));
@@ -543,7 +572,9 @@ try {
   assert.equal((await exited)[0], 0);
   tools.close();
   await waitFor(async () => !(await listed()));
+  if (chromeForTesting) await rm(path.join(profile, 'DevToolsActivePort'), { force: true });
   browserProcess = launchBrowser();
+  await prepareFixtureTab();
   const reopened = await waitFor(async () => {
     const item = await listed();
     return item?.tabs.some(tab => tab.title === 'Extension fixture') && item;
@@ -557,13 +588,13 @@ try {
 
   // Replacing files must not reload a live worker behind the user's back.
   assert.equal(await tools.worker('chrome.runtime.getManifest().version'), running);
-  await writeFile(manifestFile, shippedManifest);
+  if (!shippedMode) await writeFile(manifestFile, shippedManifest);
   lane.close();
   lane = newLane();
   const updated = await waitFor(async () => { const item = await listed(); return item?.tabs.some(t => t.title === 'Extension fixture') && item; });
   assert.equal(updated.id, entry.id);
   // An idle worker and a new connection must not apply a staged update.
-  await clickToolbarControl(tools, 'defer-extension-update');
+  if (!shippedMode) await clickToolbarControl(tools, 'defer-extension-update');
   assert.equal(await tools.worker('chrome.runtime.getManifest().version'), running);
   assert.equal(readJson(stateFile).browsers[0].extensionVersion, running);
 
@@ -631,7 +662,8 @@ try {
   console.log(JSON.stringify({ passed: true, app: expectedExtension, host: program, listedWithoutPrompt: true, approvalStillAsked: true, crossSiteFrame: true, trustedClick: true, typing: true, dialog: true,
     screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, noAutomaticReload: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
     siteScope: true, parallelExistingTabs: true, crossOriginScope: true, sessionScope: true, persistedScope: true, scopeRevoked: true,
-    reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs, manualReloadPending: true }));
+    reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs,
+    tableRead: true, manifestVersion: running, stopCooldownMs: USER_STOP_PAUSE_MS - 100, manualReloadPending: !shippedMode }));
 } finally {
   tools?.close();
   lane?.close();

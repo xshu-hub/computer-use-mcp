@@ -12,7 +12,7 @@
 | 2. 桌面仲裁、急停与取消 | Windows/SID 原生桌面租约、FIFO 受理队列、崩溃恢复、输入清扫与持久急停代次 | `mcp/desktop-arbiter.mjs`、`mcp/stop-ledger.mjs`、`mcp/takeover.mjs`、`scripts/windows-uia.ps1`、`scripts/native/*` | `npm run build:native`、`node test/m1-desktop-lease.mjs`、`node test/m1-stop-generation.mjs` |
 | 3. Browser Lane 并发与工作区 | 具名 Chromium 工作区、独立临时 context、物理标签串行队列、持久 profile 与资源配额 | `mcp/browser.mjs`、`mcp/browser-workspaces.mjs`、`mcp/browser-target-queue.mjs`、`mcp/browser-signin-policy.mjs`、`mcp/public-suffix-list.mjs` | `node test/m1-browser-workspaces.mjs`、`node test/m1-browser-resources.mjs` |
 | 4. 授权、工作流与学习状态 | 策略分类、一次性引用原子认领、v1/v2 工作流录制与回放、经验笔记与召回索引 | `mcp/policy.mjs`、`mcp/workflow-refs.mjs`、`mcp/test-cases.mjs`、`mcp/experience.mjs`、`mcp/experience-learner.mjs`、`mcp/learned-index.mjs` | `node test/m1-shared-state.mjs`、`node test/m1-workflow-state.mjs`、`node test/m1-workflow-claims.mjs` |
-| 5. MCP 协议与执行器接线 | 双时代 stdio 传输、请求上下文、26 项工具目录、兼容 Schema 投影与多目标分发 | `mcp/server.mjs`、`mcp/entrypoint.mjs`、`mcp/protocol.mjs`、`mcp/catalog.mjs`、`mcp/tool-executor.mjs`、`mcp/schema-compat.mjs` | `node test/m1-protocol.mjs`、`node test/m1-target-routing.mjs`、`npm run test:parity` |
+| 5. MCP 协议与执行器接线 | 双时代 stdio 传输、请求上下文、28 项工具目录、兼容 Schema 投影与多目标分发 | `mcp/server.mjs`、`mcp/entrypoint.mjs`、`mcp/protocol.mjs`、`mcp/catalog.mjs`、`mcp/tool-executor.mjs`、`mcp/schema-compat.mjs` | `node test/m1-protocol.mjs`、`node test/m1-target-routing.mjs`、`npm run test:parity` |
 | 6. 打包、多客户端兼容与门禁 | 零必装依赖发布清单、原生 DLL 与两个辅助程序完整性校验、客户端兼容矩阵与四层 E2E 编排 | `package.json`、`scripts/check-build.mjs`、`test/run-tests.mjs`、`test/m1-gates.mjs`、`test/m1-client-matrix.mjs` | `npm run check:pack`、`npm run test:m1:strict`、`npm run test:safe` |
 
 ## 2. 配置、CLI 与审批交互
@@ -57,7 +57,7 @@
 
 - **实现范围**：
   - 默认 stdio 入口（`mcp/server.mjs` / `mcp/entrypoint.mjs` / `mcp/protocol.mjs`）零第三方运行时依赖，支持 NDJSON 与 `Content-Length` 双帧格式，协商 `2024-11-05`、`2025-03-26`、`2025-06-18` 与 `2025-11-25` 四版协议；显式 `--protocol=modern` 通过 `mcp/mcp-stdio-modern.mjs` 动态加载可选 SDK `@modelcontextprotocol/server@2.5.0` 支持 `2026-07-28`。
-  - 统一目录（`mcp/catalog.mjs`）公布 26 项工具、4 项标准注解及 4 档预设（`full` 26 / `lite` 12 / `lazy` 1 / `custom`），并在 20 项白名单工具上提供可选 `browserSession` 参数；`--schema-compat=relaxed` 为旧式 OpenAPI 转换客户端提供无损广告投影，不改变服务端校验契约。
+  - 统一目录（`mcp/catalog.mjs`）公布 28 项工具、4 项标准注解及 4 档预设（`full` 28 / `lite` 12 / `lazy` 1 / `custom`），并在 22 项白名单工具上提供可选 `browserSession` 参数；`--schema-compat=relaxed` 为旧式 OpenAPI 转换客户端提供无损广告投影，不改变服务端校验契约。
   - 提供 6 项静态随包 Wiki 资源（`computer-use-mcp://wiki/*`）及学习召回 Prompt/Resource；统一执行器按请求上下文隔离取消、进度通知、作用域状态与独立 `wait` 定时器。
 - **源码路径**：`mcp/{server,entrypoint,protocol,catalog,session-tools,mcp-stdio-modern,mcp-request-context,schema-compat,tool-executor,standalone-runtime}.mjs`。
 - **专项测试**：`test/{m1-protocol,m1-target-routing,rpc-protocol,catalog-contract,protocol-validation,tool-context,lazy-tools,component-decoupling,session-tools-contract,schema-compatibility,session-tool-toggle,host-conversation-replay,series-results}.mjs`。

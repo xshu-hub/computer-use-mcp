@@ -54,6 +54,12 @@ try {
           throw Object.assign(new Error('WCU_BROKER_CONFIG_STALE'), { code: 'WCU_BROKER_CONFIG_STALE' });
         }
         if (op === 'health') return { resolvedApp: 'edge' };
+        if (op === 'workspace.forReference' && state.referenceError) {
+          throw Object.assign(new Error(state.referenceError), { code: state.referenceError });
+        }
+        if (op === 'discovery.list' && state.limitReached) {
+          throw Object.assign(new Error('synthetic workspace limit'), { code: 'BROWSER_SESSION_LIMIT_REACHED' });
+        }
         if (ctx.requestId === 12) return { content: [{ type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }] };
         const key = JSON.stringify([ctx.connectionId, ctx.requestId]);
         const barrier = pending.get(key);
@@ -161,6 +167,18 @@ try {
   state.rotateOnRequest = 1;
   assert.match((await invoke(b, 43)).result.content[0].text, /WCU_BROKER_CONFIG_STALE/);
   assert.equal(requests.length - beforeSwitch, 5);
+  state.referenceError = 'WCU_BROKER_OPERATION';
+  const legacyRead = id => b.legacy.handle(tool(id, 'accessibility_tree', { browserTab: 't123' }));
+  assert.equal((await legacyRead(44)).result.content[0].text, 'domain result');
+  assert.equal(requests.at(-1).ctx.browserSession, 'EnvCase');
+  state.referenceError = 'WCU_BROKER_DISCONNECTED';
+  assert.match((await legacyRead(45)).result.content[0].text, /WCU_BROKER_DISCONNECTED/);
+  assert.equal(requests.at(-1).op, 'workspace.forReference');
+  state.limitReached = true;
+  const limited = (await b.legacy.handle(tool(46, 'list_windows', { browserSession: 'full' }))).result;
+  assert.equal(limited.isError, true);
+  assert.match(limited.content[0].text, /^BROWSER_SESSION_LIMIT_REACHED/);
+  assert.equal((await b.legacy.handle(tool(47, 'list_windows', { browserSession: 'default' }))).result.isError, undefined);
   controls.get('b').updateStop({ seq: 2, stopGeneration: 1, latched: true, cooldownUntilMs: 0 });
   assert.match((await invoke(b, 10)).result.content[0].text, /COMPUTER_USE_STOPPED_BY_USER/);
   await application.close();
@@ -198,6 +216,11 @@ try {
         async subscribeConfig(listener) { notifyLocal = listener; receiveLocal(); return () => {}; },
         async request(_domain, _op, _payload, ctx) {
           assert.equal(ctx.configRevision, applied.revision);
+          if (_op === 'workspace.forReference') return { browserSession: 'LinuxTask' };
+          if (ctx.requestId === 25) {
+            assert.equal(ctx.browserSession, 'LinuxTask');
+            return reply('inferred local Chromium');
+          }
           dispatchedLocal.push(applied.config.browser.signIn);
           return reply('local Chromium');
         },
@@ -215,6 +238,8 @@ try {
   assert.match((await localCall(23)).result.content[0].text, /WCU_BROWSER_SIGNIN_APPLYING/);
   receiveLocal();
   assert.equal((await localCall(24)).result.content[0].text, 'local Chromium');
+  const localRead = await linuxFrontend.legacy.handle(tool(25, 'element_info', { elementId: 't123:5' }));
+  assert.equal(localRead.result.content[0].text, 'inferred local Chromium');
   assert.equal(localCreates, 1);
   assert.deepEqual(dispatchedLocal, [true, false]);
   await wsl.close();

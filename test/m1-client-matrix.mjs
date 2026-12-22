@@ -331,7 +331,7 @@ export async function runM1ClientMatrix() {
           });
           assert.equal(init.capabilities.tools.listChanged, true);
           const { tools } = await client.request('tools/list', {}, 10000);
-          assert.equal(tools.length, 26);
+          assert.equal(tools.length, 28);
 
           const enableDesktop = await disableDesktopForOfflineHealth(client, env);
           const health = await client.call(`health`, {});
@@ -361,10 +361,10 @@ export async function runM1ClientMatrix() {
           assert.notEqual(dis.isError, true);
           assert.ok(client.notifications.length > beforeNotifs, 'Disabling a tool must emit tools/list_changed');
           const afterDisable = (await client.request('tools/list', {}, 10000)).tools;
-          assert.equal(afterDisable.length, 25);
+          assert.equal(afterDisable.length, 27);
           const rst = await client.call(`tools`, { operation: 'reset' });
           assert.notEqual(rst.isError, true);
-          assert.equal((await client.request('tools/list', {}, 10000)).tools.length, 26);
+          assert.equal((await client.request('tools/list', {}, 10000)).tools.length, 28);
           assert.equal(client.invalidStdoutLines, 0);
         } finally {
           await client.closeAsync(2000);
@@ -387,7 +387,7 @@ export async function runM1ClientMatrix() {
           assert.ok(st.size > 0, 'Saved screenshot PNG must be non-empty');
           return {
             metrics: {
-              tools: 26,
+              tools: 28,
               resources: 7,
               inlinePngVerified: true,
               filePngVerified: true,
@@ -419,7 +419,7 @@ export async function runM1ClientMatrix() {
         try {
           await client.init(15000, { clientInfo: { name: 'codex-sim', version: '1.0.0' } });
           const { tools } = await client.request('tools/list', {}, 10000);
-          assert.equal(tools.length, 26);
+          assert.equal(tools.length, 28);
 
           // OpenAI function schema validation (strict:false compatible)
           for (const tool of tools) {
@@ -510,9 +510,10 @@ export async function runM1ClientMatrix() {
             const maps = collectOpenMapPaths(tool.inputSchema);
             if (maps.length > 0) openMapInventory[tool.name] = maps.sort();
           }
-          assert.deepEqual(openMapInventory, {
-            [`batch`]: ['steps[].arguments', 'testCase.parameters', 'testCase.values'],
-          });
+           assert.deepEqual(openMapInventory, {
+             [`batch`]: ['steps[].arguments', 'testCase.parameters', 'testCase.values'],
+             [`evidence_bundle`]: ['metadata'],
+           });
 
           // Verify tools.describe returns complete schema for batch
           const described = await client.call(`tools`, { operation: 'describe', names: ['batch'] });
@@ -622,7 +623,7 @@ export async function runM1ClientMatrix() {
             clientInfo: { name: 'cursor-content-length-sim', version: '1.0.0' },
           });
           assert.equal(initFramed.protocolVersion, '2025-06-18');
-          assert.equal((await framedClient.request('tools/list', {}, 10000)).tools.length, 26);
+          assert.equal((await framedClient.request('tools/list', {}, 10000)).tools.length, 28);
           await disableDesktopForOfflineHealth(framedClient, env);
           const h = await framedClient.call(`health`, {});
           assert.notEqual(h.isError, true);
@@ -633,7 +634,7 @@ export async function runM1ClientMatrix() {
             clientInfo: { name: 'cursor-2024-sim', version: '1.0.0' },
           });
           assert.equal(initOld.protocolVersion, '2024-11-05');
-          assert.equal((await oldClient.request('tools/list', {}, 10000)).tools.length, 26);
+          assert.equal((await oldClient.request('tools/list', {}, 10000)).tools.length, 28);
           assert.equal(framedClient.invalidStdoutLines, 0);
           assert.equal(oldClient.invalidStdoutLines, 0);
 

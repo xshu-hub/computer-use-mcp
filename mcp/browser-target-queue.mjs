@@ -190,7 +190,7 @@ export class BrowserTargetQueue {
   }
 }
 
-export class BrowserScreenshotSlots {
+class BrowserSlots {
   active = 0;
   waiting = [];
 
@@ -223,6 +223,10 @@ export class BrowserScreenshotSlots {
       if (index >= 0) this.waiting.splice(index, 1);
       this.drain();
     };
+    let doneWaiting;
+    if (!granted) {
+      try { doneWaiting = context?.onBrowserResourceWait?.(); } catch { /* Presentation is optional. */ }
+    }
     try {
       await waitForBrowser(ready, context);
       checkBrowserRequest(context);
@@ -230,12 +234,31 @@ export class BrowserScreenshotSlots {
     } catch (error) {
       release();
       throw error;
+    } finally {
+      try { doneWaiting?.(); } catch { /* Never leak a granted slot on a display failure. */ }
     }
   }
 
   drain() {
     while (this.waiting.length && this.active < this.waiting[0].limit) {
       this.waiting.shift().grant();
+    }
+  }
+}
+
+export class BrowserScreenshotSlots extends BrowserSlots {}
+
+// Bound contention independently of the caller's deadline. Only admission
+// waits here. No browser command has been dispatched or needs to be retried.
+export class BrowserCallSlots extends BrowserSlots {
+  async acquire(limit, context = {}) {
+    const deadlineAt = Math.min(context.deadlineAt ?? Infinity, Date.now() + 2000);
+    try {
+      return await super.acquire(limit, { ...context, deadlineAt });
+    } catch (error) {
+      if (error.code !== 'BROWSER_TIMEOUT') throw error;
+      checkBrowserRequest(context);
+      throw browserError('BROWSER_BUSY', 'the browser call limit was reached after waiting for capacity');
     }
   }
 }

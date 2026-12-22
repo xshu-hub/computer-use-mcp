@@ -6,7 +6,7 @@ OpenCode 显示没有 MCP 服务时，可运行 `cu-mcp doctor --opencode` 检�
 
 需要自定义路径或手动配置时，用 `node .\mcp\cli.mjs setup` 获取 JSON。OpenCode 和 Codex 分别追加 `opencode`、`codex`。移动项目后需更新客户端中记录的路径。
 
-未指定配置文件时可省略 `--config`，服务将以独立默认模式启动（`workMode: "direct"`、`full` 26 项工具目录、`taskListMode: "auto"`、`WCU_IMAGE_MODE=inline`、`learning.mode: "off"`）。使用配置文件且未显式指定工作模式时，默认采用低打扰模式（`workMode: "quiet"`），可在 `args` 中追加 `--config` 与配置文件绝对路径。
+未指定配置文件时可省略 `--config`，服务将以独立默认模式启动（`workMode: "direct"`、`full` 28 项工具目录、`taskListMode: "auto"`、`WCU_IMAGE_MODE=inline`、`learning.mode: "off"`）。使用配置文件且未显式指定工作模式时，默认采用低打扰模式（`workMode: "quiet"`），可在 `args` 中追加 `--config` 与配置文件绝对路径。
 
 ## 只支持 MCP Tools 的客户端
 
@@ -45,10 +45,10 @@ OpenCode 显示没有 MCP 服务时，可运行 `cu-mcp doctor --opencode` 检�
 | 客户端 | 配置文件 / 注册命令 | 样例文件 | 验证方式 |
 | --- | --- | --- | --- |
 | OpenCode | `~/.config/opencode/opencode.json` 或已有的 `opencode.jsonc` | `node .\mcp\cli.mjs install opencode` | 重启后让助手打开专用标签页 |
-| Claude Desktop | Settings -> Developer -> Edit Config (`%APPDATA%\Claude\claude_desktop_config.json`) | [claude-desktop.json](claude-desktop.json) | 重启后核对 26 项工具与 6 项 `computer-use-mcp://wiki/` 资源 |
+| Claude Desktop | Settings -> Developer -> Edit Config (`%APPDATA%\Claude\claude_desktop_config.json`) | [claude-desktop.json](claude-desktop.json) | 重启后核对 28 项工具与 6 项 `computer-use-mcp://wiki/` 资源 |
 | Claude Code | `claude mcp add --transport stdio --scope user cu-mcp -- "C:\Program Files\nodejs\node.exe" "C:\Tools\computer-use-mcp\mcp\server.mjs"` | [claude-code.json](claude-code.json) | 在会话中运行 `/mcp` 核对连接、工具与资源目录 |
 | Codex | `codex mcp add cu-mcp -- "C:\Program Files\nodejs\node.exe" "C:\Tools\computer-use-mcp\mcp\server.mjs"` 或 `~/.codex/config.toml` | [codex.toml](codex.toml) | 运行 `codex mcp list` 核对 |
-| Cursor | 项目 `.cursor/mcp.json` 或用户 `~/.cursor/mcp.json` | [cursor.json](cursor.json) | 在 MCP 设置面板确认连接与 26 项工具 |
+| Cursor | 项目 `.cursor/mcp.json` 或用户 `~/.cursor/mcp.json` | [cursor.json](cursor.json) | 在 MCP 设置面板确认连接与 28 项工具 |
 | Antigravity | MCP 配置界面打开 `~/.gemini/config/mcp_config.json` 或项目 `.agents/mcp_config.json` | [antigravity.json](antigravity.json) | 运行 `agy mcp list` 或 `/mcp` 核对 |
 | Gemini CLI | 用户 `~/.gemini/settings.json` 或项目 `.gemini/settings.json` | [gemini-cli.json](gemini-cli.json) | 运行 `/mcp` 验证工具与资源发现 |
 | WSL2 桥接 | 通过 `wsl.exe` 启动发行目录内的 Node ESM，再经 WSL2 互操作调用 Windows worker | [wsl2-bridge.json](wsl2-bridge.json) | 验证 `health` 与跨边界路径转换 |
@@ -58,7 +58,7 @@ OpenCode 显示没有 MCP 服务时，可运行 `cu-mcp doctor --opencode` 检�
 
 ### 1. 工具预设（`WCU_TOOL_MODE` / `WCU_ENABLED_TOOLS`）
 
-- `full`（默认）：暴露全部 26 项工具。
+- `full`（默认）：暴露全部 28 项工具。
 - `lite`：设置 `WCU_TOOL_MODE=lite`，启动时暴露 12 项工具（11 项常用操作工具加 `tools`）。
 - `lazy`：设置 `WCU_TOOL_MODE=lazy`，启动时仅暴露 1 项管理入口 `tools`，运行中按需启用允许的工具。
 - `custom`：设置 `WCU_ENABLED_TOOLS` 为短工具名 JSON 数组（与 `lazy` 同用时必须包含 `"tools"`）。

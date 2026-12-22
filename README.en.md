@@ -14,6 +14,12 @@ The dedicated browser uses your installed Chrome or Edge. To work with existing 
 
 ![Checking an order in the dedicated browser](assets/browser/window-en.png)
 
+## Check tables and track progress
+
+Ask the assistant to check order amounts across pages and export each page to CSV. `extract_table` reports coverage, repeated column names, merged cells and pagination. `evidence_bundle` saves CSV, JSON and checksums under `evidence` in the local data directory. Continue a partial export on the same connection and tab. Existing bundles are preserved.
+
+Run `node .\mcp\cli.mjs ui` to open the Run Center. Filter by workspace to see steps, tab origin, recovery and export summaries. Verify uncertain submissions on the destination page before acting again. Stopping a browser workspace interrupts operations in that workspace.
+
 <details>
 <summary>Command-line installation</summary>
 

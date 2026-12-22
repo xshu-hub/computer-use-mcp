@@ -9,6 +9,7 @@ import { createScopedStateStore } from '../mcp/scoped-state.mjs';
 import { BrowserTargetQueue, waitForBrowser } from '../mcp/browser-target-queue.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { BROWSER_SESSION_META } from '../mcp/mcp-request-context.mjs';
+import { createRunDomainManager } from '../mcp/run-domain.mjs';
 import { createLegacyProtocol } from '../mcp/protocol.mjs';
 import { browserTargetKey, createLocalTargetQueue } from '../mcp/tool-executor.mjs';
 
@@ -31,6 +32,10 @@ function fixture() {
   const connection = context => `${context.principal}\0${context.connectionId}`;
   const browser = {
     resolveWorkspace: context => `${connection(context)}\0${context.browserSession ?? 'default'}`,
+    sessionForReference(context, key) {
+      const entry = refs.get(key);
+      if (entry?.connection === connection(context)) return entry.workspace.split('\0').at(-1);
+    },
     resolveTarget(_action, args, context) {
       const workspace = browser.resolveWorkspace(context);
       const ref = browserTargetKey(args);
@@ -141,6 +146,29 @@ test('C-002–C-025 named browser routes, precedence, trusted binding and worksp
   assert.equal(data(await call(p, 'close_window', { activate: false, browserSession: 'Explicit' })).action, 'close_window');
   assert.equal(data(await call(p, 'close_window', { browserSession: 'Explicit' })).workspaceClosed, true);
   rejects(await call(p, 'snapshot', { browserTab: id }, 'Explicit'), /^BROWSER_TAB_NOT_FOUND(?:\n|$)/);
+});
+
+test('omitted workspace is resolved before activity, approval, scoped state and run tracking', async () => {
+  const f = fixture();
+  const recorded = [], events = [];
+  const runDomain = createRunDomainManager({ onEvent: event => events.push(event) });
+  let binding = {};
+  const p = f.open({ authenticated: true, defaultBrowserSession: 'fallback', getBinding: () => binding, runDomain,
+    activity: { onCallStart({ browserSession }) { recorded.push(browserSession); } } });
+  const opened = data(await call(p, 'set_value', { elementId: 'agent:new-tab', value: 'https://example.test/', browserSession: 'named' }));
+  const browserTab = opened.opened.id;
+  assert.equal(data(await call(p, 'snapshot', { browserTab })).session, 'named');
+  assert.equal(data(await call(p, 'focus', { elementId: browserTab + ':3' })).session, 'named');
+  assert.deepEqual(recorded, ['named', 'named', 'named']);
+  assert.deepEqual(f.scoped.map(c => c.browserSession), recorded);
+  assert.deepEqual(f.authorizations.map(a => a.context.browserSession), recorded);
+  assert.deepEqual(events.filter(e => e.type === 'step.finished').map(e => e.browserSession), recorded);
+  rejects(await call(p, 'focus', { browserTab, elementId: 'tother:3' }), /^INVALID_ARGUMENTS/);
+  rejects(await call(p, 'snapshot', { browserTab, browserSession: 'default' }), /^BROWSER_SESSION_MISMATCH/);
+  rejects(await call(p, 'snapshot', { browserTab }, 'default'), /^BROWSER_SESSION_MISMATCH/);
+  binding = { browserSession: 'default' };
+  rejects(await call(p, 'snapshot', { browserTab }), /^BROWSER_SESSION_MISMATCH/);
+  await runDomain.close();
 });
 
 test('browser-only batch expect identifies a missing tab without trying desktop actions', async () => {

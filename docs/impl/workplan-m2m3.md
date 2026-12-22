@@ -96,7 +96,7 @@ M2 与 M3 门禁编排器（`test/m2-gates.mjs`、`test/m3-gates.mjs`）统一�
 | `W0-ENTRY` | W0 / `OFFLINE-ALL-OS` | CLI 与直启默认目录、空配置/无配置双起点、嵌套与扁平配置覆盖、`session.defaultEnabled=off`、可信轮次首调计划、三语提示、笔记并发修订竞态及 E2E 共用夹具全部通过。 |
 | `W0-PRIVACY-NATIVE` | W0 / `OFFLINE-WIN32-NATIVE` | 合成像素覆盖 `privacy.windowCapture` 三档、OCR 与视觉回验（零真实桌面采集）；验证浮窗预览载荷、布局读写、安全等待上限覆盖、PowerShell 引号边界与独立原生缓存路径。 |
 | `M2-M1-REGRESSION` | M2 / `OFFLINE-ALL-OS` | 同候选执行 M1 严格离线回归（`pendingWiring=0`），覆盖 8 具名工作区各 20 轮、至少 4 目标并发重叠、20 步批量/回放原子边界、标签配额与迟到上下文清理。 |
-| `M2-PARITY-PACK` | M2 / `OFFLINE-ALL-OS` | 26 项工具 Schema/注解与 20 项可选 `browserSession`、配置注册表 75 条路径、18 项契约与行为负例拦截、6 份 Wiki 资源、外置 MPL-2.0 PSL、精确包清单与 16 插槽、零必装依赖静态导入图、离线解包及 `npm exec` 冒烟、独立扩展身份审计全部通过。 |
+| `M2-PARITY-PACK` | M2 / `OFFLINE-ALL-OS` | 28 项工具 Schema/注解与 22 项可选 `browserSession`、配置注册表 75 条路径、18 项契约与行为负例拦截、6 份 Wiki 资源、外置 MPL-2.0 PSL、精确包清单与 16 插槽、零必装依赖静态导入图、离线解包及 `npm exec` 冒烟、独立扩展身份审计全部通过。 |
 | `M2-BROKER-4` | M2 / `OFFLINE-ALL-OS` | 4 个零注入真实 stdio 进程并发冷启并触发域操作，验证共享同一非空 `brokerPid`、进程启动身份与代次一致、单一 MV3 listener / 个人 CDP owner / 视觉队列；强杀 1 个前端后其余 3 个前端与持有资源保持正常；覆盖 104 次 FIFO 入列、队满/超期/取消、`off` 直连同构、指纹冲突与旧代次负例。 |
 | `M2-NATIVE-SHARE` | M2 / `OFFLINE-WIN32-NATIVE` | 真实 Windows 命名管道与同用户 SID ACL、异身份/错 `pidNs` 拒绝与防误清；隔离 fixture 下验证唯一 `ProgressFrame` helper 进程被 4 前端共享、端口登记顺序一致，以及 WSL2 桥默认差异共享与限定降级边界。 |
 | `M2-LEAK-60S` | M2 / `OFFLINE-ALL-OS` | 真实子进程与回环夹具持续至少 60 秒建连/断连、取消、配额饱和、随机硬终止前端与重新选主；停止接纳并走完临时 TTL 回收窗口（到期后 ≤10s）且同用户 `shutdown` 后，孤儿进程、管道/Socket、活跃会话、票据/令牌、临时 context 与失效目标租约均为 0。 |

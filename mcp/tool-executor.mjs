@@ -15,7 +15,8 @@ export function actionStatus(data, failed = false) {
     if (data.steps.every(step => step.actionStatus === 'verified')) return 'verified';
   }
   if (data?.verification === 'unconfirmed' || data?.verified === false ||
-      data?.dialog || data?.stillLoading || data?.closed === false || data?.activated === false) return 'uncertain';
+      data?.dialog || data?.stillLoading || data?.closed === false || data?.activated === false ||
+      data?.unconfirmedEnterCount || data?.tabClosed === true) return 'uncertain';
   if (data?.verification === 'observed' || data?.verified === true) return 'verified';
   return 'executed';
 }
@@ -39,6 +40,18 @@ function describeOutcome(action, result) {
   }
   result._meta = { ...result._meta, 'computer-use-mcp/actionStatus': status };
   return result;
+}
+
+function runDomainMeta(context) {
+  if (!context.runDomainRun || !context.runDomainMeta) return undefined;
+  const ids = context.runDomainRun.currentIds?.(context.runDomainStep?.stepId) ?? {};
+  return {
+    'computer-use-mcp/runId': context.runDomainRun.runId,
+    ...(context.runDomainStep?.stepId ? { 'computer-use-mcp/stepId': context.runDomainStep.stepId } : {}),
+    ...(ids.observationId ? { 'computer-use-mcp/observationId': ids.observationId } : {}),
+    ...(ids.contextId ? { 'computer-use-mcp/contextId': ids.contextId } : {}),
+    ...(ids.effectId ? { 'computer-use-mcp/effectId': ids.effectId } : {}),
+  };
 }
 
 export function toolError(error) {
@@ -66,6 +79,7 @@ export function createToolExecutor({ listTools, callTool, listResources, readRes
       const cancel = () => context.cancel(new Error('COMPUTER_USE_CANCELLED'));
       context.signal?.addEventListener('abort', cancel, { once: true });
       try {
+        context.toolName = name;
         onStart(context);
         if (context.signal?.aborted) { cancel(); context.signal.throwIfAborted(); }
         await context.notifyProgress(0);
@@ -74,10 +88,24 @@ export function createToolExecutor({ listTools, callTool, listResources, readRes
           throw new Error(context.takeoverError || 'COMPUTER_USE_CANCELLED_AFTER_CURRENT_ACTION');
         }
         if (!context.inputRequired) await context.notifyProgress(1, { total: 1 });
-        return describeOutcome(name, result);
+        const described = describeOutcome(name, result);
+        if (context.runDomainRun && context.runDomainMeta) {
+          described._meta = {
+            ...described._meta,
+            ...runDomainMeta(context),
+          };
+        }
+        return described;
       } catch (failure) {
         error = failure;
-        return toolError(context.takeoverError || failure);
+        const failed = toolError(context.takeoverError || failure);
+        if (context.runDomainRun && context.runDomainMeta) {
+          failed._meta = {
+            ...failed._meta,
+            ...runDomainMeta(context),
+          };
+        }
+        return failed;
       } finally {
         context.signal?.removeEventListener('abort', cancel);
         onEnd(context);

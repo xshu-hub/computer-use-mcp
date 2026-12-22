@@ -190,8 +190,17 @@ try {
   const inFlight = lane.runOnTarget(one, workspace, async () => { admitted.resolve(); await leave.promise; });
   await admitted.promise;
   await assert.rejects(lane.runOnTarget(two, workspace, () => assert.fail('in-flight gate')), /BROWSER_BUSY/);
+  const cancelAdmission = new AbortController();
+  const withdrawn = lane.runOnTarget(two, { ...workspace, signal: cancelAdmission.signal }, () => assert.fail('cancelled waiter'));
+  cancelAdmission.abort();
+  await assert.rejects(withdrawn, /COMPUTER_USE_CANCELLED/);
+  const order = [];
+  const queued = [1, 2].map(n => lane.runOnTarget(two, workspace, () => order.push(n)));
+  await delay(10);
+  assert.deepEqual(order, []);
   leave.resolve();
-  await inFlight;
+  await Promise.all([inFlight, ...queued]);
+  assert.deepEqual(order, [1, 2]);
   config.maxInFlightBrowserCalls = 64;
 
   const read = Promise.withResolvers(), readDone = Promise.withResolvers(), sequence = [];
@@ -317,6 +326,40 @@ try {
   await lane.workspaces.sweep();
   assert.equal(targets.size, 0);
   await assert.rejects(lane.closeWorkspace(workspaceWithLateReply), /BROWSER_SESSION_NOT_FOUND/);
+
+  // A closed tab does not imply that the browser finished its download.
+  config.maxBrowserSessions = 1;
+  const downloading = request('download');
+  await open(downloading);
+  const [downloadTab] = lane.tabsFor(fake).values();
+  downloadTab.mainFrameId = 'download-frame';
+  lane.onEvent(fake, { method: 'Browser.downloadWillBegin', params: {
+    guid: 'unfinished', frameId: 'download-frame', suggestedFilename: 'fixture.txt',
+  } });
+  await fake.cdp.send('Target.closeTarget', { targetId: downloadTab.targetId });
+  assert.equal(lane.workspaces.workspace(downloading, false).tabs.size, 0);
+  const cancelWait = new AbortController();
+  const waits = [];
+  const onBrowserResourceWait = () => { waits.push('begin'); return () => waits.push('end'); };
+  const waitingForSpace = open(request('cancelled', { signal: cancelWait.signal, onBrowserResourceWait }));
+  await delay(10);
+  assert.deepEqual(waits, ['begin']);
+  cancelWait.abort();
+  await assert.rejects(waitingForSpace, /COMPUTER_USE_CANCELLED/);
+  assert.deepEqual(waits, ['begin', 'end']);
+  await assert.rejects(open(request('expired', { deadlineAt: Date.now() + 50,
+    onBrowserResourceWait() { throw new Error('display unavailable'); } })), /BROWSER_TIMEOUT/);
+  const afterDownload = open(request('after-download', { onBrowserResourceWait }));
+  await delay(10);
+  assert.equal(targets.size, 0);
+  assert.equal(lane.workspaces.workspace(downloading, false).abort.signal.aborted, false);
+  lane.onEvent(fake, { method: 'Browser.downloadProgress', params: { guid: 'unfinished', state: 'completed' } });
+  assert.ok((await afterDownload).meta.opened.id);
+  assert.deepEqual(waits, ['begin', 'end', 'begin', 'end']);
+  assert.equal(lane.workspaces.workspace(downloading, false), undefined);
+  assert.equal(targets.size, 1);
+  await lane.closeWorkspace(request('after-download'));
+  delete config.maxBrowserSessions;
 
   const navigate = lane.navigate;
   lane.navigate = async (tab, url) => {

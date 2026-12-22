@@ -50,7 +50,7 @@ try{
  for(const keys of [['ctrl','v'],['ctrl','shift','v'],['ctrl','c'],['ctrl','x'],['shift','insert'],['shift','delete']])await call('keypress',{browserTab:tab,keys},/CLIPBOARD_SHORTCUT/);
  const attachment=data(await call('find',{browserTab:tab,query:'Attachment',maxResults:1})).results[0].id;
  const uploadArgs={elementId:attachment,value:upload};await call('set_value',uploadArgs,/APPROVAL_REQUIRED/);
- const grant=mintGrant('set_value',uploadArgs,key);await call('set_value',{...uploadArgs,_wcuApproval:grant});
+  const grant=mintGrant('set_value',uploadArgs,key);await call('set_value',{...uploadArgs,_wcuApproval:grant});
  await call('set_value',{...uploadArgs,_wcuApproval:grant},/invalid, expired or already used/);
  await call('set_value',{elementId:'new-tab',value:site+'/redirect'},/POLICY_DENIED/);
  const fileArgs={elementId:'new-tab',value:pathToFileURL(local).href};const fileOpened=await call('set_value',{...fileArgs,_wcuApproval:mintGrant('set_value',fileArgs,key)});

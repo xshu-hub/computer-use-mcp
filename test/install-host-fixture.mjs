@@ -148,7 +148,7 @@ export async function runInstallHostFixture({ targetDir = null, tarball = null, 
       assert.equal(init.serverInfo.version, pkg.version);
       const { tools } = await client.request('tools/list', {}, 15000);
       toolsCount = tools.length;
-      assert.equal(toolsCount, 26);
+      assert.equal(toolsCount, 28);
       const { resources } = await client.request('resources/list', {}, 15000);
       resourcesCount = resources.length;
       assert.equal(resourcesCount, 7);

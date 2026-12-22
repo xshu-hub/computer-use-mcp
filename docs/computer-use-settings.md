@@ -75,7 +75,7 @@ cu-mcp config show
 | 配置路径 | 默认值 | 范围与含义 | 环境变量 |
 | --- | --- | --- | --- |
 | `concurrency.defaultBrowserSession` | 空 | 默认具名工作区。1–64 字符，首字符为字母或数字，其余可含 `.`、`_`、`-` | `WCU_BROWSER_SESSION` |
-| `concurrency.maxBrowserSessions` | `8` | `1–32`，每条连接的最大具名工作区数 | `WCU_MAX_BROWSER_SESSIONS` |
+| `concurrency.maxBrowserSessions` | `16` | `1–32`，每条连接的最大具名工作区数。满时优先回收空工作区，最多等待 2 秒 | `WCU_MAX_BROWSER_SESSIONS` |
 | `concurrency.namedBrowserVisibility` | `inherit` | 具名工作区默认跟随 `browser.visible`。设为 `headless` 可单独隐藏这些工作区 | `WCU_NAMED_BROWSER_VISIBILITY` |
 | `concurrency.signInPolicy` | `share_tabs` | 持久登录配置按任务分标签页；`ephemeral_context` 请求临时隔离上下文 | `WCU_CONCURRENT_SIGNIN_POLICY` |
 | `concurrency.desktopContentionMode` | `smart_queue` | 桌面争用处理：`smart_queue` 排队等待，`fail_fast` 立即报错 | `WCU_DESKTOP_CONTENTION` |
@@ -93,7 +93,7 @@ cu-mcp config show
 | 保留登录 | `browser.signIn` 默认 `false`。开启后 `browser.signInMode` 默认 `all`；推荐 `allowlist` + `browser.signInSites`，`browser.signInMatch` 默认 `subdomains`。`browser.signInIsolation` 默认 `isolated`，仅在互信站点跨域单点登录时显式设为 `shared`。 |
 | 个人浏览器与外部端点 | `browser.extension` 默认 `true`（需安装扩展，默认逐页授权，可在扩展中更改范围）；`browser.attachUser` 远程调试默认 `false`；`browser.cdpUrl` 与 `browser.bidiUrl` 可指向外部专用端点。详见[浏览器选择与排障](browser-setup.md)和[扩展隐私说明](browser-extension-privacy.md)。 |
 | 本地文件白名单 | `browser.allowedFileRoots`（`WCU_ALLOWED_FILE_ROOTS`）限制本地文件读取根目录；`browser.allowedUploadRoots`（`WCU_ALLOWED_UPLOAD_ROOTS`）限制上传根目录。按任务保持最小路径范围。 |
-| 工具与输出 | `tools.preset` 支持 `auto`、`full`、`lite`、`lazy`、`custom`（配合 `tools.enabledTools`）；`tools.mode` 支持 `full`、`lite`、`lazy`（默认 `full`，26 项）。`taskListMode` 默认 `auto`，设为 `plan` 暴露 `plan`/`task`。`imageMode` 默认 `inline`，可改 `file`。 |
+| 工具与输出 | `tools.preset` 支持 `auto`、`full`、`lite`、`lazy`、`custom`（配合 `tools.enabledTools`）；`tools.mode` 支持 `full`、`lite`、`lazy`（默认 `full`，28 项）。`taskListMode` 默认 `auto`，设为 `plan` 暴露 `plan`/`task`。`imageMode` 默认 `inline`，可改 `file`。 |
 | 视觉与浮窗 | `vision.enabled` 默认 `false`，`vision.fallbackMode` 支持 `auto`（默认）和 `explicit`，`vision.python` 指定 Python。`indicator.*` 管理接管提示条与光标，`overlay.*` 管理进度浮窗内容（`source` / `summary`）、位置、尺寸、透明度与锁定。 |
 | 策略与审批 | `policy.mode` 默认 `standard`（可选 `guarded`、`strict`）；`policy.approvalMode` 默认 `prompt`（可选 `full-access`）；`policy.approvalChannel` 默认 `auto`（可选 `elicitation`、`native`）；`policy.approvalTimeoutMs` 默认 `45000`。 |
 | 应用与隐私 | `policy.allowedApps`、`policy.allowedLaunchPrograms`、`policy.allowLaunchArguments`、`policy.blockedHotkeys`、`policy.allowTemporaryPaste` 控制应用与输入边界；`guard.protectParentHost` 保护父进程；`privacy.discovery` 支持 `native` / `anonymous`；`privacy.windowCapture` 支持 `standard` / `no-occluded-fallback` / `print-window-only`。 |

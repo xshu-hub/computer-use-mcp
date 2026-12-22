@@ -1,7 +1,7 @@
 import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { BrowserScreenshotSlots, BrowserTargetQueue } from './browser-target-queue.mjs';
+import { BrowserCallSlots, BrowserScreenshotSlots, BrowserTargetQueue } from './browser-target-queue.mjs';
 
 // Chromium's inherited DevTools pipe uses NUL-terminated UTF-8 JSON. No TCP
 // listener is created, so other local processes cannot discover a debug port.
@@ -41,7 +41,7 @@ export class KeptProfileViews {
   queue = new BrowserTargetQueue();
   windows = new BrowserTargetQueue();
   screenshots = new BrowserScreenshotSlots();
-  inFlight = 0;
+  calls = new BrowserCallSlots();
 
   visible(client, targetId) {
     const owner = this.owners.get(targetId);

@@ -399,7 +399,7 @@ try {
         });
         assert.equal(listRes.status, 200, listRes.text);
         assert.equal(listRes.headers['mcp-session-id'], undefined);
-        assert.equal(parseModernResponse(listRes, 2).result.tools.length, 26);
+        assert.equal(parseModernResponse(listRes, 2).result.tools.length, 28);
 
         // resources/list + resources/read
         const resList = await rawRequest({

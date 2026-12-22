@@ -153,7 +153,7 @@ export const tier1Tests = [
         WCU_BROWSER_ENABLED: '1',
       }, async ({ client, init }) => {
         const listed = (await client.request('tools/list')).tools;
-        assert.equal(listed.length, 26);
+        assert.equal(listed.length, 28);
         assert.ok(listed.some(t => t.name === `launch_app`));
         assert.ok(listed.some(t => t.name === `ocr`));
         const setVal = listed.find(t => t.name === `set_value`);
@@ -400,14 +400,14 @@ export const tier1Tests = [
         assert.deepEqual(initTools.map(t => t.name), [`tools`]);
         const listRes = parseToolJson(await client.call(`tools`, { operation: 'list' }));
         assert.equal(listRes.mode, 'lazy');
-        assert.equal(listRes.tools.length, 25);
+        assert.equal(listRes.tools.length, 27);
 
         const desc = parseToolJson(await client.call(`tools`, { operation: 'describe', names: ['wait'] }));
         assert.equal(desc.name, `wait`);
 
         const notifBefore = client.notifications.length;
         parseToolJson(await client.call(`tools`, { operation: 'enable', names: ['*'] }));
-        assert.equal((await client.request('tools/list')).tools.length, 26);
+        assert.equal((await client.request('tools/list')).tools.length, 28);
         assert.equal(client.notifications.length, notifBefore + 1);
         assert.equal(client.notifications.at(-1).method, 'notifications/tools/list_changed');
 

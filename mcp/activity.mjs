@@ -3,7 +3,7 @@ import {ACTIVITY_IDLE_MS,DESKTOP_IDLE_MS,atomicJson} from './takeover.mjs';
 import { hostToolName as shortName, isBrowserCall, isQuietCall, hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult } from './catalog.mjs';
 export { hasPlan, isDesktopTool, PLAN_REQUIRED, planRequiredResult };
 import {createProgressSummarizer,createScopedSampler} from './progress-summary.mjs';
-import {formatText,overlayLocale,overlayStrings,systemLocale} from './overlay-strings.mjs';
+import {BROWSER_TASK_STATES,browserTaskLabel,formatText,overlayLocale,overlayStrings,systemLocale} from './overlay-strings.mjs';
 
 export { ACTIVITY_IDLE_MS };
 // After a turn ends the overlay keeps its last state this long, so the user
@@ -20,6 +20,25 @@ const ACTIVITY_ID_RE=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const BROWSER_SESSION_RE=/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MAX_EXTERNAL_ACTIVITY_BYTES=256*1024;
 const TERMINAL_STATUS_SET=new Set(ACTIVITY_TERMINAL_STATUSES);
+
+// Only inspect leading codes. Details can contain URLs, IDs or page text.
+function browserFailureState(...errors) {
+  for (const error of errors) {
+    if (typeof error !== 'string') continue;
+    const code = /^(?:Error:\s*)?([A-Z][A-Z0-9_]{2,60})(?=:|\s|$)/.exec(error)?.[1];
+    switch (code) {
+      case 'BROWSER_SESSION_LIMIT_REACHED': return 'workspace_full';
+      case 'BROWSER_TAB_LIMIT_REACHED': return 'tabs_full';
+      case 'COMPUTER_USE_BUSY': case 'BROWSER_BUSY': case 'BROWSER_PROFILE_BUSY': return 'busy';
+      case 'BROWSER_SESSION_MISMATCH': return 'workspace_mismatch';
+      case 'BROWSER_TAB_NOT_FOUND': return 'tab_missing';
+      case 'BROWSER_ELEMENT_STALE': case 'BROWSER_OBSERVATION_STALE':
+      case 'BROWSER_DOCUMENT_CHANGED': case 'BROWSER_TARGET_CHANGED': return 'stale';
+      case 'BROWSER_ELEMENT_COVERED': return 'covered';
+    }
+  }
+  return 'error';
+}
 
 // Bounded history: the most recent steps, older steps keep only the tail of
 // their text, the current step keeps more.
@@ -233,7 +252,7 @@ export function buildActivityFrame(source={},requestContext,{seq,now=Date.now,li
 
   return {
     frameVersion:ACTIVITY_FRAME_VERSION,
-    ...(scope.browserSession && ['running','recent','blocked','closed','error'].includes(source?.taskState)
+    ...(scope.browserSession && BROWSER_TASK_STATES.includes(source?.taskState)
       ? { taskState: source.taskState } : {}),
     connectionId:scope.connectionId,
     principal:scope.principal,
@@ -817,8 +836,17 @@ export function createActivityTracker({
     return slot;
   };
 
-  const taskState = (slot, time) => slot.released ? 'closed' : slot.blocked ? 'blocked' :
-    slot.activeCount ? 'running' : slot.lastFailed ? 'error' : time - slot.lastActive < 2500 ? 'recent' : 'idle';
+  const trackBrowserTask = (current, slot) => {
+    slot.browserTask = true;
+    current.browserTasks.set(slot.key, slot);
+    if (current.browserTasks.size > 32) current.browserTasks.delete(current.browserTasks.keys().next().value);
+  };
+  const taskState = (slot, time) => {
+    if (slot.released) return 'closed';
+    if (slot.blocked) return 'blocked';
+    if (slot.activeCount) return slot.waitingCount === slot.activeCount ? 'resource_wait' : 'running';
+    return slot.failure ?? (time - slot.lastActive < 2500 ? 'recent' : 'idle');
+  };
 
   const buildSlotFrame = (slot, { advanceSeq = false, requestContext = null, modeOverride } = {}) => {
     const settings = resolveSettings();
@@ -1209,10 +1237,8 @@ export function createActivityTracker({
       const callKey = `${sid}:${String(requestId)}`;
       const normalizedBs = resolveBrowserSessionSafe(browserSession);
       if (normalizedBs && !['health', 'list_windows'].includes(short)) {
-        slot.browserTask = true;
         slot.released = false;
-        current.browserTasks.set(slot.key, slot);
-        if (current.browserTasks.size > 32) current.browserTasks.delete(current.browserTasks.keys().next().value);
+        trackBrowserTask(current, slot);
       }
       const resolvedScope = scopeKey || (normalizedBs ? `browser:${normalizedBs}` : (isQuietCall(short, parsedArgs) ? 'quiet' : 'desktop'));
       if (isDesktopTool(tool) && !isBrowserCall(parsedArgs) && !normalizedBs &&
@@ -1240,7 +1266,7 @@ export function createActivityTracker({
           )
         : null;
 
-      activeCalls.set(callKey, {
+      const rec = {
         callKey,
         connectionId: sid,
         requestId: requestContext?.requestId ?? requestId,
@@ -1257,14 +1283,36 @@ export function createActivityTracker({
         startedAt: now(),
         progressToken,
         notifyProgress,
-      });
+        waits: 0,
+      };
+      activeCalls.set(callKey, rec);
       current.lastActive = now();
       current.progress.status = 'acting';
       current.progress.tool = short;
       publish();
       const frame = emitSlotFrame(slot, requestContext);
       void emitProgress(notifyProgress, progressToken, { progress: 0, total: 1, message: label });
-      return { allowed: true, callKey, label, turnId: effectiveTurnId, ...(frame ? { frame } : {}) };
+      const onBrowserResourceWait = () => {
+        if (closed || slot.released || activeCalls.get(callKey) !== rec) return;
+        if (++rec.waits === 1) {
+          trackBrowserTask(current, slot);
+          slot.waitingCount = (slot.waitingCount ?? 0) + 1;
+          publish();
+          emitSlotFrame(slot, requestContext);
+        }
+        let ended = false;
+        return () => {
+          if (ended || closed || activeCalls.get(callKey) !== rec) return;
+          ended = true;
+          if (--rec.waits === 0) {
+            slot.waitingCount--;
+            publish();
+            emitSlotFrame(slot, requestContext);
+          }
+        };
+      };
+      return { allowed: true, callKey, label, turnId: effectiveTurnId, ...(frame ? { frame } : {}),
+        ...(normalizedBs && { onBrowserResourceWait }) };
     },
 
     takeUnusedSampler(callKey) {
@@ -1275,24 +1323,36 @@ export function createActivityTracker({
       return sampler;
     },
 
-    onCallEnd({ connectionId = defaultConnectionId, sessionId, requestId, callKey, ok = true, progressToken, notifyProgress, requestContext = null } = {}) {
+    onCallEnd({ connectionId = defaultConnectionId, sessionId, requestId, callKey, ok = true,
+      errorCode, batchError, browserLaneError, progressToken, notifyProgress, requestContext = null } = {}) {
       const sid = String(sessionId || connectionId || 'default');
       const key = callKey || `${sid}:${String(requestId)}`;
       const rec = activeCalls.get(key);
       if (!rec) return;
       rec.sampler?.end();
       activeCalls.delete(key);
+      const laneFailed = rec.tool === 'list_windows' && typeof browserLaneError === 'string' && !!browserLaneError;
+      const failure = ok && !laneFailed ? undefined : browserFailureState(errorCode, batchError, browserLaneError);
+      const detail = failure && browserTaskLabel(failure, locale());
+      if (detail) {
+        // Unnamed tabs and explicit model steps use step labels instead of task rows.
+        rec.action.label = rec.stepRecord.label = sanitizeActivityLabel(`${detail} · ${rec.label}`);
+      }
       rec.action.state = ok ? 'done' : 'error';
       if (rec.stepRecord) rec.stepRecord.status = ok ? 'done' : 'failed';
       if (rec.slot) {
         rec.slot.activeCount = Math.max(0, rec.slot.activeCount - 1);
+        if (rec.waits) rec.slot.waitingCount--;
         if (ok) rec.slot.completed += 1;
         else rec.slot.failed += 1;
         rec.slot.lastActive = now();
         const ctx = requestContext ?? rec.requestContext;
         if (ctx?.browserObservation) rec.slot.blocked = ctx.browserObservation.blocked;
         if (ctx?.workspaceClosed && ok) rec.slot.released = true;
-        rec.slot.lastFailed = !ok;
+        if (laneFailed && rec.browserSession && !rec.slot.released) {
+          trackBrowserTask(rec.owner, rec.slot);
+        }
+        rec.slot.failure = failure;
         if (!rec.slot.terminal) {
           rec.slot.status = rec.slot.activeCount > 0 ? 'running' : 'waiting';
         }

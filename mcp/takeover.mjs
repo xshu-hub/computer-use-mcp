@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runtimeWindowsHelper } from './native-helpers.mjs';
 import { DEFAULT_SETTINGS, normalizeSettings } from './settings.mjs';
-import { helperStrings, overlayLocale, overlayStrings, systemLocale } from './overlay-strings.mjs';
+import { browserTaskLabel, helperStrings, overlayLocale, overlayStrings, systemLocale } from './overlay-strings.mjs';
 import { RpcFramer } from './protocol.mjs';
 
 export const STOPPED = 'COMPUTER_USE_STOPPED_BY_USER: The user stopped computer use. End this task and wait for the user to ask to continue. Do not retry or resume on your own. The operator may need to clear the current stop.';
@@ -779,6 +779,13 @@ export class TakeoverControl {
   withWords(command, params) {
     if (!['begin', 'configure', 'preview', 'progress'].includes(command)) return params;
     const sent = { ...params, strings: helperStrings(this.locale) };
+    if (command === 'progress' && Array.isArray(params.progress?.tasks)) {
+      const tasks = params.progress.tasks.map(task => {
+        const label = browserTaskLabel(task?.state, this.locale);
+        return label ? { ...task, label } : task;
+      });
+      sent.progress = { ...params.progress, tasks };
+    }
     if (command !== 'progress') {
       sent.indicatorText = overlayStrings(this.locale).indicatorDefault;
       // In Foreground mode the assistant moves the real pointer, so the Windows pointer

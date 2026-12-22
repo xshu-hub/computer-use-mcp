@@ -245,6 +245,11 @@ try {
   const f4Ext4 = findTab(list4, 'Ext Tab 4');
   assert.ok(f1Ext1 && f2Ext2 && f3Ext3 && f4Ext4);
   assert.notEqual(f1Ext1.id, findTab(list2, 'Ext Tab 1').id, 'Each frontend receives distinct opaque tab aliases');
+  const owner = scope => adapter.request('browser', 'workspace.forReference', { browserTab: f4Ext4.id }, makeCtx(scope));
+  const omitted = { ...f4, browserSession: null };
+  assert.deepEqual(await owner(omitted), { browserSession: 'named-w4' });
+  assert.deepEqual(await owner(f2), { browserSession: null });
+  assert.deepEqual(await owner({ ...omitted, principal: 'different-principal' }), { browserSession: null });
 
   // 1. Cross-workspace / cross-frontend approval isolation = 0!
   const f1User1 = findTab(list1, 'User App One');
@@ -567,6 +572,7 @@ try {
     'Another connection cannot close f4 workspace',
   );
   assert.deepEqual(await adapter.request('browser', 'workspace.close', { workspaceId: f4Handle.workspaceId }, makeCtx(f4)), { closed: true });
+  assert.deepEqual(await owner(omitted), { browserSession: null });
 
   // 9. Reconnect restores ONLY listening/discovery; old approvals & refs are invalidated!
   const beforeGen = userBrowser.connectionGeneration;

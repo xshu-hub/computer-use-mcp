@@ -5,7 +5,6 @@
 // B<->F exclusive replay leases, site-scoped sign-in hot tightening, and
 // failsafe.armEscForBrowser wiring.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { isVerificationPage } from './catalog.mjs';
 import { existsSync } from 'node:fs';
 import { screenshotFileMetadata } from './observation-budget.mjs';
 import os from 'node:os';
@@ -252,11 +251,6 @@ function buildLaneEnv(snapshot, paths, identity, options = {}) {
 
 async function formatToolResult(result, { imageMode = 'inline', screenshotDir } = {}) {
   const meta = { ...(result?.meta ?? { ok: true, channel: 'browser' }) };
-  const page = meta.tab ?? meta.opened;
-  if (page && isVerificationPage(page.title, result.text)) {
-    meta.humanVerification = true;
-    meta.attention = 'Human verification required. Pause this page, report the blocker and continue other tasks. Do not retry or use desktop input.';
-  }
   const boundary = `wcu_untrusted_${randomBytes(16).toString('hex')}`;
   const sanitizeBoundary = value => String(value ?? '').replaceAll(boundary, '[redacted-boundary]');
   meta.pageContentBoundary = boundary;
@@ -497,6 +491,12 @@ export async function createDomain(services, options = {}) {
         withNativeBrowserConsent,
         controlDirectory: services.paths?.controlRoot,
         brokerProcess: services.brokerProcess,
+        onWorkspaceClosed: workspace => {
+          const key = scopeKey({ ...workspace, browserSession: workspace.name });
+          const id = workspaceIdByScopeKey.get(key);
+          workspaceHandles.delete(id);
+          workspaceIdByScopeKey.delete(key);
+        },
         revalidate: async (context, target) => {
           const check = context?.__targetRefRevalidate;
           if (typeof check === 'function') await check(target);
@@ -650,10 +650,8 @@ export async function createDomain(services, options = {}) {
         lease.tab.activeReplayLease = null;
       }
       try { lease.releaseTargetLock?.(); } catch { }
-      if (lease.admittedController) {
-        lease.admittedController.inFlight = Math.max(0, lease.admittedController.inFlight - 1);
-        lease.admittedController = null;
-      }
+      lease.releaseCall?.();
+      lease.releaseCall = null;
       if (lease.releaseDesktop) {
         try { await lease.releaseDesktop(); } catch { }
         lease.releaseDesktop = null;
@@ -720,7 +718,8 @@ export async function createDomain(services, options = {}) {
     if (currentConfig().browser?.enabled === false || lane.disabled) {
       return { tabs: [], candidates: [], browserLane: null };
     }
-    const browserLane = await lane.listWindows(scope);
+    const browserLane = await lane.listWindows({ ...scope, signal: ctx.signal,
+      deadlineAt: Date.now() + assertDeadline(ctx, nowFn), onBrowserResourceWait: ctx.onBrowserResourceWait });
     const workspace = lane.workspaces.workspace(scope, false);
     const tabs = [];
     for (const browser of browserLane?.browsers ?? []) {
@@ -990,6 +989,7 @@ export async function createDomain(services, options = {}) {
       deadlineAt: Date.now() + rem,
       deadlineMonoMs: nowFn() + rem,
       approvalGrants: grants,
+      onBrowserResourceWait: ctx.onBrowserResourceWait,
       requireScopedTabApproval: true,
       browserNativeConsent: payload?.browserNativeConsent === true,
       __targetRefRevalidate: targetRef && targetRef.controllerId && targetRef.targetId
@@ -1021,7 +1021,9 @@ export async function createDomain(services, options = {}) {
         }
         return formatSimpleToolResult({ ok: true, action: 'batch', channel: 'browser', completed, results });
       }
-      const result = await lane.run(action === 'accessibility_tree' ? 'tree' : action, args, req);
+      // The frontend commits the export after authorization and a successful read.
+      const laneAction = action === 'accessibility_tree' ? 'tree' : action === 'evidence_bundle' ? 'extract_table' : action;
+      const result = await lane.run(laneAction, args, req);
       return await formatToolResult(result, {
         imageMode: payload?.imageMode ?? 'inline',
         screenshotDir: services.paths?.logsDir ? path.join(services.paths.logsDir, 'screenshots') : undefined,
@@ -1112,23 +1114,18 @@ export async function createDomain(services, options = {}) {
 
     // Count 1 in-flight call quota per top-level replay lease.
     const controller = lane.workspaces.controller(tab.browser);
-    let admittedController = null;
-    if (workspace.named) {
-      if (controller.inFlight >= lane.workspaces.limits.maxInFlightBrowserCalls) {
-        throw browserError('BROWSER_BUSY', 'the browser call limit was reached');
-      }
-      controller.inFlight++;
-      admittedController = controller;
-    }
+    let releaseCall;
 
     let releaseTargetLock = null;
     let releaseDesktop = null;
     const lockCtx = {
       signal: ctx.signal,
       deadlineAt: Date.now() + rem,
+      onBrowserResourceWait: ctx.onBrowserResourceWait,
     };
 
     try {
+      if (workspace.named) releaseCall = await controller.calls.acquire(lane.workspaces.limits.maxInFlightBrowserCalls, lockCtx);
       if (needsDesktop) {
         if (!services.desktop?.runTransaction) {
           throw browserError('BROWSER_BUSY', 'desktop service is required when needsDesktop is true');
@@ -1217,7 +1214,7 @@ export async function createDomain(services, options = {}) {
     } catch (error) {
       try { releaseTargetLock?.(); } catch { }
       if (releaseDesktop) await releaseDesktop().catch(() => {});
-      if (admittedController) admittedController.inFlight = Math.max(0, admittedController.inFlight - 1);
+      releaseCall?.();
       throw error;
     }
 
@@ -1246,7 +1243,7 @@ export async function createDomain(services, options = {}) {
       released: false,
       releaseTargetLock,
       releaseDesktop,
-      admittedController,
+      releaseCall,
       deadlineTimer: null,
       signalUnsub: null,
       releasing: null,
@@ -1502,7 +1499,7 @@ export async function createDomain(services, options = {}) {
     async prepare(op, payload, ctx) {
       if (closed) throw browserError('WCU_BROKER_DISCONNECTED', 'browser domain is closed');
       const supported = new Set([
-        'workspace.resolve', 'workspace.close',
+        'workspace.resolve', 'workspace.close', 'workspace.forReference',
         'discovery.list', 'health', 'target.resolveApproval',
         'recording.start', 'recording.stop', 'tool.call',
         'replay.acquire', 'replay.step', 'replay.assert', 'replay.capture', 'replay.release',
@@ -1518,6 +1515,13 @@ export async function createDomain(services, options = {}) {
       return {
         async invoke() {
           switch (op) {
+            case 'workspace.forReference': {
+              const key = payload?.browserTab;
+              if (typeof key !== 'string' || !/^t[0-9a-z]+$/.test(key)) throw browserError('INVALID_ARGUMENTS', 'invalid tab reference');
+              const name = currentConfig().browser?.enabled !== false && !lane.disabled
+                ? lane.workspaces.sessionForReference(scopeOf(ctx), key) : undefined;
+              return { browserSession: name ?? null };
+            }
             case 'workspace.resolve': {
               const scope = scopeOf(ctx, payload?.browserSession);
               return getOrCreateWorkspaceHandle(scope, { create: payload?.create });

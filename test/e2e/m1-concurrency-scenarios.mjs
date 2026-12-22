@@ -122,8 +122,8 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
             ]),
           ]);
 
-          assert.equal(listNum.tools.length, 26);
-          assert.equal(listStr.tools.length, 26);
+          assert.equal(listNum.tools.length, 28);
+          assert.equal(listStr.tools.length, 28);
           assert.equal(resList.resources.length, 7);
           assert.equal(workload.results.filter((r) => r.ok).length, 5, JSON.stringify(workload.results));
           assert.equal(client.invalidStdoutLines, 0, 'stdout must remain pure JSON-RPC under concurrent calls');
@@ -250,7 +250,7 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
               const t0 = performance.now();
               const { tools } = await client.request('tools/list', {}, 15000);
               const { resources } = await client.request('resources/list', {}, 15000);
-              assert.equal(tools.length, 26);
+              assert.equal(tools.length, 28);
               assert.equal(resources.length, 7);
               for (let i = 0; i < rounds; i++) {
                 const listing = await client.call(`list_windows`, {});
@@ -589,7 +589,7 @@ export async function runM1ConcurrencyScenarios({ scenarioFilter = null } = {}) 
           await inflight.catch(() => {});
           // Discovery/read-only health remains functional on the same connection.
           const afterTools = await client.request('tools/list', {}, 10000);
-          assert.equal(afterTools.tools.length, 26);
+          assert.equal(afterTools.tools.length, 28);
           assert.equal(client.invalidStdoutLines, 0);
         } finally {
           await client.closeAsync(2000);

@@ -4,7 +4,7 @@ export const BROWSER_SESSION_TOOLS = new Set([
   'snapshot', 'accessibility_tree', 'list_windows', 'find', 'element_info',
   'click', 'double_click', 'move', 'drag', 'scroll', 'type_text', 'keypress',
   'focus', 'invoke', 'set_value', 'activate_window', 'screenshot', 'wait_for',
-  'close_window', 'batch',
+  'close_window', 'batch', 'extract_table', 'evidence_bundle',
 ]);
 export const BROWSER_SESSION_SCHEMA = Object.freeze({
   type: 'string', minLength: 1, maxLength: 64, pattern: BROWSER_SESSION_PATTERN,
@@ -36,7 +36,9 @@ export const TOOL_CATALOG = Object.freeze([
   {name:'move_window',uiOrder:3,group:'windows',input:true,desktopOnly:true},
   {name:'launch_app',uiOrder:0,group:'windows',lite:true,quiet:'launch',desktopOnly:true},
   {name:'batch',uiOrder:0,group:'other',lite:true,browserCapable:true},
-  {name:'tools',uiOrder:3,group:'other',lite:true,management:true}
+  {name:'tools',uiOrder:3,group:'other',lite:true,management:true},
+  {name:'extract_table',uiOrder:7,group:'observe',readOnly:true,quiet:'read',interruptible:true,browserCapable:true},
+  {name:'evidence_bundle',uiOrder:8,group:'observe',quiet:'read',interruptible:true,browserCapable:true}
 ].map(Object.freeze));
 
 export const TOOL_NAMES = Object.freeze(TOOL_CATALOG.map(tool=>tool.name));
@@ -84,6 +86,7 @@ export function pruneToolSchemaForComponents(schema, shortName, { computerUseEna
   if (!browserEnabled) {
     delete props.browserTab;
     delete props.browserSession;
+    delete props.observationRef;
     if (shortName === 'click') delete props.modifiers;
   }
   const next = { ...schema, properties: props };
@@ -100,6 +103,7 @@ export function isToolAvailableForComponents(name,{computerUseEnabled=true,brows
   const tool=byAction.get(name);
   if(!tool)return false;
   if(tool.management)return true;
+  if(name==='extract_table'||name==='evidence_bundle')return Boolean(browserEnabled);
   if(tool.desktopOnly)return Boolean(computerUseEnabled);
   return Boolean(computerUseEnabled||browserEnabled);
 }
@@ -115,12 +119,6 @@ export function isBrowserElementId(id) {
 }
 export function isBrowserCall(args) {
   return !!args&&((args.browserTab!==undefined&&args.browserTab!=='desktop')||isBrowserElementId(args.elementId));
-}
-export function isVerificationPage(title, text) {
-  const heading = String(title ?? '').trim();
-  const sample = String(text ?? '').slice(0, 1800);
-  return /^(?:Just a moment[.…]*|请稍候[.…]*|Attention Required!.*Cloudflare|Security Verification|安全验证)$/iu.test(heading) ||
-    /(?:正在验证您是否是真人|请完成以下安全验证|Verify you are human by completing|Performing security verification|Checking your browser before accessing)/iu.test(sample);
 }
 
 export function isQuietCall(action,args={}) {

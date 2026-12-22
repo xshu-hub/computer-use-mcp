@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { bootstrapData, brokerFiles, createBrokerAdapter, probeWindowsIdentity,
   probeWindowsProcess } from '../../../mcp/broker-client.mjs';
 import { loadStartup } from '../../../mcp/config.mjs';
+import { OVERLAY_STRINGS } from '../../../mcp/overlay-strings.mjs';
 
 assert.equal(process.platform, 'win32');
 process.env.NODE_ENV = 'test';
@@ -171,6 +172,20 @@ try {
     return value.progressContent?.includes('alpha') && value.progressContent.includes('beta') && value;
   }, 'Named browser tasks were not grouped');
   assert.doesNotMatch(grouped.progressContent, /lease holder|recent 1/);
+  for (const [index, [taskState, key]] of [
+    ['resource_wait', 'browserResourceWait'], ['workspace_full', 'browserWorkspaceFull'],
+    ['stale', 'browserStale'], ['covered', 'browserCovered'], ['error', 'browserError'],
+  ].entries()) {
+    const update = { ...frame('unused label', index + 2), taskState };
+    await b.request('activity:publish', update, 'alpha').promise;
+    await until(async () => {
+      const { progressContent } = await status(b);
+      const row = JSON.parse(progressContent ?? '{}').tasks?.find(task => task.name === 'alpha');
+      // The isolated helper exposes the received payload, not a visible window.
+      // Built-in error text is looked up by the native renderer at draw time.
+      return row?.state === taskState && (taskState === 'error' || Object.values(OVERLAY_STRINGS).some(words => row.label === words[key]));
+    }, `Missing localized browser state ${taskState}`);
+  }
   await b.request('activity:clear', { turnId:'1' }, 'alpha').promise;
   await b.request('activity:clear', { turnId:'1' }, 'beta').promise;
 

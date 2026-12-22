@@ -198,7 +198,7 @@ test('C-172–C-177 modern SDK discovers, subscribes and calls the same executor
     await receive(m => m.method === 'notifications/subscriptions/acknowledged');
     write(request(3, 'tools/list'));
     const listing = (await receive(m => m.id === 3)).result.tools;
-    assert.equal(listing.length, 26);
+    assert.equal(listing.length, 28);
     assert.equal(listing.find(t => t.name === 'health').inputSchema.properties, undefined);
     write(tool(4, 'tools', { operation: 'disable', names: ['wait'] }));
     await receive(m => m.method === 'notifications/tools/list_changed');

@@ -2,13 +2,13 @@
 
 [本版本测量数据](tool-context-sizes.json) · [内置工具契约](wiki/mcp-tools.md) · [设置指南](computer-use-settings.md)
 
-桌面与浏览器组件均启用时，Computer Use MCP 默认暴露全部 **26** 个工具。可根据客户端是否支持动态刷新工具列表、以及单次对话所需能力选择启动方式。
+桌面与浏览器组件均启用时，Computer Use MCP 默认暴露全部 **28** 个工具。可根据客户端是否支持动态刷新工具列表、以及单次对话所需能力选择启动方式。
 
 ## 选择启动方式
 
 | 预设 | 环境变量 | 初始工具数 | 适用场景 |
 | --- | --- | ---: | --- |
-| 全量（默认） | `WCU_TOOL_MODE=full` | 26 | 客户端在启动时缓存静态工具列表，或任务经常跨桌面与网页多工具协作。 |
+| 全量（默认） | `WCU_TOOL_MODE=full` | 28 | 客户端在启动时缓存静态工具列表，或任务经常跨桌面与网页多工具协作。 |
 | 精简 | `WCU_TOOL_MODE=lite` | 12 | 仅暴露 11 个常用工具加工具管理入口（省略 `accessibility_tree`、`snapshot`、`element_info` 等观察工具，可按需启用）。 |
 | 按需 | `WCU_TOOL_MODE=lazy` | 1 | 仅暴露管理工具 `tools`，适合支持动态刷新列表且希望最小化首轮定义的客户端。 |
 | 自定义 | `WCU_ENABLED_TOOLS` | 按列表 | 传入短工具名 JSON 数组，严格限定允许使用的工具集合（允许空数组 `[]`）。 |
@@ -46,7 +46,7 @@
 
 ## 组件开关与定义裁剪
 
-- **仅启用浏览器**（`computerUseEnabled=false, browser.enabled=true`）：隐藏 3 个桌面专属工具（`launch_app`、`ocr`、`move_window`），保留 23 个工具，并裁剪其他工具中的桌面专属参数与说明。
+- **仅启用浏览器**（`computerUseEnabled=false, browser.enabled=true`）：隐藏 3 个桌面专属工具（`launch_app`、`ocr`、`move_window`），保留 25 个工具，并裁剪其他工具中的桌面专属参数与说明。
 - **仅启用桌面**（`computerUseEnabled=true, browser.enabled=false`）：保留 26 个工具，裁剪 `browserTab`、`browserSession`、`click.modifiers` 及浏览器相关引导说明。
 - **两项均关闭**：仅保留管理工具（1 项），无法通过 `enable` 启用已关闭组件的工具。
 
@@ -56,12 +56,12 @@
 
 | 配置 | 工具数 | `tools/list` UTF-8 字节 | `tools/list` UTF-16 字符 | `instructions` UTF-16 字符 |
 | --- | ---: | ---: | ---: | ---: |
-| `full` | 26 | 37,862 | 37,848 | 5,582 |
-| `lite` | 12 | 18,935 | 18,923 | 4,123 |
-| `lazy` | 1 | 705 | 705 | 6,029 |
-| `browserOnly` | 23 | 16,451 | 16,439 | 3,915 |
-| `browserOnlyLazy` | 1 | 703 | 703 | 4,276 |
-| `desktopOnly` | 26 | 31,907 | 31,895 | 2,033 |
+| `full` | 28 | 38,682 | 38,668 | 5,734 |
+| `lite` | 12 | 18,353 | 18,341 | 4,318 |
+| `lazy` | 1 | 705 | 705 | 6,181 |
+| `browserOnly` | 25 | 19,127 | 19,115 | 4,067 |
+| `browserOnlyLazy` | 1 | 703 | 703 | 4,428 |
+| `desktopOnly` | 26 | 29,987 | 29,975 | 2,033 |
 | `disabled` | 1 | 494 | 494 | 830 |
 
 注意：按需加载会把能力引导放进 `initialize.instructions`，且实际使用时需额外发起 `enable` 调用并刷新工具列表（可能影响提示词缓存命中）；计算真实 token 消耗请使用目标模型分词器与客户端实际请求。

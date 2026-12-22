@@ -4,7 +4,7 @@ import { capabilityMetrics } from '../../e2e/concurrency-harness.mjs';
 
 // Reject incomplete or repeated cases even if the checker sets passed=true.
 const contract = {
-  passed: true, covered: 304, total: 304, tools: 26, browserSessionTools: 20, settings: 43,
+  passed: true, covered: 304, total: 304, tools: 28, browserSessionTools: 20, settings: 43,
   configPaths: 75, concurrencyOverrides: 6, startupModes: 10, behaviorChecks: 12,
 };
 assert.equal(capabilityMetrics(contract).behaviorChecks, 12);

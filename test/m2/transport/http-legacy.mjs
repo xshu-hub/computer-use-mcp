@@ -413,7 +413,7 @@ try {
         body: { jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} },
       });
       assert.equal(listRes.status, 200);
-      assert.equal(parseSseData(listRes.text).find(e => e.json?.id === 4)?.json?.result?.tools?.length, 26);
+      assert.equal(parseSseData(listRes.text).find(e => e.json?.id === 4)?.json?.result?.tools?.length, 28);
 
       // Attempt to spoof principal via arguments is rejected by strict schema validation
       const spoofArgRes = await rawRequest({

@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePrivateTemp } from './private-temp.mjs';
+import { cleanupIsolation, prepareIsolation } from './isolation-fixture.mjs';
 import {
   M2_OFFLINE_SUITES,
   MODERN_HTTP_SUITE,
@@ -168,6 +169,17 @@ const suites = [
   ['browser-namespace', process.execPath, ['test/browser-namespace.mjs']],
   ['browser-transport', process.execPath, ['test/browser-transport.mjs']],
   ['browser-bidi-offline', process.execPath, ['test/browser-bidi.mjs']],
+  ['autonomy-first', process.execPath, ['test/autonomy-first.mjs']],
+  ['assist-lifecycle', process.execPath, ['test/assist-lifecycle.mjs']],
+  ['browser-assist-integration', process.execPath, ['test/browser-assist-integration.mjs']],
+  ['run-domain', process.execPath, ['test/run-domain.mjs']],
+  ['management-run-timeline', process.execPath, ['test/m3/management-run-timeline.mjs']],
+  ['management-run-center', process.execPath, ['test/m4/management-run-center.mjs']],
+  ['structured-extraction', process.execPath, ['test/structured-extraction.mjs']],
+  ['table-dom', process.execPath, ['test/table-dom.mjs']],
+  ['evidence-bundle', process.execPath, ['test/evidence-bundle.mjs']],
+  ['browser-business', process.execPath, ['test/browser-business.mjs']],
+  ['firefox-capabilities', process.execPath, ['test/firefox-capabilities.mjs']],
   ['browser-lane', process.execPath, ['test/browser-lane.mjs']],
   ['browser-visible', process.execPath, ['test/browser-visible.mjs']],
   ['browser-reconnect', process.execPath, ['test/browser-reconnect.mjs', ...(process.platform === 'win32' ? ['--broker'] : [])]],
@@ -299,8 +311,8 @@ for (const [name, command, args, timeout = 180000] of suites) {
     await mkdir(temp);
     const work = scratch ? path.join(scratch, String(results.length)) : temp;
     if (scratch) await mkdir(work);
-    const env = { ...process.env };
-    delete env.WCU_LEGACY_DATA_DIR;
+    let env = await prepareIsolation(work, process.env, { suite: name, attempt });
+    env.WCU_TEST_OUTPUT = work;
     const start = Date.now();
     const result = spawnSync(command, args.map(arg => arg === path.join(root, name) ? temp : arg), {
       cwd: checkout,
@@ -317,12 +329,20 @@ for (const [name, command, args, timeout = 180000] of suites) {
     });
     await writeFile(path.join(temp, 'stdout.log'), result.stdout || '');
     await writeFile(path.join(temp, 'stderr.log'), (result.stderr || '') + (result.error ? '\n' + result.error.message : ''));
+    const isolation = await cleanupIsolation(work, env);
+    if (isolation.residual) {
+      console.error(`Isolation residue for ${name} attempt ${attempt}: ${JSON.stringify({
+        approvalLocks: isolation.approvalLocks,
+        brokers: isolation.brokers,
+        hostPorts: isolation.hostPorts,
+      })}`);
+    }
     const checked = name === MODERN_HTTP_SUITE ? modernHttpOutcome(result.stdout, env.WCU_REQUIRE_MODERN_SDK === '1') : null;
     const passed = result.status === 0 && !result.error && checked?.status !== 'FAIL';
     const skipReason = passed ? checked?.skipReason ?? result.stdout?.trim().match(/^SKIP[ \t]+([^\r\n]+)$/)?.[1] : undefined;
     // Keep stage timings visible in successful CI jobs as well as failures.
     if (['stdio-smoke','uia-native-smoke','uia-chromium-smoke','uia-page-content-benchmark','uia-chromium-lazy-smoke','uia-gecko-smoke','browser-lane'].includes(name) && result.stdout && !skipReason) console.log(result.stdout.trimEnd());
-    results.push({ name, attempt, passed: passed && !skipReason, ...(skipReason ? { skipped: true, skipReason } : {}), exitCode: result.status, durationMs: Date.now() - start });
+    results.push({ name, attempt, passed: passed && !skipReason, ...(skipReason ? { skipped: true, skipReason } : {}), exitCode: result.status, durationMs: Date.now() - start, isolation });
     await writeFile(path.join(root, 'results.json'), JSON.stringify({ powershell, node: process.version, results }, null, 2) + '\n');
     console.log(`${skipReason ? 'SKIP' : passed ? 'PASS' : 'FAIL'} ${name}${attempt > 1 ? ' (retry)' : ''} (${Date.now() - start} ms)${skipReason ? ` ${skipReason}` : ''}`);
     if (passed) {

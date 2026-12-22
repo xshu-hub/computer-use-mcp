@@ -153,8 +153,9 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 - **物理标签队列**：[mcp/browser-target-queue.mjs](../../mcp/browser-target-queue.mjs) 以 `(controller, controllerGeneration, targetId)` 建队。不同标签页并行读写与交互，同标签操作 FIFO 串行；`batch` 与工作流回放独占标签直至清理结束；单独的 `wait_for` 在每次轮询采样后释放队列，允许同页其他请求推进条件。
 - **配额体系**（均位于 `config.concurrency.*`，详见 [computer-use-settings.md](../computer-use-settings.md)）：
-  - 默认值：`maxBrowserSessions=8`、`maxTabsPerSession=8`、`maxTotalTabs=32`、`maxBrowserProcesses=4`、`maxInFlightBrowserCalls=16`、`maxConcurrentScreenshots=4`、`browserSessionIdleMs=600000`、`namedBrowserVisibility="inherit"`。
-  - 超限分别返回 `BROWSER_SESSION_LIMIT_REACHED`、`BROWSER_TAB_LIMIT_REACHED` 或 `BROWSER_BUSY`。
+  - 默认值为 `maxBrowserSessions=16`、`maxTabsPerSession=8`、`maxTotalTabs=32`、`maxBrowserProcesses=4`、`maxInFlightBrowserCalls=16`、`maxConcurrentScreenshots=4`、`browserSessionIdleMs=600000`、`namedBrowserVisibility="inherit"`。
+  - 具名工作区满时优先回收同一连接、同一主体最久未使用的空工作区。仍有标签、调用、下载或待处理协助及资料库请求的工作区不会为新请求让位。临时上下文随回收释放，同名重建时不保留原临时登录态。
+  - 工作区和浏览器调用名额各最多等待 2 秒，受调用截止时间及取消信号约束。等待耗尽分别返回 `BROWSER_SESSION_LIMIT_REACHED` 和 `BROWSER_BUSY`。标签页超限仍返回 `BROWSER_TAB_LIMIT_REACHED`。以上等待在分派前完成，不重放已发送的动作。
   - 具名临时浏览器进程槽（[mcp/browser-profile-lock.mjs](../../mcp/browser-profile-lock.mjs)）按 PID 命名空间、PID、启动时间与代次登记，先写 `intent` 再升级 `running`，回收时校验真实进程退出身份（含崩溃遗留的 `intent` 槽位回收）。
 - **捕获锁序**：统一按 **标签队列 → 截图槽 → 同窗 reveal 锁** 获取并逆序释放；等待截图槽时不持有窗口锁，普通 reveal 禁止反向申请截图槽或桌面租约。
 
@@ -321,7 +322,7 @@ Broker 采用 2s 心跳、连续 3 次缺失（≤6s）按死亡回收该前端�
 
 | 类别 | 命令 | 验证覆盖 |
 | --- | --- | --- |
-| 契约与目录校验 | `npm run test:parity` | 校验 26 工具目录、Schema、4 项注解、20 项可选 `browserSession`、配置注册表与能力清单一致性。 |
+| 契约与目录校验 | `npm run test:parity` | 校验 28 工具目录、Schema、4 项注解、22 项可选 `browserSession`、配置注册表与能力清单一致性。 |
 | Schema 负例自检 | `npm run test:parity:negatives` | 验证非法必填字段、越权 `browserSession`、约束篡改、嵌套字段篡改与非法注解均被精准拦截。 |
 | 阶段严格门禁 | `npm run test:m1:strict` | 打包闭包、离线解包烟测、协议与客户端矩阵、并发隔离、故障恢复与核心回归。 |
 | 阶段严格门禁 | `npm run test:m2:strict` | Broker 选主与四域并发、Win32 原生共享与硬终止 DPAPI 恢复、60s 泄漏压力、双时代 HTTP 与扩展安装隔离。 |

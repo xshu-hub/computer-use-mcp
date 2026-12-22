@@ -10,6 +10,7 @@ import { StopLedger, STOPPED } from './stop-ledger.mjs';
 import { publishFileLock, tryRecoverFileLock } from './file-lock.mjs';
 import { resolveDataPaths } from './data-paths.mjs';
 import { createBrokerTakeover, DESKTOP_IDLE_MS } from './takeover.mjs';
+import { BROWSER_TASK_STATES } from './overlay-strings.mjs';
 import { defaultExtensionProjection, extensionSetupAllowed, prepareBrowserExtension } from './browser-extension-install.mjs';
 import { listControlInstances } from './control-channel.mjs';
 import { createBackgroundDesktopOwner } from './background-desktop.mjs';
@@ -553,13 +554,21 @@ function visibleSteps({ steps, display }) {
   };
 }
 
-function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn, fixture, now }) {
+export function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn, fixture, now }) {
   const frames = new Map();
   const order = new Map();
+  const waits = new Map();
   const terminal = new Set(['done', 'failed', 'stopped']);
   let displayed = null;
   let takeover;
   const frameKey = (frame, id) => JSON.stringify([frame.principal, frame.connectionId, frame.browserSession, id]);
+  function stateFor({ key, frame, received }, time) {
+    if (frame.taskState === 'recent' && time - received >= 2500) return 'idle';
+    const { total, completed, failed } = frame.counts;
+    const active = total - completed - failed;
+    if (frame.status === 'running' && active > 0 && waits.get(key)?.size >= active) return 'resource_wait';
+    return frame.taskState;
+  }
   function render() {
     const time = now();
     for (const [key, entry] of frames) if (entry.until <= time) frames.delete(key);
@@ -575,14 +584,14 @@ function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn,
     // Aggregation is local to the overlay, never returned to another client.
     const scope = selected?.frame;
     const tasks = scope && !selected.active && scope.display?.mode !== 'summary' ? [...frames.values()]
-      .filter(({ frame }) => frame.taskState && frame.connectionId === scope.connectionId &&
+      .filter(({ key, frame }) => (frame.taskState || waits.has(key)) && frame.connectionId === scope.connectionId &&
         frame.principal === scope.principal && frame.turnId === scope.turnId)
-      .slice(-32).map(({ frame, received }) => ({
-        name: frame.browserSession,
-        label: frame.steps.findLast(step => step.status === 'running')?.label ?? frame.steps.at(-1)?.label ?? '',
-        state: frame.taskState === 'recent' && time - received >= 2500 ? 'idle' : frame.taskState,
+      .slice(-32).map(entry => ({
+        name: entry.frame.browserSession,
+        label: entry.frame.steps.findLast(step => step.status === 'running')?.label ?? entry.frame.steps.at(-1)?.label ?? '',
+        state: stateFor(entry, time),
       })) : [];
-    const idle = !!tasks.length && tasks.every(task => task.state !== 'running' && task.state !== 'recent');
+    const idle = !!tasks.length && tasks.every(task => task.state === 'idle' || task.state === 'closed');
     const fingerprint = selected ? JSON.stringify([selected.key, selected.frame.seq, selected.active, config.revision(), tasks]) : null;
     if (fingerprint === displayed) return;
     displayed = fingerprint;
@@ -623,7 +632,7 @@ function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn,
     const bound = {
       ...ctxScope(ctx), turnId: frame.turnId, status: frame.status, seq: frame.seq,
       startedAt: previous?.startedAt ?? Date.now(),
-      ...(ctx.browserSession && ['running','recent','blocked','closed','error'].includes(frame.taskState)
+      ...(ctx.browserSession && BROWSER_TASK_STATES.includes(frame.taskState)
         ? { taskState: frame.taskState } : {}),
       ...(ended ? { endedAt: Date.now() } : {}),
       steps: frame.steps.map(({ label, status }) => ({ label, status })),
@@ -641,6 +650,21 @@ function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn,
     return { accepted: true, seq: frame.seq };
   }
   return {
+    // Browser scheduling and the display share this process. Never send
+    // callbacks, request IDs or waiting scopes back to another client.
+    onBrowserResourceWait(ctx) {
+      if (!ctx.browserSession) return;
+      const key = frameKey(ctx, String(ctx.turnId ?? 'unscoped'));
+      const pending = waits.get(key) ?? new Set();
+      waits.set(key, pending);
+      pending.add(ctx);
+      render();
+      return () => {
+        if (!pending.delete(ctx) || waits.get(key) !== pending) return;
+        if (!pending.size) waits.delete(key);
+        render();
+      };
+    },
     async prepare(op, payload, ctx) {
       if (fixture && ['fixture.status', 'fixture.displays', 'fixture.advance'].includes(op)) {
         return { async release() {}, async invoke() {
@@ -674,7 +698,7 @@ function createActivityDomain({ config, desktop, getTakeover, finishDesktopTurn,
       render();
     },
     snapshot() { return { frames: frames.size }; },
-    async close() { clearInterval(timer); frames.clear(); order.clear(); render(); await takeover?.brokerUpdate; },
+    async close() { clearInterval(timer); frames.clear(); order.clear(); waits.clear(); render(); await takeover?.brokerUpdate; },
   };
 }
 
@@ -799,7 +823,10 @@ function makeRuntime({ startup, identity, bridge, configProvider, createDesktopE
     await check(true);
     const handler = await domain(domainName);
     ctx.signal.throwIfAborted();
-    const prepared = await handler.prepare(op, payload, ctx);
+    const domainContext = domainName === 'browser' && !direct && ctx.browserSession ? {
+      ...ctx, onBrowserResourceWait: () => passive.get('activity')?.onBrowserResourceWait(ctx),
+    } : ctx;
+    const prepared = await handler.prepare(op, payload, domainContext);
     let result;
     let fault;
     try {
@@ -1065,10 +1092,10 @@ function createHttpPairingCheck(paths, identity, readWindowsPairings) {
 
 function normalizedFailure(error, dispatch) {
   const code = typeof error?.code === 'string' && /^[A-Z][A-Z_0-9]+$/.test(error.code) ? error.code :
-    /^(COMPUTER_USE_[A-Z_0-9]+|BROWSER_[A-Z_0-9]+|WCU_[A-Z_0-9]+)(?::|$)/.exec(error?.message)?.[1] ?? 'WCU_BROKER_OPERATION_FAILED';
+    /^(COMPUTER_USE_[A-Z_0-9]+|BROWSER_[A-Z_0-9]+|WORKFLOW_[A-Z_0-9]+|WCU_[A-Z_0-9]+)(?::|$)/.exec(error?.message)?.[1] ?? 'WCU_BROKER_OPERATION_FAILED';
   return {
     code, message: error?.code === code || code === 'COMPUTER_USE_STOPPED_BY_USER' || code.startsWith('COMPUTER_USE_') ||
-      code.startsWith('BROWSER_') ? error.message : code,
+      code.startsWith('BROWSER_') || code.startsWith('WORKFLOW_') ? error.message : code,
     retryable: dispatch === 'not-started' && (error?.retryable === true || transientCodes.has(code)), dispatch,
     ...(code === 'WCU_BROKER_CONFIG_CONFLICT' && error.details ? { details: error.details } : {}),
   };

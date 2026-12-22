@@ -61,7 +61,7 @@ try {
     assert.equal(DEFAULT_CONFIG.policy.approvalMode, 'prompt');
     assert.equal(DEFAULT_CONFIG.policy.approvalChannel, 'auto');
     assert.equal(DEFAULT_CONFIG.policy.approvalTimeoutMs, 45000);
-    assert.equal(DEFAULT_CONFIG.concurrency.maxBrowserSessions, 8);
+    assert.equal(DEFAULT_CONFIG.concurrency.maxBrowserSessions, 16);
     assert.equal(DEFAULT_CONFIG.concurrency.desktopContentionMode, 'smart_queue');
   });
 

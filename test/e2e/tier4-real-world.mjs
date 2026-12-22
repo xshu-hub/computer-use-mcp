@@ -172,7 +172,7 @@ export const tier4Tests = [
       }
       const selfTest = JSON.parse(selfTestStdout.trim());
       assert.equal(selfTest.server?.name, 'computer-use-mcp');
-      assert.equal(selfTest.tools, 25);
+       assert.equal(selfTest.tools, 27);
       assert.equal(selfTest.backend?.ok, true);
       assert.equal(selfTest.backend?.uiAutomation, true);
       const canScreenshot = selfTest.ok === true && selfTest.screenshot?.ok === true;

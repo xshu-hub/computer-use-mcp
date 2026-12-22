@@ -7,7 +7,9 @@ const previous=process.env.WCU_TEST_STOP_GROUP;
 const controls=[];
 function control(group){
   process.env.WCU_TEST_STOP_GROUP=group;
-  const result=new TakeoverControl({testMode:true,config:{indicatorEnabled:false,cursorIndicatorEnabled:false}});
+  // Share the native event group only. A single inherited state file would
+  // make a fresh helper restore another controller's persisted pause.
+  const result=new TakeoverControl({testMode:true,stateFile:null,configFile:null,config:{indicatorEnabled:false,cursorIndicatorEnabled:false}});
   result.disabledForTest=false;controls.push(result);return result;
 }
 const group=`Local\\WCU-Test-Stop-${randomUUID()}`;

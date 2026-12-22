@@ -12,7 +12,6 @@ const PATH_KEYS = [
   ['WCU_LEARNED_INDEX_FILE', 'learned-index.json'],
   ['WCU_LAYOUT_FILE', 'overlay-layout.json'],
   ['WCU_INPUT_RECOVERY_FILE', 'input-recovery.json'],
-  ['WCU_BACKGROUND_FILE', 'background.json'],
   ['WCU_BROWSER_PROFILE', 'agent-browser'],
   ['WCU_BROWSER_DOWNLOADS', 'downloads'],
   ['WCU_TEST_CASE_DIR', 'test-cases'],
@@ -53,6 +52,9 @@ export async function prepareIsolation(taskRoot, baseEnv = process.env, metadata
   // An explicit activity file selects a read-only external feed and disables
   // normal broker publishing. The default path is already private under WCU_DATA_DIR.
   delete env.WCU_ACTIVITY_FILE;
+  // This path delegates desktop creation to an external supervisor. Isolated
+  // standalone tests must create and release their own hidden desktop.
+  delete env.WCU_BACKGROUND_FILE;
   env.WCU_TEST_ISOLATION_ID = randomBytes(16).toString('hex');
   // Never inherit caller-owned approval credentials or host-port claims. Each
   // child creates its own runtime secret and reads ports from its private file.

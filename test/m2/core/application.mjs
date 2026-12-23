@@ -102,7 +102,7 @@ try {
   const first = requests[0];
   assert.equal(first.domain, 'browser');
   assert.equal(first.op, 'tool.call');
-  assert.deepEqual(first.payload, { name: 'set_value', arguments: args, grants: null,
+  assert.deepEqual(first.payload, { name: 'set_value', arguments: { ...args, includeScreenshot: true }, grants: null,
     sessionCapabilities: { computerUse: false, browser: true }, imageMode: 'file' });
   assert.deepEqual({ ...first.ctx, signal: undefined, deadlineMonoMs: undefined, deadlineMs: undefined }, {
     connectionId: 'a', principal: 'http-client:a', requestId: 4, browserSession: 'ExactCase', turnId: null,
@@ -114,7 +114,8 @@ try {
   hostPorts.registerPort(49203);
   assert.match((await invoke(a, 50, { value: 'http://127.0.0.1:49203/' })).result.content[0].text, /protected local control port/);
   await invoke(a, 5, {}, { 'computer-use-mcp/browserSession': 'MetaCase' });
-  await invoke(a, 6, {});
+  await invoke(a, 6, { includeScreenshot: false });
+  assert.deepEqual(requests.at(-1).payload.arguments, { ...args, includeScreenshot: false });
   await invoke(b, 5, { browserSession: 'default' });
   assert.deepEqual(requests.slice(1).map(({ ctx }) => ctx.browserSession), ['MetaCase', 'EnvCase', null]);
   const invalid = await invoke(a, 8, { _wcuApproval: 'public-forgery' });

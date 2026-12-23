@@ -1,6 +1,45 @@
 // Local, reviewed page operations shared by the Chromium companion and the store extension.
 // Arguments travel separately as data. The extension never receives executable page source.
 {
+// Only explicit whole-document scrolls animate. Hit testing and wheel events
+// must keep their original timing, location and dispatch count.
+async function scrollPage(x, y) {
+  const root = document.scrollingElement;
+  if (!root || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      Math.max(Math.abs(x), Math.abs(y)) < 48 || getComputedStyle(root).scrollSnapType !== 'none') {
+    scrollBy({ left: x, top: y, behavior: 'instant' });
+    return;
+  }
+  const startX = scrollX, startY = scrollY, start = performance.now();
+  let lastX = startX, lastY = startY;
+  return new Promise(resolve => {
+    let frame, timer;
+    const finish = interrupted => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      window.removeEventListener('wheel', finish, true);
+      window.removeEventListener('touchstart', finish, true);
+      // Suppress the center-wheel fallback if a user took over before frame 1.
+      resolve(interrupted ? 'interrupted' : undefined);
+    };
+    const tick = () => {
+      // Don't pull a user (or a scroll handler) back to a position they left.
+      if (scrollX !== lastX || scrollY !== lastY) return finish(true);
+      const t = Math.min(1, (performance.now() - start) / 90);
+      const progress = t * t * (3 - 2 * t);
+      scrollTo({ left: startX + x * progress, top: startY + y * progress, behavior: 'instant' });
+      lastX = scrollX; lastY = scrollY;
+      if (t === 1) finish();
+      else frame = requestAnimationFrame(tick);
+    };
+    window.addEventListener('wheel', finish, { capture: true, passive: true });
+    window.addEventListener('touchstart', finish, { capture: true, passive: true });
+    frame = requestAnimationFrame(tick);
+    // A tab can stop painting mid-scroll. Never depend on a final frame.
+    timer = setTimeout(() => { cancelAnimationFrame(frame); tick(); }, 110);
+  });
+}
+
 // Also serialized into the Chromium and BiDi page functions. Keep this
 // function self-contained so neither channel can accidentally return secrets.
 function readSafeValue(element) {
@@ -16,10 +55,19 @@ function readSafeValue(element) {
 }
 
 const QUIET_SCRIPT = `new Promise(resolve => {
-  let timer, deadline; const done = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(deadline); resolve(true); };
-  const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 100); });
+  let timer, deadline;
+  const done = quiet => { observer.disconnect(); clearTimeout(timer); clearTimeout(deadline); resolve(quiet); };
+  const check = () => {
+    // Pending validation may not have started a request yet. Removing busy
+    // is itself a mutation and starts a new quiet window.
+    for (const busy of document.querySelectorAll('[aria-busy="true"]')) {
+      if (busy.getClientRects().length) return;
+    }
+    done(true);
+  };
+  const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(check, 100); });
   observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  timer = setTimeout(done, 100); deadline = setTimeout(done, 1000);
+  timer = setTimeout(check, 100); deadline = setTimeout(() => done(false), 1000);
 })`;
 
 const EDIT_KIND = `function () {
@@ -101,6 +149,14 @@ const READ_VALUE = `function () { return (${readSafeValue.toString()})(this); }`
 
 const ON_TARGET = `function (other) {
   const up = node => node.parentNode ?? node.host;
+  // Chromium can hit ::before/::after directly. Its CSSPseudoElement has no
+  // parentNode. Only accept paint owned by the target or one of its children.
+  // A pseudo-element on a surrounding panel can cover the whole control.
+  if (typeof CSSPseudoElement === 'function' && other instanceof CSSPseudoElement) {
+    const target = this.nodeType === 3 ? this.parentElement : this;
+    for (let node = other.element; node; node = up(node)) if (node === target) return true;
+    return false;
+  }
   for (let node = other; node; node = up(node)) if (node === this) return true;
   for (let node = this; node; node = up(node)) if (node === other) return true;
   return false;
@@ -155,16 +211,91 @@ const INDICATOR_SCRIPT = '(' + function () {
   host.setAttribute('aria-hidden', 'true'); host.setAttribute('data-wcu-browser-status', '');
   host.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;z-index:2147483647!important;pointer-events:none!important;user-select:none!important;contain:strict!important;';
   const shadow = host.attachShadow({ mode: 'closed' });
-  shadow.innerHTML = '<style>.layer{position:absolute;inset:0;overflow:hidden}.layer.capture{display:none}' +
-    '.pointer{position:absolute;left:0;top:0;opacity:0;transform:translate(var(--x,50vw),var(--y,50vh));transition:transform .16s cubic-bezier(.22,.8,.25,1),opacity .15s;will-change:transform}' +
-    '.pointer.on{opacity:1}.pointer svg{display:block;margin:-3px 0 0 -3px}' +
-    '.ring{position:absolute;inset:-14px auto auto -14px;width:24px;height:24px;border-radius:50%;border:2px solid #176aa9;box-shadow:0 0 0 2px #bfe6ff;opacity:0}' +
-    '.ring.go{animation:ring .42s ease-out}@keyframes ring{from{opacity:1;transform:scale(.32)}to{opacity:0;transform:scale(1.35)}}' +
-    '@media (prefers-reduced-motion:reduce){.pointer{transition:none}.ring.go{animation:none}}</style>' +
-    '<div class="layer"><div class="pointer"><div class="ring"></div><svg width="25" height="26" viewBox="0 0 25 26">' +
-    '<path d="M3 3l19 8.5-8 2.3 4.4 7-4.6 2.8-4.3-7.1-5.1 5.7Z" fill="#4ab2ff" stroke="#103567" stroke-width="2" stroke-linejoin="round"/>' +
-    '<path d="M6 7l8 4-6 1.5z" fill="#f5fbff"/></svg></div></div>';
-  const layer = shadow.querySelector('.layer'), pointer = shadow.querySelector('.pointer'), ring = shadow.querySelector('.ring');
+  shadow.innerHTML = `<style>
+    .layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;forced-color-adjust:none}
+    .layer.capture{opacity:0}
+    .layer>div{position:absolute;left:0;top:0;opacity:0;box-sizing:border-box}
+    .pointer{transform:translate(var(--x),var(--y))}
+    .pointer.on{opacity:1;transition:transform var(--travel,0ms) cubic-bezier(.25,.08,.2,1)}
+    .pointer svg{display:block;margin:-2px 0 0 -2px;filter:drop-shadow(0 1px 1px #0f172a40)}
+    .target{border:2px solid #168cf5;border-radius:10px;box-shadow:0 0 0 1px #ffffffcc,0 0 0 5px #199aff23}
+    .target.input{border-color:#00afbf;box-shadow:0 0 0 1px #ffffffcc,0 0 0 5px #00c8cd24}
+    .target.input::after{content:'';position:absolute;bottom:-2px;left:16%;right:16%;height:3px;border-radius:2px;
+      background:linear-gradient(90deg,transparent,#1176f0,#21e2db,transparent)}
+    .ring{margin:-15px;width:30px;height:30px;border-radius:50%;border:2px solid #149af7;
+      background:#48ceff25;box-shadow:0 0 0 1px #fff9,0 0 0 5px #119dff20}
+    .scroll{margin:-13px;width:26px;height:26px;border-radius:50%;background:#0766afee;
+      box-shadow:0 0 0 1.5px #fffe,0 2px 6px #00438330}
+    .scroll svg{display:block}
+    @media (prefers-reduced-motion:reduce){.pointer.on{transition:none}}
+  </style>
+  <div class="layer">
+    <div class="target"></div><div class="ring"></div>
+    <div class="scroll"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m8 8 5 4 5-4" stroke="#7aeee9"/><path d="m8 13 5 4 5-4"/>
+    </svg></div>
+    <div class="pointer"><svg width="18" height="23" viewBox="0 0 18 23">
+      <path d="M2 2 15 12.6Q15.8 13.3 14.7 13.4L9.8 13.6 12.3 19Q12.6 19.7 11.9 20L10.1 20.8Q9.4 21.1 9.1 20.4L6.6 15 3 18.5Q2.2 19.3 2.2 18.1Z"
+        fill="#172032" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>
+    </svg></div>
+  </div>`;
+  const layer = shadow.querySelector('.layer'), pointer = shadow.querySelector('.pointer');
+  const target = shadow.querySelector('.target'), ring = shadow.querySelector('.ring'), scroll = shadow.querySelector('.scroll');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Only animate isolated overlay nodes. Never queue actions, move focus, or wait for a frame.
+  const effects = [];
+  const clear = () => { for (const effect of effects) effect.cancel(); effects.length = 0; };
+  const play = (element, frames, timing) => effects.push(element.animate(frames, timing));
+  const place = (element, x, y) => { element.style.left = `${Math.round(x)}px`; element.style.top = `${Math.round(y)}px`; };
+  function feedback(point) {
+    clear();
+    const { kind } = point, input = kind === 'input';
+    let { x, y, box } = point;
+    if (point.focused) {
+      let field = document.activeElement;
+      while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+      if (!field || !(field.matches('input,textarea,select') || field.isContentEditable)) return pointer.classList.remove('on');
+      box = field.getBoundingClientRect();
+      if (!box.width || !box.height || box.right <= 0 || box.bottom <= 0 || box.left >= innerWidth || box.top >= innerHeight) return pointer.classList.remove('on');
+      x = Math.min(innerWidth - 20, box.right - 10);
+      y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;
+    }
+    const distance = pointer.classList.contains('on') ? Math.hypot(x - parseFloat(pointer.style.getPropertyValue('--x')), y - parseFloat(pointer.style.getPropertyValue('--y'))) : 0;
+    const travel = reduced.matches || distance < 3 || point.page ? 0 : Math.min(220, Math.round(60 + 5 * Math.sqrt(distance)));
+    if (point.page) pointer.classList.remove('on');
+    else {
+      pointer.style.setProperty('--travel', `${travel}ms`);
+      pointer.style.setProperty('--x', `${Math.round(x)}px`); pointer.style.setProperty('--y', `${Math.round(y)}px`);
+      pointer.classList.add('on');
+      play(pointer, [{ opacity: 1 }, { opacity: .48 }], {
+        delay: 1100, duration: reduced.matches ? 0 : 360, fill: 'forwards' });
+    }
+    if (kind === 'scroll') {
+      const { deltaX = 0, deltaY = 0 } = point;
+      if (!deltaX && !deltaY) return;
+      const horizontal = Math.abs(deltaX) > Math.abs(deltaY);
+      const angle = horizontal ? (deltaX < 0 ? 90 : -90) : (deltaY < 0 ? 180 : 0);
+      const clamp = (n, max) => Math.max(24, Math.min(max - 24, n));
+      const sx = point.page ? (horizontal ? innerWidth / 2 : innerWidth - 32) : x + (x + 60 < innerWidth ? 34 : -34);
+      const sy = point.page ? (horizontal ? innerHeight - 32 : innerHeight / 2) : y;
+      place(scroll, clamp(sx, innerWidth), clamp(sy, innerHeight));
+      scroll.style.transform = `rotate(${angle}deg)`;
+      play(scroll, { opacity: [.94, .94, 0] }, 560);
+      if (!reduced.matches) play(scroll.firstElementChild, { transform: ['translateY(-3px)', 'translateY(3px)'] }, { duration: 420, easing: 'ease-out', fill: 'forwards' });
+      return;
+    }
+    if (box && box.width > 0 && box.height > 0 && box.width * box.height < innerWidth * innerHeight * .6) {
+      place(target, box.x - 4, box.y - 4);
+      target.style.width = `${box.width + 8}px`; target.style.height = `${box.height + 8}px`;
+      target.classList.toggle('input', input);
+      play(target, { opacity: [0, .94, .94, 0], offset: [0, .1, .62, 1] }, input ? 1050 : 660);
+    }
+    if (point.click) {
+      place(ring, x, y);
+      play(ring, { opacity: [.96, 0], ...(!reduced.matches && { transform: ['scale(.44)', 'scale(1.32)'] }) },
+        { delay: travel, duration: 400, easing: 'ease-out' });
+    }
+  }
   // The tab icon: the page's own icon links point at the badge while automation works
   // and get their addresses back afterwards. A link added for a page without
   // one is turned into a touch icon before it goes, so Chrome drops the badge.
@@ -182,26 +313,55 @@ const INDICATOR_SCRIPT = '(' + function () {
       saved = null;
     }
   };
-  let state = 'idle';
-  // state: 'working' or 'idle'; point: where the next action lands, in CSS
-  // pixels of the viewport ({ x, y, click }); 'capture'/'captured' hide and
-  // show the pointer around a screenshot.
-  globalThis.__wcuStatus = (next, point) => {
+  function createEdge() {
+    const frame = document.createElement('section');
+    frame.innerHTML = `<style>
+      section{pointer-events:none;--a:var(--day);--b:#239c91}
+      @media(prefers-color-scheme:dark){section{--a:var(--night);--b:#5bd6c6}}
+      .edge{position:absolute;inset:0;opacity:0;pointer-events:none;box-shadow:inset 0 0 18px color-mix(in srgb,var(--a) 37%,transparent),
+        inset 0 -2px 12px color-mix(in srgb,var(--b) 38%,transparent)}
+      .edge::before{content:'';position:absolute;inset:0;padding:2px;background:linear-gradient(124deg,var(--a),var(--b) 55%,var(--a));
+        mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+      [data-state=working] .edge{opacity:.48}[data-state=settling] .edge{opacity:.24}
+      @media(prefers-reduced-motion:no-preference){.edge{transition:opacity .32s} @keyframes arrive{from{opacity:.9}}
+        .engaged .edge{animation:arrive .85s ease-out}}
+    </style><div class="edge"></div>`;
+    layer.prepend(frame);
+    const accents = [['#2369ae','#8dc7ff'],['#117d7c','#65daca'],['#575bb5','#b1b5ff'],['#167798','#79ceef'],['#337b60','#88d9ae'],['#7358a6','#ccb2ff']];
+    function update(next, config) {
+      const [day, night] = accents[config.accent] ?? accents[0];
+      frame.style.setProperty('--day', day); frame.style.setProperty('--night', night);
+      frame.dataset.state = next;
+      // Keep one entrance across consecutive actions separated by short waits.
+      if (next !== 'settling') frame.classList.toggle('engaged', next === 'working');
+    }
+    return { frame, update };
+  }
+  let state = 'idle', keepIcon = false, dedicated, display, disposed = false;
+  // Captures never reset visual feedback or replay an action.
+  globalThis.__wcuStatus = (next, point, options) => {
     if (next === 'capture' || next === 'captured') { layer.classList.toggle('capture', next === 'capture'); return; }
+    if (next === 'dispose') {
+      clear(); pointer.classList.remove('on'); badge(false); state = 'idle'; keepIcon = false;
+      display?.frame.remove(); display = dedicated = undefined; disposed = true; layer.classList.remove('capture'); host.remove(); return;
+    }
+    disposed = false;
     state = next;
     if (!host.isConnected && document.documentElement) document.documentElement.append(host);
-    badge(state === 'working');
-    if (point && state === 'working') {
-      pointer.style.setProperty('--x', `${Math.round(point.x)}px`); pointer.style.setProperty('--y', `${Math.round(point.y)}px`);
-      pointer.classList.add('on');
-      if (point.click) { ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go'); }
-    }
-    if (state !== 'working') pointer.classList.remove('on');
+    dedicated = options?.dedicated && typeof options.dedicated === 'object' ? options.dedicated : undefined;
+    if (dedicated) {
+      display ??= createEdge();
+      display.update(state, dedicated);
+    } else if (display) { display.frame.remove(); display = undefined; }
+    keepIcon = Boolean(dedicated) || options?.keepIcon === true;
+    badge(!keepIcon && state === 'working');
+    if (state !== 'working') { clear(); pointer.classList.remove('on'); }
+    else if (point) feedback(point);
   };
   globalThis.__wcuIndicator = () => ({ state, pointer: pointer.classList.contains('on'), x: parseFloat(pointer.style.getPropertyValue('--x')), y: parseFloat(pointer.style.getPropertyValue('--y')),
     badge: Boolean(saved), capture: layer.classList.contains('capture') });
   globalThis.__wcuStatus('idle');
-  document.addEventListener('DOMContentLoaded', () => globalThis.__wcuStatus(state), { once: true });
+  document.addEventListener('DOMContentLoaded', () => { if (!disposed) globalThis.__wcuStatus(state, null, { keepIcon, dedicated }); }, { once: true });
 }.toString() + ')();';
 
 const expressions = Object.freeze({
@@ -712,7 +872,7 @@ function buildExtensionRecorderScript(expectedOrigin, recordToken) {
 
 globalThis.wcuPageOperations = Object.freeze({
   QUIET_SCRIPT, EDIT_KIND, DISABLED, OPTION_PICK, LABEL_CONTROL, SELECT_ALL, SELECT_OPTION, ACCEPTS, SET_VALUE, READ_VALUE, ON_TARGET, ELEMENT_FACTS, DEEP_FOCUS, FOCUSED_FIELD, FOCUSED_VALUE, SCROLL_POSITION, INDICATOR_SCRIPT,
-  readSafeValue, expressions, functions, containsText,
+  readSafeValue, expressions, functions, containsText, scrollPage,
   workflowResolveCount, workflowResolveNode, workflowInspectInput, workflowInspectClick, workflowSetValue, workflowResolveFocused, workflowInspectFocused, buildExtensionRecorderScript
 });
 }

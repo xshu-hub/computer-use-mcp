@@ -41,6 +41,9 @@ for (const [method, params] of [
   ['Example.unavailable', {}], ['Runtime.evaluate', { expression: '1' }],
   ['WCU.readTable', { selector: 'table', expression: '1' }],
   ['WCU.readTable', { selector: 'table', contextId: 5 }],
+  ...[{ kind: 'html' }, { kind: 'input', focused: 'form' }, { page: true }, { kind: 'scroll', deltaY: Infinity },
+    { box: { x: 0, y: 0, width: -5, height: 42 } }, { box: { x: 0, y: 0, width: 42, height: 42, label: 'no' } }]
+    .map(extra => ['WCU.indicator', { frameId: 'main', status: 'working', point: { x: 1, y: 2, ...extra } }]),
   ['Runtime.callFunctionOn', { functionDeclaration: 'function () { return 1; }' }],
   ['Page.addScriptToEvaluateOnNewDocument', { source: '1' }],
   ['Page.reload', { scriptToEvaluateOnLoad: '1' }], ['Page.navigate', { url: 'about:settings' }],
@@ -53,6 +56,11 @@ for (const [method, params] of [
 assert.deepEqual(policy.event('Network.requestWillBeSent', {
   requestId:'example',type:'Document',request:{headers:{Authorization:'fixture',Cookie:'fixture'},postData:'fixture'}
 }), {requestId:'example',type:'Document'});
+assert.deepEqual(policy.event('Network.responseReceived', {
+  requestId: 'example', type: 'Fetch', frameId: 'a', response: { status: 409, url: 'private', headers: { 'Set-Cookie': 'fixture' } }
+}), { requestId: 'example', type: 'Fetch', frameId: 'a', response: { status: 409 } });
+assert.equal(policy.event('Network.responseReceived', { type: 'Fetch', response: {status: 200} }), null);
+assert.equal(policy.event('Network.responseReceived', { type: 'Image', response: {status: 404} }), null);
 assert.equal(policy.event('Example.unlistedEvent',{value:'fixture'}), null);
 assert.deepEqual(await policy.command('DOM.describeNode',{backendNodeId:1},async()=>({node:{
   nodeType:1,backendNodeId:1,attributes:['type','text','value','fixture','autocomplete','off']
@@ -98,7 +106,7 @@ const manifestFile = path.join(extension, 'manifest.json');
 const shippedManifest = await readFile(manifestFile, 'utf8');
 const { key, version: shipped } = JSON.parse(shippedManifest);
 // Use a known previous manifest to exercise the real popup's manual update path.
-const running = shippedMode ? shipped : '0.1.4';
+const running = shippedMode ? shipped : '0.1.5';
 if (!shippedMode) {
   assert.notEqual(running, shipped);
   await writeFile(manifestFile, JSON.stringify({ ...JSON.parse(shippedManifest), version: running }));
@@ -146,7 +154,9 @@ const route = (request, response) => {
       `<iframe title="Other site" src="${otherSite}/frame" width="320" height="90"></iframe>` +
       '<table id="orders"><tr><th>Amount</th></tr><tr><td>42</td></tr><tr><td>17</td></tr></table>' +
       `<table hidden id="long"><tr><th>Notes</th></tr><tr><td>${'中'.repeat(76000)}</td></tr></table>`,
-    '/frame': '<!doctype html><meta charset="utf-8"><title>Frame</title><button onclick="this.textContent=\'Frame clicked \' + event.isTrusted">Inside frame</button>',
+    '/frame': '<!doctype html><meta charset="utf-8"><title>Frame</title>' +
+      '<style>button{position:relative}button::after{content:"";position:absolute;inset:0}</style>' +
+      '<button onclick="this.textContent=\'Frame clicked \' + event.isTrusted">Inside frame</button>',
     '/second': `<!doctype html><title>Second page</title><link id="fixture-icon" rel="icon" href="${originalIcon}"><p>Second fixture</p>`,
     '/ready-before-load': `<!doctype html><title>Early input</title><link id="fixture-icon" rel="icon" href="${originalIcon}">` +
       '<button id="semantic" onclick="this.dataset.clicked=document.readyState + event.isTrusted">First action</button>' +
@@ -371,9 +381,29 @@ async function verifyEarlyInput(observer, lane, browserTab, baseUrl) {
   return { beforeLoad: phases, cursorAfterLoad: true };
 }
 
+async function verifyPageScroll(observer, lane, browserTab) {
+  await observer.evaluate(`document.body.style.minHeight='3000px'; window.offsets=[];
+    addEventListener('scroll', () => offsets.push(scrollY)); true`);
+  const motion = value => observer.send('Emulation.setEmulatedMedia', {
+    features: value ? [{ name: 'prefers-reduced-motion', value }] : [],
+  });
+  try {
+    await motion('no-preference');
+    const down = await lane.run('scroll', { browserTab, deltaY: 480 }, {});
+    assert.deepEqual(down.meta.pageScroll, { before: [0, 0], after: [0, 480] });
+    assert.equal(await observer.evaluate('offsets.some(y => y > 0 && y < 480)'), true, 'A visible page scroll has intermediate frames');
+    await motion('reduce');
+    await observer.evaluate('offsets.length=0');
+    const up = await lane.run('scroll', { browserTab, deltaY: -480 }, {});
+    assert.deepEqual(up.meta.pageScroll, { before: [0, 480], after: [0, 0] });
+    assert.equal(await observer.evaluate('offsets.some(y => y > 0 && y < 480)'), false, 'Reduced motion jumps directly to the destination');
+  } finally { await motion(null); }
+}
+
 async function verifyIconRecovery(observer, endWork, maxMs) {
   const icon = () => observer.evaluate('document.getElementById("fixture-icon").getAttribute("href")');
-  await waitFor(async () => (await icon()) !== originalIcon && (await observer.cursor())?.on);
+  await waitFor(async () => (await observer.cursor())?.on);
+  assert.equal(await icon(), originalIcon, 'The extension preserves the site icon during actions');
   const start = Date.now();
   await endWork();
   await waitFor(async () => (await icon()) === originalIcon && !(await observer.cursor())?.on, maxMs);
@@ -480,7 +510,7 @@ try {
   await lane.run('click', { browserTab: tab.id, elementId: idOf(page, /button "Inside frame"/) }, {});
   page = pageText(await lane.run('snapshot', { browserTab: tab.id }, {}));
   assert.match(page, /Clicked true/, 'The click reaches the page as a trusted event');
-  assert.match(page, /Frame clicked true/, 'A click inside the cross-site frame lands');
+  assert.match(page, /Frame clicked true/, 'A click on the button’s ::after inside the cross-site frame lands');
 
   const field = idOf(page, /textbox "Name"/);
   let result = await lane.run('set_value', { browserTab: tab.id, elementId: field, value: 'Li Lei' }, {});
@@ -504,12 +534,22 @@ try {
   await assert.rejects(lane.run('set_value', { browserTab: tab.id, elementId: fileInput, value: upload }, {}), /file picker|choose the file/i);
   assert.doesNotMatch(pageText(await lane.run('snapshot', { browserTab: tab.id }, {})), /Chose note\.txt/, 'A path in a native message cannot select a local file');
 
-  // The current turn is over (no series is held here): the tab lets go, so the
-  // browser's debugging bar can go away; the next call attaches again.
+  // A short reasoning gap should not cause the browser to recreate its
+  // debugger bar. A long idle gap should still release the session.
   const laneTab = lane.tabs.get(tab.id);
+  assert.equal(laneTab.browser.visualFeedback, true);
+  const priorSession = laneTab.sessionId;
+  await sleep(3200);
+  assert.equal(laneTab.indicator, 'settling');
+  assert.equal(laneTab.sessionId, priorSession);
+  await waitFor(() => tools.worker('settling()'));
+  await lane.run('snapshot', { browserTab: tab.id }, {});
+  assert.equal(laneTab.sessionId, priorSession);
+  assert.equal(await tools.worker('settling()'), false);
   start = Date.now();
-  await waitFor(() => laneTab.sessionId === null, 10000);
+  await waitFor(() => laneTab.sessionId === null, 16000);
   report.releasedMs = Date.now() - start;
+  assert.ok(report.releasedMs >= 11500);
   const runHere = (action, args) => lane.run(action, {browserTab: tab.id, ...args}, {});
   assert.equal((await runHere('set_value', {elementId: field, value: 'After idle'})).meta.verifyValue, 'After idle');
   await lane.releaseExtensionTab(laneTab);
@@ -560,23 +600,47 @@ try {
   assert.equal(refreshedInput, fileInput, 'Reattaching the same document preserves backend node identity');
   assert.equal((await lane.run('element_info', { elementId: refreshedInput }, {})).meta.ok, true);
 
+  const foreground = () => tools.worker('chrome.tabs.query({active:true}).then(list=>list.map(t=>t.id).sort())');
+  const beforeOpen = await foreground();
   const opened = await lane.run('set_value', { elementId: `${entry.id}:new-tab`, value: `http://127.0.0.1:${site.address().port}/second` }, {});
+  assert.deepEqual(await foreground(), beforeOpen, 'Opening and grouping a task tab preserves the active tab');
   assert.match(pageText(opened), /Second fixture/);
   const openedId = opened.meta.opened.id;
   const secondUrl = new URL('/second', url).href;
+  const positionFor = async address => {
+    const id = await tools.worker(`chrome.tabs.query({}).then(list => list.find(t => t.url === ${JSON.stringify(address)}).id)`);
+    assert.ok(Number.isInteger(id));
+    return () => tools.worker(`chrome.tabs.get(${id}).then(({windowId, index, groupId}) => ({windowId, index, groupId}))`);
+  };
+  const tabPosition = await positionFor(secondUrl);
+  const initialPosition = await tabPosition();
+  assert.ok(initialPosition.groupId >= 0, 'The extension groups its newly created tab');
   const observedPage = await fixturePage(tools, secondUrl);
   try {
     lane.seriesActive = () => true;
     await lane.run('snapshot', { browserTab: openedId }, {});
+    assert.deepEqual(await foreground(), beforeOpen);
+    await observedPage.evaluate(`window.iconChanges = 0; new MutationObserver(list => window.iconChanges += list.length)
+      .observe(document.getElementById('fixture-icon'), {attributes:true,attributeFilter:['href']}); true`);
     await verifyCursorIsolation(observedPage, lane, openedId);
+    await verifyPageScroll(observedPage, lane, openedId);
+    assert.equal(await observedPage.evaluate('window.iconChanges'), 0, 'Actions and screenshots never swap the website favicon');
     await verifyEarlyInput(observedPage, lane, openedId, url);
     lane.seriesActive = () => false;
     await waitFor(() => lane.tabs.get(openedId).sessionId === null);
     assert.equal((await observedPage.cursor())?.on ?? false, false, 'The cursor disappears when work ends');
+    assert.deepEqual(await tabPosition(), initialPosition, 'An idle debugger release keeps the group and tab position');
+    await lane.run('snapshot', { browserTab: openedId }, {});
+    assert.ok(lane.tabs.get(openedId).sessionId);
+    assert.deepEqual(await tabPosition(), initialPosition, 'Reattaching leaves the tab strip unchanged');
+    await lane.releaseExtensionTab(lane.tabs.get(openedId));
+    assert.deepEqual(await tabPosition(), initialPosition, 'Repeated releases keep the original group');
   } finally { lane.seriesActive = () => false; await observedPage.close(); }
 
   const pauseUrl = new URL('/second?toolbar-pause', url).href;
   const pauseTab = (await lane.run('set_value', { elementId: entry.id + ':new-tab', value: pauseUrl }, {})).meta.opened;
+  const pausePosition = await positionFor(pauseUrl);
+  assert.equal((await pausePosition()).groupId, initialPosition.groupId, 'A second task tab joins the idle tab in its original group');
   const pausePage = await fixturePage(tools, pauseUrl);
   try {
     lane.seriesActive = () => true;
@@ -584,11 +648,12 @@ try {
     await lane.run('move', { browserTab: pauseTab.id, x: 110, y: 100 }, {});
     await verifyIconRecovery(pausePage, () => clickToolbarControl(tools, 'allow'), 3000);
     await waitFor(() => tools.worker("chrome.storage.local.get('allowed').then(s => s.allowed === false)"));
+    await waitFor(async () => (await tabPosition()).groupId === -1, 3000);
     await clickToolbarControl(tools, 'allow');
     await waitFor(async () => (await listed())?.status === 'connected');
   } finally { lane.seriesActive = () => false; await pausePage.close(); }
 
-  // If the debugger is already gone, the page lease must restore its icon
+  // If the debugger is already gone, the page lease must remove the cursor
   // without a final native cleanup message. Perform this only on our own tab.
   const leaseUrl = new URL('/second?lease-expiry', url).href;
   const leaseTab = (await lane.run('set_value', { elementId: entry.id + ':new-tab', value: leaseUrl }, {})).meta.opened;
@@ -690,6 +755,9 @@ try {
     const opened = await server.call('set_value', { elementId: browser.id + ':new-tab', value: address });
     assert.ok(!opened.isError, toolText(opened));
     const browserTab = JSON.parse(toolText(opened).split('\n')[0]).opened.id;
+    const formPosition = await positionFor(address);
+    const originalPosition = await formPosition();
+    assert.ok(originalPosition.groupId >= 0);
     const form = await fixturePage(tools, address);
     try {
       const readForm = async () => {
@@ -705,6 +773,7 @@ try {
           if (active) await detach(active.session, 'idle');
           return !tabs.has(tabId);
         })`));
+        assert.deepEqual(await formPosition(), originalPosition, 'Worker idle detach keeps the MCP task group');
       };
       const before = await readForm();
       const alias = idOf(before, /textbox "Alias"/);
@@ -742,8 +811,10 @@ try {
     }).then(result => { finished = true; return result; });
     await sleep(800);
     assert.equal(finished, false, 'The real wait is pending before Stop');
+    assert.deepEqual(await formPosition(), originalPosition, 'Typing, clicks, reload and wait keep the original tab position');
     await clickToolbarControl(tools);
     const stopped = await waiting;
+    await waitFor(async () => (await formPosition()).groupId === -1, 3000);
     assert.equal(stopped.isError, true);
     assert.match(toolText(stopped), /COMPUTER_USE_STOPPED_BY_USER/, 'Stop interrupts the running wait');
     const refused = await server.call('snapshot', { browserTab });
@@ -759,6 +830,7 @@ try {
     screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, noAutomaticReload: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
     siteScope: true, parallelExistingTabs: true, crossOriginScope: true, sessionScope: true, persistedScope: true, scopeRevoked: true,
     reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs,
+    stableTaskGroup: true, preservedActiveTab: true, faviconChanges: 0, sameSessionAfter3200ms: true, scrollMotion: true, reducedMotion: true,
     tableRead: true, reattachedInput: true, chooserRollback: true, unnamedIcon: true, replacedNodeRejected: true, detachedReloadRejected: true,
     manifestVersion: running, stopCooldownMs: USER_STOP_PAUSE_MS - 100, manualReloadPending: !shippedMode }));
 } finally {

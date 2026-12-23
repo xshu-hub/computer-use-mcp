@@ -26,7 +26,7 @@
     "mcp/management-ui.mjs": "4ea440104059436423ae897d053334d3dd9355c735ed93adaa2dd8c4e355cd55",
     "mcp/overlay-strings.mjs": "e3daa4dbaadd0abdc905711d4669f28b0eb873b085b7486a3b8c922f55125b23",
     "mcp/settings-schema.mjs": "10a29092967a6f6810dbc72c5d0397375c006e2dd581cb5cdceeb5b36b02e8af",
-    "mcp/settings.mjs": "b5a3dbc55b6dcf03d6af4b71614b01d19a8fd4d704611accdad6a9c4724626ff",
+    "mcp/settings.mjs": "f32e757a1961371838b118576e88d1f83e5d78d68eb44cc8107515f01d563d05",
     "screenshots.json": "725f8c9a2ca8ad57d1ff38fd16f823982e15cc4c9f2580dabd89e26675f51ad4"
   },
   "outputs": {
@@ -183,67 +183,67 @@
     "assets/market/market-6.png": {
       "width": 1500,
       "height": 1000,
-      "sha256": "9d38d8ea72c712384083a21d1b54f943779e8f9dfc850492b27e836e981c5036"
+      "sha256": "44d2fdff6dabfc61033706f42f5520b39f16923db9e2cf4efb1795b75e68048d"
     },
     "assets/ui/browser-en.png": {
       "width": 2360,
       "height": 1604,
-      "sha256": "51871ff46ed589df72cf2d16905fcc255d400a8c642a2141359a2c9ed821df37"
+      "sha256": "2796f33b36ece43991581afb7e79ad0b1a7b26ea8a3560e9292ab022bd4cf888"
     },
     "assets/ui/browser-zh.png": {
       "width": 2360,
       "height": 1562,
-      "sha256": "dde136e37d2407448fb7910b30e90b833234ff78bbfb5ee92e7b0c1db4898b74"
+      "sha256": "6303ebc84fddaa5353cea7d532bb4a46a0c721fd50cf1face37bf419b6a383c2"
     },
     "assets/ui/concurrency-en.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "506deb1d1b87635b249b7364a7529dec421c2b145ceba87955b40c6a44085adf"
+      "sha256": "8ddfbd5e7f515f21822048fa9ba3304f93e1af73422ae24ba94b027e2b9bd6e6"
     },
     "assets/ui/concurrency-zh.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "751c08c0e9be2c78343e3e30596abfe7563ba8a4bee19cc285ee2582d280636b"
+      "sha256": "3855b3cb556f71e06717ab357c19a763c476c74c1ad5e04cc24c86d4b47d5b69"
     },
     "assets/ui/failsafe-en.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "96f0439ea128bf81e478546d5b138209bf5bfc8cf01463ac7caeaa5d8d70219b"
+      "sha256": "a10594d6ea1c20cc92b921ede77d10d7e4405ec85abb66e96224e22832658afa"
     },
     "assets/ui/failsafe-zh.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "54fb5c2e69ded852394e84769782cec3d7f318c2005da80094577067c1304813"
+      "sha256": "9751d34cf0e833832f2a395d6145e9fe7bd28341d8ef19ad2394a78db83c36a3"
     },
     "assets/ui/general-en.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "6988790477af4677140b1ad9ee6932bc1e18013a7f513ff1cc841e659d598d80"
+      "sha256": "cca71c3d7b6fdebd028cb0822dcde66c66b089fb7602a642d2f4e91b3654c1fb"
     },
     "assets/ui/general-zh.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "6c8a699b23c0450c16e630cb2a3be49454d00fa17fdd3e52337afbeb082c03f4"
+      "sha256": "6e991550b145d4ce98820400e54910901fa4457cdd4e205a3043e7b0948569cc"
     },
     "assets/ui/overlay-en.png": {
       "width": 2360,
       "height": 2392,
-      "sha256": "a892d79a212417843aba82330fd415c8cdfa41ed0c8590a70df6a45ed755f0ea"
+      "sha256": "7500b560122857e98e4712ecd9f8147de8c0f3f6579ef5df0893bb7dbc108a27"
     },
     "assets/ui/overlay-zh.png": {
       "width": 2360,
       "height": 2392,
-      "sha256": "a345dbc3500ff026a43f48490ac5ec1a9ea49e6fc61a91f25239d2d380578330"
+      "sha256": "cbd5d84da6e3371d721f15c53ed9be888f2bfb59f1c0a8aba3d0c2a543a52c4f"
     },
     "assets/ui/tools-en.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "736cfad19c284b750f964de23661e61693b0f30fbc80607724130ecec542c119"
+      "sha256": "69f478048aeb50f729bc91c18cdb616f2dc623a805663bfe3dede963a7534a5c"
     },
     "assets/ui/tools-zh.png": {
       "width": 2360,
       "height": 1402,
-      "sha256": "8b2c73b6c51f07b6daf3f13e39d4783629ac53e2281141b1c0abdc9f7db322a6"
+      "sha256": "43443aeb8142b0097e0da8e7f1fbeaee00518b029a022ed5e324e6027a9c043e"
     },
     "extension/icons/icon-128.png": {
       "width": 128,

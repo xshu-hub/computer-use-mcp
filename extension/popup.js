@@ -2,10 +2,12 @@
 // Computer Use MCP control this browser, and Stop while it works in it.
 const text = (key, ...args) => chrome.i18n.getMessage(key, args) || key;
 const $ = id => document.getElementById(id);
-for (const node of document.querySelectorAll('[data-text]')) node.textContent = text(node.dataset.text);
+// A staged update can still have the old locale. Omit optional captions
+// rather than displaying untranslated keys in a permission request.
+for (const node of document.querySelectorAll('[data-text]')) node.textContent = chrome.i18n.getMessage(node.dataset.text);
 document.documentElement.lang = chrome.i18n.getUILanguage();
 
-const DOTS = { recording: '--rec', working: '--work', connected: '--ok', waiting: '--wait', off: '--warn', paused: '--wait' };
+const DOTS = { recording: '--danger', working: '--accent', connected: '--ok', waiting: '--wait', off: '--warn', paused: '--wait' };
 let tabAccessRequest = 0;
 let pendingRequestId = null;
 let recordAccessRequest = 0;
@@ -93,9 +95,11 @@ function show(status) {
   const rec = status.recording ?? null;
   const working = status.state === 'working';
   const effectiveState = rec ? 'recording' : status.state;
-  $('state').textContent = rec
+  const label = rec
     ? text('popup_recording')
+    : working && status.settling === true ? text('state_settling')
     : working ? text('popup_working', String(status.tabs.length)) : text('state_' + status.state);
+  if ($('state').textContent !== label) $('state').textContent = label;
   $('state').style.setProperty('--dot', `var(${DOTS[effectiveState] ?? '--wait'})`);
   // "Specified native messaging host not found": the companion host has not set this browser up.
   const missing = /not found/i.test(status.error ?? '');
@@ -123,7 +127,8 @@ if (legacy !== undefined) wcuPopupUpdate.install(chrome, window, document, async
 const library = $('library');
 async function refreshLibraryRequest() {
   const state = await chrome.runtime.sendMessage({ type: 'library-pending' }).catch(() => null);
-  library.textContent = text(state?.pending ? 'library_pending' : 'library_open');
+  $('library-label').textContent = text(state?.pending ? 'library_pending' : 'library_open');
+  library.toggleAttribute('data-pending', Boolean(state?.pending));
 }
 chrome.runtime.onMessage.addListener(message => { if (message?.type === 'library-state-changed') void refreshLibraryRequest(); });
 void refreshLibraryRequest();

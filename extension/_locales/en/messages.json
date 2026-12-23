@@ -17,6 +17,9 @@
   "state_working": {
     "message": "AI is using this browser"
   },
+  "state_settling": {
+    "message": "Ready for next step"
+  },
   "state_paused": {
     "message": "Paused"
   },
@@ -58,6 +61,9 @@
   "popup_companion_link_edge_store": {
     "message": "Computer Use MCP for Windows"
   },
+  "popup_access_request": { "message": "Browser access request" },
+  "popup_record_request": { "message": "Recording request" },
+  "popup_extension": { "message": "Extension" },
   "popup_allow_site": { "message": "Allow tabs on this site" },
   "scope_label": { "message": "Access to existing tabs" },
   "scope_tab": { "message": "Ask for each tab (default)" },

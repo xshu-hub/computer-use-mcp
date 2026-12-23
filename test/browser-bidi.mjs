@@ -599,6 +599,21 @@ await test('click uses sharedId element origin and always releases virtual input
   assert.deepEqual(sent.params.actions[0].actions[0].origin, { type: 'element', element: { sharedId: 'button' } });
   assert.ok(connection.calls.some(call => call.method === 'input.releaseActions'));
 });
+await test('a BiDi receipt can appear after input without another click', async () => {
+  const { lane, connection, tab } = fixture();
+  const elementId = (await lane.outline(tab)).rows[1].id;
+  const outline = lane.outline.bind(lane);
+  let reads = 0;
+  lane.outline = async (...args) => {
+    const page = await outline(...args);
+    if (++reads >= 3) page.rows.push({ role: 'heading', name: 'Order received' });
+    return page;
+  };
+  const result = await lane.run('click', { elementId, expectText: 'order received' });
+  assert.equal(result.meta.textCheck, 'appeared');
+  assert.equal(result.meta.verification, 'sent');
+  assert.equal(connection.calls.filter(c => c.method === 'input.performActions').length, 1);
+});
 await test('prompt race returns promptly; blocks reads, stages Unicode answer, handles Enter', async () => {
   const { lane, connection, tab } = fixture();
   const pending = lane.untilPrompt(tab, () => new Promise(() => {}));

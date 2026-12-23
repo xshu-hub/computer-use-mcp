@@ -137,6 +137,8 @@ export const ZERO_DESKTOP_SAFE_SUITES = Object.freeze([
   'table-controls',
   'evidence-bundle',
   'browser-business',
+  'browser-extension-popup',
+  'browser-indicator',
   'firefox-capabilities',
   'bundle-startup',
   'host-client-discovery',

@@ -41,3 +41,5 @@ try{
   await lane.closeIdleAgent();await delay(300);assert.equal(browser.cdp.closed,true,'An actually idle headless browser still closes');
   console.log(JSON.stringify({passed:true,completeDiffBaseline:true,textPollAxCalls,visibleIdleGrace:true,pageActivityExtendsIdle:true,root}));
 }finally{await lane.shutdown();await new Promise(resolve=>site.close(resolve));}
+
+await import('./browser-settle.mjs');

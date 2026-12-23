@@ -45,6 +45,87 @@ export { UNRESOLVED_EFFECT_KEYS };
 const observations = new WeakMap();
 const versionOf = tab => JSON.stringify([tab.document, tab.documentVersion, tab.navSeq, tab.url, tab.browser?.connectionGeneration]);
 const ready = tab => !tab.navigatingTo && (!tab.loading || tab.domReady);
+
+// Compare actual page text, not the URL, attributes, field contents or the
+// click target's own label. A text match alone cannot prove a transaction.
+export function hasReceiptText(outline, query) {
+  const normalize = s => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  const wanted = normalize(query);
+  if (outline.rows) {
+    if (outline.rows.some(row => /^(?:text|heading|status|alert|cell)$/.test(row.role) && normalize(row.name ?? '').includes(wanted))) return true;
+    return outline.truncated ? undefined : false;
+  }
+  return (outline.allLines ?? outline.lines).some(line => {
+    const text = line.plain ?? /^(?:heading|status|alert|cell) "(.*)"/.exec(line.text)?.[1];
+    return text !== undefined && normalize(text).includes(wanted);
+  });
+}
+
+// Read under the original tab lease. Only the read is retried, never the click.
+export async function checkClickText(tab, request, query, before, initial, read) {
+  const end = Math.min(Date.now() + 1200, (request?.deadlineAt ?? Infinity) - 250);
+  let outline = initial;
+  for (const pause of [0, 100, 200, 350, 450]) {
+    checkBrowserRequest(request);
+    if (pause) {
+      if (Date.now() + pause >= end) break;
+      await waitForBrowserEvent(pause, request);
+      if (!ready(tab) || tab.closed || tab.crashed || tab.dialog) break;
+      const limited = { ...request, deadlineAt: end, get cancelled() { return request?.cancelled; } };
+      try { outline = await read(limited); }
+      catch (error) {
+        checkBrowserRequest(request);
+        if (error?.code !== 'BROWSER_TIMEOUT' && !error?.message?.startsWith('BROWSER_TIMEOUT:')) throw error;
+        break;
+      }
+    }
+    if (!outline || tab.dialog || tab.closed || !ready(tab)) break;
+    if (hasReceiptText(outline, query)) {
+      return { outline, status: before === false ? 'appeared' : before ? 'already_present' : 'inconclusive' };
+    }
+  }
+  return { outline, status: 'not_observed' };
+}
+
+export function clickGuidance(status) {
+  if (status === 'appeared') return 'Expected text appeared. Verify it belongs to this action.';
+  if (status === 'already_present') return 'Expected text was present before the click. Check for a new result.';
+  return 'No new confirmation observed. Check the current state before repeating the click.';
+}
+
+// Optional feedback is part of the same target lease as the action. Never
+// report a successful write as failed just because its preview was unavailable.
+export async function withViewport(tab, result, args, request, capture) {
+  const meta = result.meta;
+  const automatic = meta.action === 'click' && (args.x !== undefined ||
+    meta.pageChange === 'full' || meta.pageChange === 'unchanged' || meta.backend === 'bidi');
+  if (!(args.includeScreenshot ?? automatic) || request?.batchSuppressObservation ||
+      !meta.ok || meta.dialog || meta.fileChooser || meta.stillLoading || tab.dialog ||
+      !ready(tab) || tab.closed || tab.crashed) return result;
+  checkBrowserRequest(request);
+  if ((request?.deadlineAt ?? Infinity) - Date.now() < 1000) {
+    meta.captureError = 'Low time budget. Use snapshot for a fresh viewport.';
+    return result;
+  }
+  const before = versionOf(tab);
+  try {
+    const shot = await capture();
+    if (versionOf(tab) !== before || tab.closed || tab.dialog || !ready(tab)) {
+      meta.captureError = 'Page changed during capture. Observe the current tab again.';
+      meta.stillLoading = true;
+    } else if (shot.base64.length > 4 * 1024 * 1024) {
+      meta.captureError = 'Preview too large. Use screenshot with a smaller maxWidth.';
+    } else {
+      result.screenshot = shot;
+    }
+  } catch (error) {
+    if (/^(?:COMPUTER_USE_|WCU_)/.test(error?.code ?? '')) throw error;
+    meta.captureError = 'Viewport unavailable. Check the outline or request a fresh snapshot.';
+  }
+  checkBrowserRequest(request);
+  return result;
+}
+
 const writable = new Set(['click', 'double_click', 'invoke', 'keypress', 'type_text', 'set_value', 'drag']);
 const transientRead = /^(?:BROWSER_FRAME_STALE|BROWSER_DOCUMENT_CHANGED|BROWSER_CONTEXT_LOST)\b|^(?:Runtime\.[\w]+: )?(?:Execution context was destroyed|Cannot find context with specified id)/i;
 const timedOutWrite = /^BROWSER_TIMEOUT: (?:Input\.|DOM\.setFileInputFiles|input\.performActions)/;

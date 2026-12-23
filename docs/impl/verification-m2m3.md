@@ -16,7 +16,7 @@
 
 | 命令 | 覆盖范围与用途 |
 | --- | --- |
-| `npm run test:safe` | 零桌面安全白名单（`test/run-tests.mjs --tier=zero-desktop`，122 套零桌面接触隔离回归，强制 `WCU_RUN_LIVE_DESKTOP=0`）。 |
+| `npm run test:safe` | 零桌面安全白名单（`test/run-tests.mjs --tier=zero-desktop`，124 套零桌面接触隔离回归，强制 `WCU_RUN_LIVE_DESKTOP=0`）。 |
 | `npm run test:win32-native` | Windows 原生窗口/浮窗/钩子分档（`test/run-tests.mjs --tier=win32-native`，50 套原生套件，缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `npm run check:docs` 与 `npm run check:assets` | 校验仓库内的文档、示例和配图，仅读取文件与套件清单。 |
 | `npm run check:pack` | 4 个原生 DLL 与两个辅助程序的源码和产物哈希、`package.json:files` 无通配检查、`wcuPackaging` 16 插槽与锁定版本审计、静态导入图、许可与署名（详见 [LICENSE](../../LICENSE)）及扩展独立身份审计。 |
@@ -138,11 +138,11 @@ powershell.exe -NoProfile -Command {
 
 ## 4. 测试套件三档分档台账
 
-[suite-tiers.mjs](../../test/m2/integration/suite-tiers.mjs) 与 [run-tests.mjs](../../test/run-tests.mjs) 在启动时校验所有已注册测试套件的互斥分档。运行 `node test/run-tests.mjs --list-tiers` 可输出实时完整清单（当前共注册 **199 组**）。
+[suite-tiers.mjs](../../test/m2/integration/suite-tiers.mjs) 与 [run-tests.mjs](../../test/run-tests.mjs) 在启动时校验所有已注册测试套件的互斥分档。运行 `node test/run-tests.mjs --list-tiers` 可输出实时完整清单（当前共注册 **201 组**）。
 
 | 分档 | 套件数量 | 入口命令 | 执行边界 |
 | --- | ---: | --- | --- |
-| `zero-desktop` | 122 | `npm run test:safe` | 强制 `WCU_RUN_LIVE_DESKTOP=0`。覆盖协议、配置、策略、浏览器并发、模拟后端、视觉/工作流/HTTP/BiDi/Sampling/UI 离线测试、运行中心、表格控件与分页、分块证据导出及 M1/M2/M3 离线集成套件。 |
+| `zero-desktop` | 124 | `npm run test:safe` | 强制 `WCU_RUN_LIVE_DESKTOP=0`。覆盖协议、配置、策略、浏览器并发、模拟后端、视觉/工作流/HTTP/BiDi/Sampling/UI 离线测试、扩展弹窗与指针反馈、运行中心、表格控件与分页、分块证据导出及 M1/M2/M3 离线集成套件。 |
 | `win32-native` | 50 | `npm run test:win32-native` | 覆盖可见测试窗体、浮窗渲染、桌面枚举、`WH_KEYBOARD_LL` 钩子或原生辅助进程测试（缺 `WCU_RUN_LIVE_DESKTOP=1` 自动拒跑）。 |
 | `live-desktop` | 27 | `node test/run-tests.mjs --tier=live-desktop` | 覆盖真实桌面输入、浏览器扩展、持久登录生命周期及实机 OCR / UIA 套件。 |
 

@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { createHash } from 'node:crypto';
 import { ELEMENT_ID, INPUT_ACTIONS } from './catalog.mjs';
 import { projectToolList } from './schema-compat.mjs';
 import { STOPPED } from './takeover.mjs';
@@ -66,8 +67,38 @@ export function toolError(error) {
     content: [{ type: 'text', text: message === 'COMPUTER_USE_STOPPED_BY_USER' ? STOPPED : message }] };
 }
 
+// Compare only images actually returned to this client, after broker routing.
+// Store bounded fingerprints, never page content. A repeat does not renew its TTL.
+function compactPreview(history, context, name, args, result) {
+  if (context.internalCall || result?.isError || !['click', 'scroll', 'set_value'].includes(name) ||
+      !context.connectionId || args?.includeScreenshot !== undefined) return;
+  const image = result?.content?.find(item => item.type === 'image');
+  if (!image?.data || result.content[0]?.type !== 'text') return;
+  let meta;
+  try { meta = JSON.parse(result.content[0].text); } catch { return; }
+  if (meta?.channel !== 'browser' || !meta.screenshot || meta.stillLoading) return;
+  const tab = meta.opened?.id ?? meta.tab?.id ?? browserTargetKey(args);
+  if (!tab) return;
+  const scope = JSON.stringify([context.connectionId, context.principal, context.browserSession, context.turnId, tab]);
+  const now = Date.now();
+  const key = createHash('sha256').update(`${image.mimeType}/${meta.screenshot.cssScale}/`).update(image.data).digest('hex');
+  const recent = (history.get(scope) ?? []).filter(item => now - item.at < 120000);
+  const previous = recent.find(item => item.key === key);
+  if (previous && !meta.opened) {
+    result.content = result.content.filter(item => item !== image);
+    delete meta.screenshot;
+    meta.viewportRepeat = { ageMs: now - previous.at, hint: 'Identical preview omitted. Use snapshot for a fresh image.' };
+    result.content[0].text = JSON.stringify(meta);
+    return;
+  }
+  history.delete(scope);
+  history.set(scope, [{ key, at: now }, ...recent.slice(0, 7)]);
+  if (history.size > 128) history.delete(history.keys().next().value);
+}
+
 export function createToolExecutor({ listTools, callTool, listResources, readResource, listPrompts, getPrompt,
   onStart, onEnd, recordCall, schemaCompat }) {
+  const previews = new Map();
   return {
     listTools: context => projectToolList(listTools(context), schemaCompat),
     listResources,
@@ -88,6 +119,7 @@ export function createToolExecutor({ listTools, callTool, listResources, readRes
           throw new Error(context.takeoverError || 'COMPUTER_USE_CANCELLED_AFTER_CURRENT_ACTION');
         }
         if (!context.inputRequired) await context.notifyProgress(1, { total: 1 });
+        compactPreview(previews, context, name, args, result);
         const described = describeOutcome(name, result);
         if (context.runDomainRun && context.runDomainMeta) {
           described._meta = {

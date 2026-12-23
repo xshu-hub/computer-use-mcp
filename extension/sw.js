@@ -64,6 +64,10 @@ const ready = chrome.storage.local.get({ allowed: true, profile: '', tabScope: '
 const post = message => { try { port?.postMessage(message); } catch { } };
 const emit = (method, params, sessionId) => post(sessionId ? { method, params, sessionId } : { method, params });
 
+function settling() {
+  return state === 'working' && tabs.size > 0 && [...tabs.values()].every(tab => tab.settling);
+}
+
 function refreshBadge() {
   const rec = [...recordingByTab.values()].find(item => item.active);
   if (rec) {
@@ -74,8 +78,9 @@ function refreshBadge() {
     return;
   }
   chrome.action.setBadgeText({ text: { working: '●', off: '!' }[state] ?? '' }).catch(() => { });
-  chrome.action.setBadgeBackgroundColor({ color: state === 'working' ? '#1566a4' : '#9aa0a6' }).catch(() => { });
-  const title = chrome.i18n.getMessage('name') + ' · ' + (chrome.i18n.getMessage('state_' + state) || state);
+  chrome.action.setBadgeBackgroundColor({ color: state === 'working' ? '#087d91' : '#9aa0a6' }).catch(() => { });
+  const label = settling() && chrome.i18n.getMessage('state_settling');
+  const title = chrome.i18n.getMessage('name') + ' · ' + (label || chrome.i18n.getMessage('state_' + state) || state);
   chrome.action.setTitle({ title }).catch(() => { });
 }
 
@@ -569,7 +574,6 @@ async function attach(tabId) {
     const session = `ext-${++nextSession}`;
     tabs.set(tabId, { session, last: Date.now(), documentVersion: getDocVersion(tabId) });
     sessions.set(session, { tabId });
-    void wcuTaskTabGroups.working(tabId);
     setState('working');
     try {
       await autoAttach({ tabId });
@@ -582,12 +586,13 @@ async function attach(tabId) {
   try { return await pending; } finally { attaching.delete(tabId); }
 }
 
-// Forgets a tab's sessions (its own and its frames') and tells the MCP server.
+// Debugger sessions end between calls. The task tab keeps its group until
+// ownership ends, even while the cursor and debugging bar are gone.
 function forget(tabId, reason) {
   if (!tabs.has(tabId)) return;
+  const waiting = settling();
   tabs.delete(tabId);
   wcuTaskDownloads.forget(tabId);
-  void wcuTaskTabGroups.release(tabId);
   for (const [sessionId, session] of sessions) {
     if (session.tabId !== tabId) continue;
     sessions.delete(sessionId);
@@ -596,6 +601,7 @@ function forget(tabId, reason) {
   }
   for (const [targetId, frame] of frames) if (frame.tabId === tabId) frames.delete(targetId);
   if (!tabs.size && port) setState(state === 'working' ? 'connected' : state);
+  else if (waiting !== settling()) setState(state);
 }
 
 async function detach(sessionId, reason) {
@@ -721,6 +727,13 @@ async function tabCommand(sessionId, method, params) {
     if (session.child && ![...frames.values()].some(frame => frame.tabId === session.tabId && frame.child === session.child && visibleFrame(frame.info))) throw new Error('The frame is no longer accessible.');
     const tab = tabs.get(session.tabId);
     if (tab) tab.last = Date.now();
+    // Mark the phase in arrival order. A late renderer reply must not switch
+    // the popup back to waiting while another action is already running.
+    if (tab && !session.child && method === 'WCU.indicator' && ['working', 'settling'].includes(params?.status)) {
+      const waiting = settling();
+      tab.settling = params.status === 'settling';
+      if (waiting !== settling()) setState(state);
+    }
     if (method === 'Page.close' && !session.child) { assertNotRecording(session.tabId); await chrome.tabs.remove(session.tabId); return {}; }
     const debuggee = session.child ? { tabId: session.tabId, sessionId: session.child } : { tabId: session.tabId };
     const send = (name, data) => {
@@ -742,7 +755,7 @@ async function tabCommand(sessionId, method, params) {
     }, (contextId, status) => {
       if (!tab || session.child) return;
       if (status === 'working') tab.indicatorContext = contextId;
-      if (status === 'idle' && tab.indicatorContext === contextId) tab.indicatorContext = null;
+      if ((status === 'idle' || status === 'settling') && tab.indicatorContext === contextId) tab.indicatorContext = null;
     }, () => getDocVersion(session.tabId));
     if (accessKey(session.tabId) !== epoch || sessions.get(sessionId) !== session) throw new Error('The tab connection ended.');
     return result;
@@ -1003,7 +1016,7 @@ function connect() {
     setState('off');
     retryTimer = setTimeout(connect, retryMs); retryMs = Math.min(retryMs * 2, 30000);
   });
-  post({ type: 'extension-hello', id: chrome.runtime.id, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, librarySearch: 1, workflowRecording: 1, workflowReplay: 1, tableRead: 1, tableRowParts: 1, userAgent: navigator.userAgent, product: product(), profile });
+  post({ type: 'extension-hello', id: chrome.runtime.id, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, librarySearch: 1, workflowRecording: 1, workflowReplay: 1, tableRead: 1, tableRowParts: 1, visualFeedback: 1, userAgent: navigator.userAgent, product: product(), profile });
   setState('waiting');
 }
 
@@ -1022,7 +1035,7 @@ async function setAllowed(value) {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return;
   const status = () => ({ state, allowed, error: hostError, version: chrome.runtime.getManifest().version, tabPolicy: TAB_POLICY, tableRead: 1, tableRowParts: 1,
-    scope: wcuTabAccess.scope(), tabs: [...tabs.keys()], recording: activeRecordingSummary() });
+    stableTaskGroups: 1, visualFeedback: 1, settling: settling(), scope: wcuTabAccess.scope(), tabs: [...tabs.keys()], recording: activeRecordingSummary() });
   if (message?.type === 'status') { void ready.then(() => reply(status())); return true; }
   if (message?.type === 'set-tab-scope') {
     const connected = () => Boolean(allowed && port && ['connected', 'working'].includes(state));
@@ -1043,6 +1056,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 const start = () => ready.then(() => { if (allowed) connect(); else setState('paused'); });
 wcuTabAccess.onRevoke(tabId => {
   revoked.set(tabId, (revoked.get(tabId) ?? 0) + 1);
+  void wcuTaskTabGroups.release(tabId);
   const tab = tabs.get(tabId);
   if (tab) void detach(tab.session, 'revoked');
 });

@@ -24,9 +24,12 @@ globalThis.wcuTaskTabGroups = (() => {
       (!address || wcuDebugPolicy.urls(address, true));
   }
 
-  function working(id) {
-    const record = owned.get(id);
-    if (!record) return Promise.resolve();
+  function created(newTab) {
+    if (!chrome.tabGroups || !suitable(newTab) || newTab.groupId !== -1 ||
+        !Number.isInteger(newTab.id) || !Number.isInteger(newTab.windowId) || owned.has(newTab.id)) return Promise.resolve();
+    const { id, windowId } = newTab;
+    const record = { id, windowId, groupId: -1, changing: false };
+    owned.set(id, record);
     return enqueue(async () => {
       if (owned.get(id) !== record) return;
       const groupId = windowGroups.get(record.windowId);
@@ -42,7 +45,6 @@ globalThis.wcuTaskTabGroups = (() => {
         owned.delete(id);
         return;
       }
-      if (record.groupId !== -1) return;
       record.changing = true;
       try {
         if (reuse) {
@@ -69,22 +71,9 @@ globalThis.wcuTaskTabGroups = (() => {
   async function leave(record) {
     const groupId = record.groupId;
     if (groupId === -1) return;
-    if (!await stillOurGroup(groupId, record.windowId)) {
-      if (owned.get(record.id) === record) owned.delete(record.id);
-      return;
-    }
+    if (!await stillOurGroup(groupId, record.windowId)) return;
     const tab = await chrome.tabs.get(record.id).catch(() => null);
-    if (tab?.groupId !== groupId || tab.windowId !== record.windowId) {
-      if (owned.get(record.id) === record) owned.delete(record.id);
-      return;
-    }
-    record.changing = true;
-    try {
-      await chrome.tabs.ungroup(record.id);
-      record.groupId = -1;
-    } finally {
-      record.changing = false;
-    }
+    if (tab?.groupId === groupId && tab.windowId === record.windowId) await chrome.tabs.ungroup(record.id);
   }
 
   chrome.tabs.onUpdated.addListener((id, change) => {
@@ -100,15 +89,10 @@ globalThis.wcuTaskTabGroups = (() => {
   chrome.windows.onRemoved.addListener(id => windowGroups.delete(id));
 
   return {
-    created(tab) {
-      if (!chrome.tabGroups || !suitable(tab) || tab.groupId !== -1 ||
-          !Number.isInteger(tab.id) || !Number.isInteger(tab.windowId)) return Promise.resolve();
-      if (!owned.has(tab.id)) owned.set(tab.id, { id: tab.id, windowId: tab.windowId, groupId: -1, changing: false });
-      return working(tab.id);
-    },
-    working,
+    created,
     release(id) {
       const record = owned.get(id);
+      owned.delete(id);
       return record ? enqueue(() => leave(record)) : Promise.resolve();
     },
     reset() {

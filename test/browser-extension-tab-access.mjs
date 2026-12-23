@@ -204,6 +204,8 @@ async function updateFixture(options = {}) {
   if (options.policy !== undefined) worker.tabPolicy = options.policy;
   if (options.tableRead !== undefined) worker.tableRead = options.tableRead;
   if (options.tableRowParts !== undefined) worker.tableRowParts = options.tableRowParts;
+  if (options.stableTaskGroups !== undefined) worker.stableTaskGroups = options.stableTaskGroups;
+  if (options.visualFeedback !== undefined) worker.visualFeedback = options.visualFeedback;
   if (options.scope) worker.scope = options.scope;
   if (options.recordAccess) worker.recording = null;
   const fixture = { worker, capability: options.capability, access: { pending: false }, reloads: 0 };
@@ -275,7 +277,18 @@ for (const busy of [{ capability: { pending: true } }, { recordAccess: { pending
   const cached = await updateFixture({ loaded: staged, workerVersion: staged.version, policy: 2, tableRead: 1, scope: { mode: 'tab' }, capability: { pending: false } });
   assert.equal(cached.section.hidden, false, 'A cached reader needs a reload for current table data');
 }
-for (const unsupported of [{ loaded: staged, workerVersion: staged.version, policy: 2, tableRead: 1, tableRowParts: 1, scope: { mode: 'tab' }, capability: { pending: false } },
+const priorWorker = { loaded: staged, workerVersion: staged.version, policy: 2, tableRead: 1, tableRowParts: 1, scope: { mode: 'tab' }, capability: { pending: false } };
+{
+  const cached = await updateFixture(priorWorker);
+  assert.equal(cached.section.hidden, false, 'A cached worker still grouping on attach needs an explicit reload');
+  assert.equal(cached.reloads, 0);
+}
+{
+  const cached = await updateFixture({ ...priorWorker, stableTaskGroups: 1 });
+  assert.equal(cached.section.hidden, false, 'Visual feedback requires a worker reload');
+  assert.equal(cached.reloads, 0);
+}
+for (const unsupported of [{ ...priorWorker, stableTaskGroups: 1, visualFeedback: 1 },
   { loaded: staged, workerVersion: staged.version, policy: 3, capability: { pending: false } },
   { loaded: staged, workerVersion: staged.version, staged: staged012, capability: { pending: false } },
   { loaded: staged011, staged: staged011, capability: { pending: true } },

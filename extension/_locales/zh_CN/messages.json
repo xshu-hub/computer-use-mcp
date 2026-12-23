@@ -17,6 +17,9 @@
   "state_working": {
     "message": "AI 正在操作浏览器"
   },
+  "state_settling": {
+    "message": "等待下一步"
+  },
   "state_paused": {
     "message": "已暂停"
   },
@@ -58,6 +61,9 @@
   "popup_companion_link_edge_store": {
     "message": "Windows 版 Computer Use MCP"
   },
+  "popup_access_request": { "message": "网页操作请求" },
+  "popup_record_request": { "message": "录制请求" },
+  "popup_extension": { "message": "扩展" },
   "popup_allow_site": { "message": "允许操作此网站的标签页" },
   "scope_label": { "message": "已有标签页授权范围" },
   "scope_tab": { "message": "逐页授权（默认）" },

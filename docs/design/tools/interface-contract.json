@@ -227,6 +227,8 @@
           "y": {"type": "integer"},
           "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
           "modifiers": {"type": "array", "items": {"type": "string", "enum": ["Control", "Shift", "Alt"]}, "maxItems": 3},
+          "includeScreenshot": {"type": "boolean"},
+          "expectText": {"type": "string", "minLength": 1, "maxLength": 160},
           "dispatch": {"type": "string", "enum": ["auto", "background", "foreground"], "default": "auto"},
           "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
           "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
@@ -330,6 +332,7 @@
           "x": {"type": "integer"},
           "y": {"type": "integer"},
           "deltaY": {"type": "integer", "default": 480},
+          "includeScreenshot": {"type": "boolean"},
           "deltaX": {"type": "integer", "default": 0},
           "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
           "observationRef": {"type": "string", "minLength": 36, "maxLength": 36}
@@ -450,6 +453,7 @@
           "viewMode": {"type": "string", "enum": ["control", "content", "raw"], "default": "control"},
           "includeOffscreen": {"type": "boolean", "default": false},
           "value": {"type": "string"},
+          "includeScreenshot": {"type": "boolean"},
           "fallbackType": {"type": "boolean", "default": true},
           "restoreClipboard": {"type": "boolean", "default": true},
           "browserSession": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},

@@ -65,8 +65,14 @@ globalThis.wcuDebugPolicy = (() => {
     'Input.insertText': ['text'], 'Runtime.releaseObjectGroup': ['objectGroup']
   });
   function event(method, params) {
+    // No response URLs, headers, bodies or redirect details cross this boundary.
+    if (method === 'Network.responseReceived') {
+      const status = params.response?.status;
+      if (!['Fetch', 'XHR', 'Document'].includes(params.type) || !Number.isInteger(status) || status < 400 || status > 599) return null;
+      return { ...pick(params, ['requestId', 'type', 'frameId']), response: { status } };
+    }
     const fields = {
-      'Network.requestWillBeSent': ['requestId','type'], 'Network.loadingFinished': ['requestId'], 'Network.loadingFailed': ['requestId'],
+      'Network.requestWillBeSent': ['requestId','type','frameId','loaderId'], 'Network.loadingFinished': ['requestId'], 'Network.loadingFailed': ['requestId'],
       'Page.frameStartedLoading': ['frameId'], 'Page.frameStoppedLoading': ['frameId'], 'Page.frameDetached': ['frameId','reason'],
       'Page.loadEventFired': [], 'Page.domContentEventFired': [], 'Page.javascriptDialogClosed': [],
       'Page.javascriptDialogOpening': ['type','message','defaultPrompt'], 'Page.fileChooserOpened': ['frameId','mode','backendNodeId']
@@ -78,11 +84,27 @@ globalThis.wcuDebugPolicy = (() => {
     if (typeof key !== 'string' || !Object.hasOwn(group, key)) deny();
     return group[key];
   }
-  // The browser can detach its debugger before the extension gets a chance
-  // to remove the cursor or restore the favicon. Keep both tied to a live lease.
+  function checkVisualPoint(point) {
+    exactKeys(point, ['x','y','click','kind','box','deltaX','deltaY','focused','page']);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) deny();
+    if (point.click !== undefined && typeof point.click !== 'boolean') deny();
+    if (point.kind !== undefined && !['input', 'scroll'].includes(point.kind)) deny();
+    if (point.focused !== undefined && (point.kind !== 'input' || point.focused !== true)) deny();
+    if (point.page !== undefined && (point.kind !== 'scroll' || point.page !== true)) deny();
+    for (const key of ['deltaX', 'deltaY']) {
+      if (point[key] !== undefined && (point.kind !== 'scroll' || !Number.isFinite(point[key]))) deny();
+    }
+    if (point.box !== undefined) {
+      const keys = ['x','y','width','height'];
+      exactKeys(point.box, keys);
+      if (keys.some(key => !Number.isFinite(point.box[key])) || point.box.width <= 0 || point.box.height <= 0) deny();
+    }
+  }
+  // A detached debugger cannot clear the cursor. Bound its lifetime in-page.
   function updateWorkIndicator(status, point) {
     if (window !== window.top) return;
-    globalThis.__wcuStatus?.(status, point);
+    if (status === 'settling') status = 'idle';
+    globalThis.__wcuStatus?.(status, point, { keepIcon: true });
     if (status === 'capture' || status === 'captured') return;
     const previous = globalThis.__wcuCursorLease;
     if (status === 'idle') { previous?.end(); return; }
@@ -132,8 +154,8 @@ globalThis.wcuDebugPolicy = (() => {
       return send('Runtime.callFunctionOn',{executionContextId:p.contextId,functionDeclaration:scripts.containsText,arguments:[{value:p.query}],returnByValue:true});
     }
     if (method === 'WCU.indicator') {
-      exactKeys(p,['frameId','status','point']); if(typeof p.frameId!=='string'||!['working','idle','capture','captured'].includes(p.status)) deny();
-      if(p.point!=null){exactKeys(p.point,['x','y','click']);if(!Number.isFinite(p.point.x)||!Number.isFinite(p.point.y)||(p.point.click!==undefined&&typeof p.point.click!=='boolean')) deny();}
+      exactKeys(p,['frameId','status','point']); if(typeof p.frameId!=='string'||!['working','settling','idle','capture','captured'].includes(p.status)) deny();
+      if (p.point != null) checkVisualPoint(p.point);
       const { frameTree } = await send('Page.getFrameTree', {});
       if (p.frameId !== frameTree.frame.id || !urls(frameTree.frame.url, true)) deny();
       const {executionContextId}=await send('Page.createIsolatedWorld',{frameId:p.frameId,worldName:'WCU browser status'});
@@ -158,7 +180,7 @@ globalThis.wcuDebugPolicy = (() => {
       exactKeys(p,['x','y']); if(!Number.isFinite(p.x)||!Number.isFinite(p.y)) deny();
       const {frameTree}=await send('Page.getFrameTree',{});
       const {executionContextId}=await send('Page.createIsolatedWorld',{frameId:frameTree.frame.id,worldName:'wcu-frame-read'});
-      return send('Runtime.callFunctionOn',{executionContextId,functionDeclaration:"function (x, y) { scrollBy({left:x,top:y,behavior:'instant'}); }",arguments:[{value:p.x},{value:p.y}],returnByValue:true});
+      return send('Runtime.callFunctionOn',{executionContextId,functionDeclaration:scripts.scrollPage.toString(),arguments:[{value:p.x},{value:p.y}],awaitPromise:true,returnByValue:true});
     }
     if (method === 'WCU.workflowResolveSelector') {
       exactKeys(p, ['selector']);

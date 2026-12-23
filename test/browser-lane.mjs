@@ -13,6 +13,12 @@ import { browserFixture, launchTestChromium } from './browser-fixture.mjs';
 import { McpTestClient } from './mcp-test-client.mjs';
 
 const pages = {
+  '/receipts': `<!doctype html><title>Receipts</title><button onclick="submitOnce('remove')">Remove</button>
+    <button onclick="submitOnce('reject')">Reject</button><p id="cart">Blue Top</p><p>Existing receipt</p>
+    <script>async function submitOnce(key) {
+      const response = await fetch('/receipt/' + key, {method:'POST'});
+      if (response.ok) setTimeout(() => document.querySelector('#cart').textContent='Cart is empty!', 450);
+    }</script>`,
   '/debounced': `<!doctype html><meta charset="utf-8"><title>Debounced form</title>
     <h2>Order R-42</h2><label>Product<input id="product"></label><div id="feedback">Waiting</div>
     <script>
@@ -64,8 +70,14 @@ const pages = {
 <button onclick="fetch('/slow').then(() => document.title = '慢请求完成')">慢请求</button>
 <div id="host"></div><script>host.attachShadow({ mode: 'open' }).innerHTML = '<label>影子输入 <input></label>'</script>`
 };
+const receiptPosts = [];
 const route = (request, response) => {
   const url = new URL(request.url, 'http://fixture');
+  if (request.method === 'POST' && url.pathname.startsWith('/receipt/')) {
+    receiptPosts.push(url.pathname);
+    response.writeHead(url.pathname.endsWith('/reject') ? 409 : 200);
+    return response.end();
+  }
   if (url.pathname === '/validation') return setTimeout(() => response.end('Saved'), 180);
   if (url.pathname === '/slow') return setTimeout(() => response.end('ok'), 1500);
   const q = url.searchParams.get('q') ?? '';
@@ -111,7 +123,10 @@ try {
   assert.deepEqual(initial.browsers, []);
 
   // Tabs opened at once while the agent browser starts share that one browser.
-  const [first, second] = await Promise.all([call('set_value', { elementId: 'new-tab', value: site + '/' }), call('set_value', { elementId: 'new-tab', value: site + '/page2' })]);
+  const [first, second] = await Promise.all([call('set_value', { elementId: 'new-tab', value: site + '/' }), call('set_value', { elementId: 'new-tab', value: site + '/page2', includeScreenshot: false })]);
+  assert.equal(first.images.length, 1, 'Opening a page includes its viewport');
+  assert.ok(first.meta.screenshot.cssScale > 0);
+  assert.equal(second.images.length, 0, 'A concurrent tab can opt out independently');
   assert.equal(first.meta.opened.browser, second.meta.opened.browser, 'Simultaneous first tabs share one agent browser');
   assert.match((await call('snapshot',{browserTab:first.meta.opened.id,includeScreenshot:false})).page,/浏览器通道测试页/);
   await call('close_window', { browserTab: second.meta.opened.id });
@@ -130,6 +145,7 @@ try {
   assert.equal(r.meta.channel, 'browser'); assert.match(r.page, /textbox "关键词"/); assert.match(r.page, /button "搜索"/);
   const field = idOf(home, /textbox "关键词"/);
   r = await call('set_value', { elementId: field, value: '晴天 周杰伦' });
+  assert.equal(r.images.length, 0, 'Typing a field does not capture its contents');
   assert.equal(r.meta.verifyValue, '晴天 周杰伦'); assert.match(r.page, /value="晴天 周杰伦"/);
   // The waiting observation must yield the target for the action that
   // makes its condition true. Both calls use the same MCP connection and tab.
@@ -139,15 +155,18 @@ try {
   ]);
   assert.equal(observed.meta.verification, 'observed');
   r = clicked;
+  assert.equal(r.images.length, 0, 'A small semantic diff needs no automatic preview');
   assert.match(r.page, /^\+ .*你输入了：晴天 周杰伦/m, 'A click returns only what changed');
   r = await call('set_value', { elementId: idOf(home, /combobox/), value: '上海' });
   assert.equal(r.meta.verifyValue, '上海');
   r = await call('set_value', { elementId: idOf(home, /checkbox "记住我"/), value: 'true' });
   assert.equal(r.meta.verifyValue, 'checked');
-  await call('click', { elementId: idOf(home, /button "打开遮挡"/) });
+  r = await call('click', { elementId: idOf(home, /button "打开遮挡"/), includeScreenshot: true });
+  assert.equal(r.images.length, 1);
   await call('click', { elementId: idOf(home, /被遮挡的按钮/) }, { error: /BROWSER_ELEMENT_COVERED.*遮挡层/ });
   r = await call('click', { elementId: idOf(home, /button "弹窗"/) });
   assert.deepEqual(r.meta.dialog, { type: 'alert', message: '你好' });
+  assert.equal(r.images.length, 0);
   await call('click', { elementId: field }, { error: /BROWSER_DIALOG_OPEN/ });
   r = await call('keypress', { browserTab: tab, keys: ['Enter'] });
   assert.equal(r.meta.handledDialog, 'accepted');
@@ -178,6 +197,7 @@ try {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [r.meta.screenshot.width, r.meta.screenshot.height], 'An unscaled capture states the size of the image itself');
   r = await call('set_value', { elementId: `${tab}:address`, value: site + '/page2' });
   assert.match(r.page, /heading "第二页内容"/);
+  assert.equal(r.images.length, 1);
   await call('keypress', { browserTab: tab, keys: ['ctrl', 'l'] }, { error: /BROWSER_UI_SHORTCUT/ });
   await call('accessibility_tree', { browserTab: tab, windowTitle: 'x' }, { error: /INVALID_ARGUMENTS/ });
   await call('set_value', { elementId: `${tab}:address`, value: '晴天' }, { error: /INVALID_ARGUMENTS.*search URL/ });
@@ -186,9 +206,36 @@ try {
   await call('keypress', { browserTab: tab, keys: ['a', 'b'] }, { error: /INVALID_ARGUMENTS.*one non-modifier/ });
   r = await call('scroll', { browserTab: tab, deltaY: 200 });
   assert.ok(Array.isArray(r.meta.pageScroll.after), 'Scrolling a tab alone reports the page offset');
+  assert.equal(r.images.length, 0, 'An identical viewport at the page boundary is not sent twice');
+  assert.ok(r.meta.viewportRepeat && !r.meta.screenshot);
+  assert.equal((await call('scroll', { browserTab: tab, deltaY: 200, includeScreenshot: true })).images.length, 1);
+  assert.equal((await call('snapshot', { browserTab: tab })).images.length, 1);
+  assert.equal((await call('scroll', { browserTab: tab, deltaY: -200, includeScreenshot: false })).images.length, 0);
+
+  const receipts = await call('set_value', { elementId: `${tab}:address`, value: site + '/receipts' });
+  const reject = idOf(receipts.page, /button "Reject"/), remove = idOf(receipts.page, /button "Remove"/);
+  await call('click', { elementId: remove, expectText: '  ' }, { error: /INVALID_ARGUMENTS/ });
+  await call('batch', { browserTab: tab, steps: [
+    { action: 'click', arguments: { elementId: remove } },
+    { action: 'click', arguments: { elementId: reject, expectText: 'Confirmed' } },
+  ] }, { error: /INVALID_ARGUMENTS/ });
+  const prior = await call('click', { elementId: reject, expectText: 'Existing receipt' });
+  assert.equal(prior.meta.textCheck, 'already_present');
+  const refused = await call('click', { elementId: reject, expectText: 'Cart is empty!' });
+  assert.equal(refused.meta.textCheck, 'not_observed');
+  assert.deepEqual(refused.meta.observedHttpErrors, [409]);
+  assert.equal(refused.meta.verification, 'sent');
+  assert.equal(refused.meta.actionStatus, 'executed');
+  assert.match((await call('accessibility_tree', { browserTab: tab })).page, /Blue Top/);
+  const removed = await call('click', { elementId: remove, expectText: 'Cart is empty!' });
+  assert.equal(removed.meta.textCheck, 'appeared');
+  assert.equal(removed.meta.observedHttpErrors, undefined, 'HTTP observations are scoped to one click');
+  assert.match(removed.page, /Cart is empty!/);
+  assert.deepEqual(receiptPosts, ['/receipt/reject', '/receipt/reject', '/receipt/remove']);
 
   r = await call('set_value', { elementId: `${tab}:address`, value: site + '/long' });
-  assert.equal(r.meta.truncated, true, 'A long page arrives whole and is cut to maxNodes lines');
+  assert.equal(r.meta.truncated, true);
+  assert.ok(r.images.length === 1 && r.meta.lines <= 160, 'A long page preview uses a compact outline');
   assert.equal((await call('find', { browserTab: tab, query: '项目 2999' })).meta.count, 1);
   // A dialog raised by a load or by leaving a page answers at once instead of holding the call.
   let started = Date.now();

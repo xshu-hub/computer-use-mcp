@@ -14,7 +14,7 @@ import { BIDI_TAB_HINT, browserElementId, browserTabListing, clipBrowserText as 
 import { acquireProfileLock } from './browser-profile-lock.mjs';
 import { BrowserTargetQueue, browserError, checkBrowserRequest as check, pollBrowserCondition, waitForBrowser } from './browser-target-queue.mjs';
 import { createFirefoxCapabilityMatrix } from './firefox-capabilities.mjs';
-import { dispatchedMutation, recoveryFor } from './autonomy.mjs';
+import { dispatchedMutation, recoveryFor, withViewport, hasReceiptText, checkClickText, clickGuidance } from './autonomy.mjs';
 
 export const GECKO_APP_ID = '{ec8030f7-c20a-464f-9b0e-13a3a9e97384}';
 export const MIN_CONCURRENT_GECKO_MAJOR = 128;
@@ -991,8 +991,8 @@ export class BidiBrowserLane {
       assertBrowserUrl(url, { env: this.env, grants: request?.approvalGrants, approved: request?.policyApproved === true });
       await this.ensure(request);
       check(request);
-      const result = this.capabilities.perTabConcurrency ? await this.openTabPage(url, request)
-        : await this.runOnTab(null, { mode: 'write', request }, () => this.openTabPage(url, request));
+      const result = this.capabilities.perTabConcurrency ? await this.openTabPage(url, request, args)
+        : await this.runOnTab(null, { mode: 'write', request }, () => this.openTabPage(url, request, args));
       const opened = this.tabs.get(result?.meta?.opened?.id);
       return opened ? recoveryFor(opened, options.workspace ?? this).publish(result) : result;
     }
@@ -1029,7 +1029,7 @@ export class BidiBrowserLane {
       });
     });
   }
-  async openTabPage(url, request) {
+  async openTabPage(url, request, args) {
     check(request);
     const userContext = request?.bidiUserContext || undefined;
     const createParams = { type: 'tab', background: true, ...(userContext ? { userContext } : {}) };
@@ -1075,7 +1075,8 @@ export class BidiBrowserLane {
         if (loaded === 'slow' && !tab.dialog) {
           return { meta: { ok: true, channel: 'browser', backend: 'bidi', action: 'set_value', tab: this.describe(tab), background: true, ...detail, ...this.slowNavigation(tab) } };
         }
-        return this.finishMutation(tab, 'set_value', detail, request, true);
+        const page = await this.finishMutation(tab, 'set_value', detail, request, true);
+        return withViewport(tab, page, args, request, () => this.screenshot(tab, 1600, request, true));
       });
     } catch (error) {
       if (request?.closeOnOpenAbort !== false && !tab.closed && this.connection && !this.connection.closed) {
@@ -1085,7 +1086,7 @@ export class BidiBrowserLane {
       throw error;
     }
   }
-  async finishMutation(tab, action, detail, request, isOpener = false) {
+  async finishMutation(tab, action, detail, request, isOpener = false, query, beforeText) {
     if (tab.dialog) return this.dialogResult(tab, action, detail);
     check(request);
     // Bound settling, never infer task success from a successfully sent action.
@@ -1096,7 +1097,13 @@ export class BidiBrowserLane {
       if (detail.opened) detail.opened = this.describe(tab);
       return { meta: { ok: true, channel: 'browser', backend: 'bidi', action, tab: this.describe(tab), verification: 'sent', ...detail } };
     }
-    const outline = await this.outline(tab, 500, request);
+    let outline = await this.outline(tab, 500, request);
+    if (query && !tab.dialog) {
+      const observed = await checkClickText(tab, request, query, beforeText, outline, limited => this.outline(tab, 500, limited));
+      detail.textCheck = observed.status;
+      detail.verificationNote = clickGuidance(observed.status);
+      outline = observed.outline;
+    }
     if (tab.dialog) return this.dialogResult(tab, action, detail);
     if (detail.opened) detail.opened = this.describe(tab);
     return this.page(tab, action, outline, { verification: 'sent', verificationNote: 'Inspect resulting page state; DOM outline is heuristic.', ...detail }, isOpener);
@@ -1115,7 +1122,7 @@ export class BidiBrowserLane {
       if (action !== 'set_value') fail('INVALID_ARGUMENTS', 'new-tab requires set_value');
       if (opener[1] && opener[1] !== this.key) fail('BROWSER_TAB_NOT_FOUND', 'unknown browser');
       const url = bidiUrl(args.value); assertBrowserUrl(url, {env:this.env, grants:request?.approvalGrants, approved:request?.policyApproved===true}); await this.ensure(request); check(request);
-      return this.openTabPage(url, request);
+      return this.openTabPage(url, request, args);
     }
     tab ??= this.tabs.get(match?.[1] ?? args.browserTab);
     if (!tab || tab.closed) fail('BROWSER_TAB_NOT_FOUND', 'read list_windows for current tab ids');
@@ -1155,6 +1162,9 @@ export class BidiBrowserLane {
       this.forgetTab(tab);
       return { meta: { ok: true, channel: 'browser', action, closed: true } };
     }
+    const query = action === 'click' && !request?.batchSuppressObservation && args.expectText;
+    const beforeText = query ? hasReceiptText(await this.outline(tab, 500, request), query) : undefined;
+    if (tab.dialog) return this.dialogResult(tab, action, detail);
     let loaded;
     await this.untilPrompt(tab, async () => {
       if (action === 'set_value' && match[2] === 'address') {
@@ -1188,7 +1198,8 @@ export class BidiBrowserLane {
       } else fail('BROWSER_BIDI_UNSUPPORTED', action + ' is not supported by this prototype');
     }, request);
     if (loaded === 'slow' && !tab.dialog) return { meta: { ok: true, channel: 'browser', backend: 'bidi', action, tab: this.describe(tab), ...detail, ...this.slowNavigation(tab) } };
-    return this.finishMutation(tab, action, detail, request, false);
+    const page = await this.finishMutation(tab, action, detail, request, false, query, beforeText);
+    return withViewport(tab, page, args, request, () => this.screenshot(tab, 1600, request, true));
   }
   async perform(tab, actions, request) {
     check(request);
@@ -1259,14 +1270,14 @@ export class BidiBrowserLane {
     return { meta: { ok: Boolean(found), channel: 'browser', action: 'wait_for',
       verification: found ? 'observed' : 'timeout', elapsedMs: Date.now() - start } };
   }
-  async screenshot(tab, maxWidth = 1600, request) {
+  async screenshot(tab, maxWidth = 1600, request, preview = false) {
     // Cancellation stops the caller immediately. Once sent, the image
     // occupies its slot until the transport returns or times out.
     const pending = this.withScreenshotSlot(tab, async () => {
       check(request);
       if (tab.closed) fail('BROWSER_TAB_NOT_FOUND', 'the page closed while waiting for a screenshot');
       await this.checkLocation(tab, request);
-      const { data } = await this.send('browsingContext.captureScreenshot', { context: tab.context, origin: 'viewport', format: { type: 'image/png' } }, 15000);
+      const { data } = await this.send('browsingContext.captureScreenshot', { context: tab.context, origin: 'viewport', format: { type: 'image/png' } }, preview ? 1800 : 15000);
       check(request);
       const { bidiViewportPng } = await import('./browser-png.mjs');
       return bidiViewportPng(data, maxWidth, request);

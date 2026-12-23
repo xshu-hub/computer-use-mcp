@@ -1,6 +1,6 @@
 # Computer Use MCP 扩展隐私说明 / Extension Privacy Notice
 
-本说明适用于 **Computer Use MCP** 浏览器扩展 `0.1.5` 版本。安装、更新与连接排查见[浏览器选择与排障](browser-setup.md)。
+本说明适用于 **Computer Use MCP** 浏览器扩展 `0.1.6` 版本。安装、更新与连接排查见[浏览器选择与排障](browser-setup.md)。
 
 [English](#english)
 
@@ -23,7 +23,7 @@
 `extract_table` 会向本地服务返回授权页面的表头和单元格文本，其中可能包含个人信息。`evidence_bundle` 还会把数据保存到本地数据目录下的 `evidence`，包括 CSV、原始 JSON、校验清单和未完成的分块。停止浏览器任务不会删除已写入的数据。分享前请检查文件内容。
 
 - **标签页发现**：扩展向本地服务报告浏览器类型、扩展版本和随机生成的配置标识。在允许读取页面内容之前，服务即可看到符合条件的标签页标题与地址；发现阶段会自动移除地址中的用户名、密码、查询字符串和片段，但标题和路径本身仍可能包含敏感信息。
-- **页面操作**：服务发送操作与参数后，扩展通过浏览器调试接口（`debugger`）及内置页面操作脚本返回结果，可能包含地址、页面文本、控件结构、表单内容、截图、导航和交互详情。结构化读取会过滤密码、验证码、银行卡等受保护字段，但无法遮盖页面其他区域或截图中的全部隐私内容。转发的网络请求通知仅含请求 ID 与资源类型，不包含请求正文、Cookie 和认证头。
+- **页面操作**　服务发送操作与参数后，扩展通过浏览器调试接口（`debugger`）及内置页面操作脚本返回结果，可能包含地址、页面文本、控件结构、表单内容、截图、导航和交互详情。导航、滚动和部分点击可自动附带视口截图。结构化读取会过滤密码、验证码、银行卡等受保护字段，但无法遮盖页面其他区域或截图中的全部隐私内容。为判断加载状态，扩展可转发请求、框架及加载器标识、资源类型和部分 HTTP 错误码。网络通知不含请求正文、Cookie 或认证头。
 - **工作流录制**：单独授权后，示范录制会生成包含路由、选择器和动作类型的本地草稿，用户输入的值以参数或人工步骤代替。保存或分享草稿前，请务必核对控件名称、选择器和地址。
 - **文件上传与下载**：上传文件必须由用户在浏览器文件选择器中手动选取，扩展拒绝按本地路径无人值守选文件。对受支持的下载，服务可能收到建议文件名、字节数和传输状态；最终保存位置由浏览器决定，实际文件名可能不同。
 - **浏览器本地存储**：扩展在本地保存授权模式偏好、控制开关、搜索入口设置、随机配置标识及更新状态。已授权的网站列表仅保存在内存中。扩展不独立归档页面正文或截图。本地 MCP 服务会按配置另行保存连接状态、诊断信息、任务输出和工作流文件。
@@ -45,7 +45,7 @@
 
 ## English
 
-This notice applies to the **Computer Use MCP** browser extension version `0.1.5`. See [browser setup](browser-setup.md) for installation, updates, and troubleshooting.
+This notice applies to the **Computer Use MCP** browser extension version `0.1.6`. See [browser setup](browser-setup.md) for installation, updates, and troubleshooting.
 
 ### Connection and tab access
 
@@ -64,7 +64,7 @@ The extension connects a supported Chromium browser on Windows to the local Comp
 ### Information processed
 
 - **Discovery.** The extension reports the browser type, connector version, and a random profile ID to the local service. It can list titles and URLs of eligible tabs before page-content access is approved; embedded credentials, URL queries, and fragments are stripped, though titles and paths may still be sensitive.
-- **Page operations.** The service sends an operation and its arguments; the extension uses the browser `debugger` API and packaged page scripts to return URLs, page text, controls, form values, screenshots, navigation, and interaction results. Redacting protected fields (passwords, OTPs, payment card fields) does not mask private data elsewhere on the page or in screenshots. Forwarded network notifications include only request IDs and resource types, omitting request bodies, cookies, and authentication headers.
+- **Page operations.** The extension uses the browser `debugger` API and packaged page scripts to return URLs, page text, controls, form values, screenshots, navigation, and interaction results. Navigation, scrolling and some clicks can automatically include a viewport screenshot. Redacting protected fields (passwords, OTPs, payment card fields) does not mask private data elsewhere on the page or in screenshots. Network notifications can include request, frame and loader IDs, resource types and selected HTTP error codes. They exclude request bodies, cookies and authentication headers.
 - **Workflow recording.** A separately authorized demonstration produces a local draft containing routes, selectors, and action types; typed values are replaced by parameters or manual steps. Review recorded names, selectors, and addresses before saving or sharing a draft.
 - **Files.** Uploads must be selected manually in the browser's file picker; unattended local path selection is refused. For supported downloads, the service may receive a suggested filename, byte count, and transfer status; the browser controls the destination and final filename.
 - **Browser storage.** Local storage holds the scope preference, control switch, search shortcuts, random profile ID and update state. Approved origins stay in memory only. The extension does not keep a separate archive of page text or screenshots. The local MCP service separately stores connection state, diagnostics, task outputs, and workflow files according to your configuration.

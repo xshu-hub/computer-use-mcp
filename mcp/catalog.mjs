@@ -87,7 +87,11 @@ export function pruneToolSchemaForComponents(schema, shortName, { computerUseEna
     delete props.browserTab;
     delete props.browserSession;
     delete props.observationRef;
-    if (shortName === 'click') delete props.modifiers;
+    if (['click', 'scroll', 'set_value'].includes(shortName)) delete props.includeScreenshot;
+    if (shortName === 'click') {
+      delete props.modifiers;
+      delete props.expectText;
+    }
   }
   const next = { ...schema, properties: props };
   if (Array.isArray(schema.required)) {

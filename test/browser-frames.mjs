@@ -12,6 +12,13 @@ let origin,cross;
 const canvasFixture=`<canvas id="canvas" width="200" height="120" style="position:absolute;left:700px;top:80px;background:#dce9f4"></canvas><p id="canvasState" style="position:absolute;left:700px;top:210px">Canvas ready</p><script>let down=false,dragged=false;canvas.onpointerdown=()=>{down=true;dragged=false};canvas.onpointermove=()=>{if(down)dragged=true};canvas.onpointerup=e=>{canvasState.textContent=dragged?'Canvas dragged':'Canvas clicked';down=false;window.lastPointerUp={x:e.clientX,y:e.clientY}};</script>`;
 const server=http.createServer((req,res)=>{
   res.setHeader('content-type','text/html; charset=utf-8');
+  if(req.url==='/generated')return res.end(`<title>Generated content</title><style>
+body{margin-top:1600px}button,a,span{display:block;position:relative;width:150px;height:40px;text-align:center;line-height:40px}
+i::before{content:'Q';font:24px sans-serif}
+a::after,span::before,#panel.blocked::after,#other.blocked::after{content:'';position:absolute;inset:0;z-index:3}
+#panel{position:relative;width:150px}#other.blocked::after{background:gray}
+</style><div id="panel"><button aria-label="Search"><i></i></button><a href="#">Women</a><span>Text target</span><div id="other"></div></div>
+<script>window.events=[];document.addEventListener('click',e=>{e.preventDefault();events.push([e.target.tagName,e.isTrusted])})</script>`);
   if(req.url==='/viewport')return res.end(`<title>Clipped targets</title><style>
 body{width:3100px;height:3200px}
 button{position:fixed}
@@ -42,7 +49,7 @@ for(const button of document.querySelectorAll('button'))button.onclick=event=>{
 await new Promise(resolve=>server.listen({host:'::',port:0,ipv6Only:false},resolve));
 origin=`http://127.0.0.1:${server.address().port}`;cross=`http://localhost:${server.address().port}`;
 const root=await mkdtemp(path.join(os.tmpdir(),'wcu-browser-frames-'));
-const lane=new BrowserLane({env:{...process.env,WCU_BROWSER_PROFILE:root,WCU_BROWSER_HEADLESS:'1',WCU_BROWSER_SIGNIN:'0',WCU_BROWSER_APP:'edge'}});
+const lane=new BrowserLane({env:{...process.env,WCU_DATA_DIR:root,WCU_BROWSER_PROFILE:root,WCU_BROWSER_HEADLESS:'1',WCU_BROWSER_SIGNIN:'0',WCU_BROWSER_ATTACH_USER:'0',WCU_BROWSER_APP:'edge'}});
 let checks=[];
 try{
   const result=await lane.run('set_value',{elementId:'new-tab',value:origin+'/'},{});
@@ -58,6 +65,11 @@ try{
   assert.equal(result.text.replaceAll(tab.key,' ').includes('123456'),false,'OTP must be absent from the outline text');
   assert.equal([...tab.frames.values()].some(frame=>frame.sessionId!==tab.sessionId),true,'The cross-site frame must use a separate CDP renderer session');checks.push('oopif-and-nested-outline');
   const input=await find('Frame input');
+  const framePoint=await lane.centerOf(tab, lane.nodeFor(tab,Number(input.split(':').at(-1))));
+  assert.ok(framePoint?.box?.x>=108 && framePoint.box.y>=158, 'The outline must be inside the remote iframe in the parent viewport');
+  assert.ok(Math.abs(framePoint.x-framePoint.box.x-framePoint.box.width/2)<1);
+  assert.ok(Math.abs(framePoint.y-framePoint.box.y-framePoint.box.height/2)<1);
+  checks.push('oopif-indicator');
   const written=await lane.run('set_value',{elementId:input,value:'frame value'},{});assert.equal(written.meta.verifyValue,'frame value');
   await lane.run('focus',{elementId:input},{});
   const typed=await lane.run('type_text',{browserTab:tab.key,text:' suffix'},{});assert.equal(typed.meta.verifyValue,'frame value suffix');checks.push('cross-frame-edit-focus-type');
@@ -107,6 +119,15 @@ try{
     assert.match(JSON.stringify((await call('click',{browserTab,x:800,y:100})).reply),/Canvas clicked/);
     assert.match(JSON.stringify((await call('drag',{browserTab,path:[{x:750,y:150},{x:850,y:150}]})).reply),/Canvas dragged/);
     const outside=await client.call('click',{browserTab,x:-1,y:10});assert.equal(outside.isError,true);checks.push('public-mcp-frame-and-viewport-input');
+    const publicButton=async query=>(await call('find',{browserTab,query})).meta.results.find(item=>item.role==='button').id;
+    const coveredButton=await publicButton('Frame click');
+    await call('click',{browserTab,elementId:await publicButton('Cover frame')});
+    const coveredReply=await client.call('click',{browserTab,elementId:coveredButton});
+    assert.equal(coveredReply.isError,true);
+    const message=coveredReply.content.map(part=>part.text).join('\n');
+    assert.match(message,/BROWSER_ELEMENT_COVERED:.*screenshot.*browserTab.*visible/);
+    assert.ok(message.includes(browserTab));
+    checks.push('public-mcp-visual-recovery-hint');
   } finally {
     try { await client.closeAsync(5000); }
     finally { await serverFixture.close(); }
@@ -149,6 +170,30 @@ try{
   const wheel=(await lane.run('scroll',{elementId:viewportTargets.Scrolled,deltaY:160},{})).meta.pageScroll;
   assert.ok(wheel.after[1]>wheel.before[1],'Scrolling by element moves the document');
   checks.push('scrolled-root-click-invoke-wheel');
+  const generated=await lane.run('set_value',{elementId:'new-tab',value:origin+'/generated'},{});
+  const generatedTab=lane.tabs.get(generated.meta.opened.id);
+  const generatedId=label=>{
+    const line=generated.text.split('\n').find(line=>line.includes(`"${label}"`));
+    assert.ok(line,generated.text);return line.match(/\[(t\w+:\d+)\]/)[1];
+  };
+  const evaluate=async expression=>(await lane.send(generatedTab,'Runtime.evaluate',{expression,returnByValue:true})).result.value;
+  const search=generatedId('Search');
+  await lane.run('click',{elementId:search},{});
+  await lane.run('invoke',{elementId:generatedId('Women')},{});
+  await lane.run('click',{elementId:generatedId('Text target')},{});
+  assert.deepEqual(await evaluate('window.events'),[['I',true],['A',true],['SPAN',true]]);
+  checks.push('generated-icon-link-and-text');
+  for(const owner of ['other','panel']){
+    await evaluate(`document.getElementById('${owner}').className='blocked'`);
+    await assert.rejects(lane.run('click',{elementId:search},{}),error=>{
+      assert.match(error.message,/BROWSER_ELEMENT_COVERED:.*::after.*screenshot.*browserTab.*visible/);
+      assert.doesNotMatch(error.message,/covered by none|\[t\w+:\d+\]/);
+      return true;
+    });
+    assert.equal(await evaluate('window.events.length'),3,'Neither the target nor a covering layer receives input');
+    await evaluate(`document.getElementById('${owner}').className=''`);
+  }
+  checks.push('unrelated-and-ancestor-pseudo-overlays-rejected');
   for(const kind of ['same','remote']){
     const scrolledPage=await lane.run('set_value',{elementId:'new-tab',value:origin+'/scrolled-frame-'+kind},{});
     const parentTab=lane.tabs.get(scrolledPage.meta.opened.id);

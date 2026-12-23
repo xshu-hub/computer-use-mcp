@@ -20,6 +20,7 @@ const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'wcu-crash-recovery-'));
 makePrivateTemp(tempRoot);
 
 let sideEffectHits = 0;
+let framePageHits = 0;
 let slowRelease = null;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -40,6 +41,11 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/side-effect') {
     sideEffectHits++;
     res.end(`<!doctype html><title>SIDE-EFFECT-${sideEffectHits}</title><p>hit ${sideEffectHits}</p>`);
+    return;
+  }
+  if (url.pathname === '/frame-change') {
+    framePageHits++;
+    res.end('<!doctype html><title>Frame change</title><main>Opened once</main><iframe></iframe>');
     return;
   }
   if (url.pathname === '/slow') {
@@ -128,6 +134,19 @@ try {
     assert.equal(unitLane.browsers.get(url), newBrowser, 'late old-generation eviction must not remove the new generation');
     assert.equal(unitLane.exitedAgentSlots.has('ephemeral'), false, 'superseded old generation must not mark live slot dead');
     assert.equal(unitLane.agentStartup().state, 'ready');
+
+    // Either of the concurrent child-frame reads may be first to fail.
+    const openingLane = createLane({ WCU_BROWSER_SIGNIN: '0' });
+    let reads = 0;
+    openingLane.outline = async () => {
+      if (!reads++) throw new Error('Accessibility.getFullAXTree: Frame with the given frameId is not found.');
+      return { lines: [] };
+    };
+    assert.deepEqual(await openingLane.openingOutline({}, {}), { lines: [] });
+    assert.equal(reads, 2);
+    openingLane.outline = async () => { reads++; throw new Error('WCU_POLICY_DENIED: blocked'); };
+    await assert.rejects(openingLane.openingOutline({}, {}), /WCU_POLICY_DENIED/);
+    assert.equal(reads, 3, 'Never retry a policy error');
 
     // 2. Cross-namespace / unknown PID must NEVER be treated as dead by probeBrowserLiveness or sweepDeadBrowsers.
     const remoteBrowser = makeFakeBrowser(unitLane, {
@@ -476,6 +495,42 @@ try {
     failLane.agentStartError = { code: 'BROWSER_LANE_UNAVAILABLE', stage: 'startup', detail: 'exited during startup' };
     failLane.evictDeadBrowser(neverConnected, { provenDead: true, reason: 'exited during startup' });
     assert.equal(failLane.agentStartup().state, 'failed', 'Never-connected browser exit must preserve startup failed state');
+  }
+
+  // A child frame may disappear between the frame tree and its owner lookup.
+  // Read the outline again on the same target, without issuing another GET.
+  {
+    const lane = createLane({ WCU_BROWSER_SIGNIN: '0' });
+    const context = { connectionId: 'changing-page', principal: 'test', browserSession: 'forms' };
+    const open = () => lane.run('set_value', { elementId: 'agent:new-tab', value: `${baseUrl}/frame-change` }, context);
+    const raw = lane.frames.raw.bind(lane.frames);
+    let replacements = 0, replaceEveryRead = false;
+    lane.frames.raw = async (tab, session, method, params, timeout) => {
+      if (method === 'DOM.getFrameOwner' && (!replacements || replaceEveryRead)) {
+        replacements++;
+        await raw(tab, tab.sessionId, 'Runtime.evaluate', {
+          expression: `document.querySelector('iframe').replaceWith(document.createElement('iframe'))`,
+        });
+      }
+      return raw(tab, session, method, params, timeout);
+    };
+    const recovered = await open();
+    assert.equal(replacements, 1);
+    assert.match(recovered.text, /Opened once/);
+    assert.equal(framePageHits, 1);
+
+    replaceEveryRead = true;
+    const unstable = await open();
+    assert.equal(replacements, 3, 'Retry the read only once');
+    assert.equal(framePageHits, 2);
+    assert.equal(unstable.meta.verification, 'unconfirmed');
+    assert.equal(unstable.meta.observationError, 'BROWSER_FRAME_CHANGED');
+    assert.equal(unstable.meta.observationRef, undefined);
+    lane.frames.raw = raw;
+    const inspected = await lane.run('tree', { browserTab: unstable.meta.opened.id }, context);
+    assert.match(inspected.text, /Opened once/);
+    assert.equal(framePageHits, 2, 'Keep the opened tab addressable');
+    await lane.shutdown();
   }
 
   // --- Part B: Real headless Chromium/Edge direct-pipe crash & recovery ---

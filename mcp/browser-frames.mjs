@@ -340,6 +340,9 @@ export class BrowserFrames {
     }
     return {result:{value:false}};
   }
+  covered(tab,detail){
+    throw browserError('BROWSER_ELEMENT_COVERED', `${detail}. No input sent. Take a fresh screenshot with browserTab "${tab.key}". Use CSS viewport x/y only on a clearly visible, unobstructed part of the target. Otherwise dismiss the obstruction or scroll and inspect again before retrying.`);
+  }
   async rootPoint(tab,node,point,{check=true}={}){
     let frame=this.frame(tab,node);
     if(!frame||!frame.parentId)return point;
@@ -366,13 +369,27 @@ export class BrowserFrames {
         const viewport=(await this.evaluate(tab,frame,'({width:innerWidth,height:innerHeight})')).result.value;
         const u=result.x/viewport.width,v=result.y/viewport.height,q=model.content;
         if(!(u>=0&&u<=1&&v>=0&&v<=1))throw new Error('BROWSER_ELEMENT_NOT_VISIBLE: The point is outside its frame viewport.');
+        const box = result.box;
         result={x:q[0]+u*(q[2]-q[0])+v*(q[6]-q[0]),y:q[1]+u*(q[3]-q[1])+v*(q[7]-q[1])};
+        if (box) {
+          // Project the visible part of the outline through the same frame as the hit point.
+          const left = Math.max(0, box.x), right = Math.min(viewport.width, box.x + box.width);
+          const top = Math.max(0, box.y), bottom = Math.min(viewport.height, box.y + box.height);
+          const bounds = axis => {
+            const dx = (q[axis + 2] - q[axis]) / viewport.width;
+            const dy = (q[axis + 6] - q[axis]) / viewport.height;
+            return [q[axis] + Math.min(dx * left, dx * right) + Math.min(dy * top, dy * bottom),
+              Math.abs(dx * (right - left)) + Math.abs(dy * (bottom - top))];
+          };
+          const [x, width] = bounds(0), [y, height] = bounds(1);
+          if (right > left && bottom > top && width > 0 && height > 0) result.box = { x, y, width, height };
+        }
       }
       if(check){
         const hit=await this.hitAt(tab,parent.sessionId,result);
         let hitFrame=tab.frames.get(hit.frameId),inside=false;
         for(;hitFrame;hitFrame=tab.frames.get(hitFrame.parentId))if(hitFrame.id===frame.id){inside=true;break;}
-        if(hit.backendNodeId!==backendNodeId&&!inside)throw new Error('BROWSER_ELEMENT_COVERED: A parent page covers the iframe; inspect the page before retrying.');
+        if(hit.backendNodeId!==backendNodeId&&!inside)this.covered(tab,'A parent page covers the iframe');
       }
       frame=parent;
     }

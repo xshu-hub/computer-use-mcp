@@ -255,6 +255,12 @@ const treeBudgetProperties = {
 const maxDepthDescription = "Levels below the root. In window-scoped trees, unnamed browser layout panes (Chromium: Electron, Chrome/Edge, CEF, WebView2; Gecko: Firefox and its forks) do not count, so page content stays within the default depth. UIA tree and snapshot results report countedDepth (depth used for maxDepth) and structuralDepth (actual levels) before output reductions. To check whether something changed, use find on that control or wait_for rather than reading the whole tree again.";
 const webContentNote = " In a Chromium-based window (Electron, Chrome/Edge, CEF, WebView2) the first observation enables the page's accessibility tree; webContent reports whether it is ready and whether the page carries text (contentState: content, empty or unknown).";
 
+const pageClickShort = 'Click visible icons with browserTab + CSS viewport x/y (Chromium) or use elementId. Covered? Check screenshot for an exposed point or scroll past ads. For known confirmation text, pass expectText and check textCheck for appeared.';
+const pageClickHelp = 'In Chromium, click visible icons directly with browserTab and CSS viewport x/y (image pixels divided by cssScale). Control, Shift and Alt modifiers support multi-select. A page elementId such as t1a2b:57 also works and is required for Firefox BiDi. If an ID is covered, inspect a fresh screenshot for an exposed point or scroll past an ad and recheck. Verify the effect before repeating.';
+const pageShotShort = 'Inspect browserTab layout, icons and overlays. Chromium CSS viewport x/y = image px / cssScale.';
+const pageShotHelp = 'Capture the current browserTab viewport in the background. Inspect layout, icons and overlays. For Chromium click coordinates, divide image pixels by cssScale to get CSS viewport x/y.';
+const newTabShort = 'agent:new-tab opens a dedicated tab. Use opened.id as browserTab and inspect the screenshot if present.';
+
 const tools = [
   {
     name: "launch_app",
@@ -275,7 +281,7 @@ const tools = [
   },
   {
     name: "snapshot",
-    description: "Capture a screenshot and a UI Automation tree for the active window or desktop." + webContentNote + " With browserTab, return that tab's page as an accessibility outline (element ids such as t1a2b:57 for click/set_value/focus/scroll) plus its viewport image, read in the background.",
+    description: "Capture a screenshot and a UI Automation tree for the active window or desktop." + webContentNote + " With browserTab, start with the viewport screenshot for icons and layout. Use the accompanying outline for precise text and field IDs such as t1a2b:57.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -376,7 +382,7 @@ const tools = [
   },
   {
     name: "click",
-    description: "Click a signed screen physical pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary; inspect health.dpiScale/monitors when converting external coordinates) or the center of a UI Automation element. dispatch:'auto' (default) = a left click on an element runs in the background (BM_CLICK on a Win32 button, else its UIA Invoke/Toggle pattern); a coordinate click is real SendInput input: the target comes forward for it, a point that shows another window is refused (POINT_COVERED), then the pointer and the foreground go back (physical SendInput returns sampled at:{x,y} in physical pixels before restore); dispatch:'background' = PostMessage into the target window's queue (no foreground steal, delivery unverified — Chromium/Electron/UWP may drop it, then retry with foreground); dispatch:'foreground' = always foreground SendInput. With an explicit observationToken, desktop coordinates compensate for movement since that observation; without it they are current physical screen coordinates. With browserTab, x/y are CSS pixels in the current page screenshot viewport (independent of Windows display scaling). A page element id (t1a2b:57) is clicked inside the page itself, in the background; a covered element is refused and the covering element is named. Optional modifiers (Control, Shift, Alt) work on Chromium browser clicks for multi-select.",
+    description: "Click a signed screen physical pixel coordinate (not DPI-scaled; may be negative on monitors left/above primary; inspect health.dpiScale/monitors when converting external coordinates) or the center of a UI Automation element. dispatch:'auto' (default) = a left click on an element runs in the background (BM_CLICK on a Win32 button, else its UIA Invoke/Toggle pattern); a coordinate click is real SendInput input: the target comes forward for it, a point that shows another window is refused (POINT_COVERED), then the pointer and the foreground go back (physical SendInput returns sampled at:{x,y} in physical pixels before restore); dispatch:'background' = PostMessage into the target window's queue (no foreground steal, delivery unverified — Chromium/Electron/UWP may drop it, then retry with foreground); dispatch:'foreground' = always foreground SendInput. With an explicit observationToken, desktop coordinates compensate for movement since that observation; without it they are current physical screen coordinates. " + pageClickHelp,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -389,6 +395,8 @@ const tools = [
         y: { type: "integer", description: "Desktop: signed screen physical pixel Y (not DPI-scaled). With browserTab: CSS viewport pixel Y." },
         button: { type: "string", enum: ["left", "right", "middle"], default: "left" },
         modifiers: { type: "array", items: { type: "string", enum: ["Control", "Shift", "Alt"] }, maxItems: 3 },
+        includeScreenshot: { type: "boolean", description: "Browser: override automatic viewport feedback after a click." },
+        expectText: { type: "string", minLength: 1, maxLength: 160, description: "Browser: check for new receipt text after one click. Inspect textCheck. Never repeat a submission just to verify it." },
         dispatch: { type: "string", enum: ["auto", "background", "foreground"], default: "auto" }
       }
     }
@@ -468,6 +476,7 @@ const tools = [
         x: { type: "integer", description: "Desktop: signed screen physical pixel X (not DPI-scaled). With browserTab: CSS viewport pixel X." },
         y: { type: "integer", description: "Desktop: signed screen physical pixel Y (not DPI-scaled). With browserTab: CSS viewport pixel Y." },
         deltaY: { type: "integer", default: 480 },
+        includeScreenshot: { type: "boolean", description: "Browser: return the new viewport (default true)." },
         deltaX: { type: "integer", default: 0 }
       }
     }
@@ -543,7 +552,7 @@ const tools = [
   },
   {
     name: "set_value",
-    description: "Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automation ValuePattern), or focus and type as fallback. Whether the keyboard focus moves to the element depends on the app (Chromium moves it, a Win32 edit keeps it where it was): when a key must follow in that field, such as Enter in a search box, call focus on the element first. Browser lane: a page element id fills that field, selects that option or sets that checkbox inside the page; <tab>:address (for example t1a2b:address) navigates the tab to a web address; agent:new-tab opens a dedicated tab and returns opened.id. Plain new-tab can use a connected user browser. Use <browser>:new-tab only for an authorized connected browser.",
+    description: "Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automation ValuePattern), or focus and type as fallback. Whether the keyboard focus moves to the element depends on the app (Chromium moves it, a Win32 edit keeps it where it was): when a key must follow in that field, such as Enter in a search box, call focus on the element first. Browser lane: a page element id fills that field, selects that option or sets that checkbox inside the page; <tab>:address (for example t1a2b:address) navigates the tab to a web address; agent:new-tab opens a dedicated tab and returns opened.id. Plain new-tab can use a connected user browser. Use <browser>:new-tab only for an authorized connected browser. Inspect the initial screenshot when available. Set includeScreenshot:false to skip it.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -554,6 +563,7 @@ const tools = [
         ...browserTabProperty,
         ...treeViewProperties,
         value: { type: "string", description: "An absolute URL for navigation, or the desired field value as a string." },
+        includeScreenshot: { type: "boolean", description: "Browser navigation: return the viewport (default true)." },
         fallbackType: { type: "boolean", default: true },
         restoreClipboard: { type: "boolean", default: true }
       }
@@ -604,7 +614,7 @@ const tools = [
   },
   {
     name: "screenshot",
-    description: "Capture a window or desktop without querying UIA. Returns an image plus bounds (physical pixels) and imageScale for mapping image pixels to physical SCREEN coordinates: screen = bounds origin + image / imageScale (downscaled captures have imageScale < 1). Use when the accessibility provider is unavailable, or to locate icons visually. Capture does not prove an action succeeded; inspect the resulting state. A minimized window shows only its title strip; the result then says minimized:true with a warning (activate_window restores it). With browserTab, capture that tab's viewport inside the browser, also in the background; its pixels are CSS viewport pixels, independent of Windows display scaling.",
+    description: "Capture a window or desktop without querying UIA. Returns an image plus bounds (physical pixels) and imageScale for mapping image pixels to physical SCREEN coordinates: screen = bounds origin + image / imageScale (downscaled captures have imageScale < 1). Use when the accessibility provider is unavailable, or to locate icons visually. Capture does not prove an action succeeded; inspect the resulting state. A minimized window shows only its title strip; the result then says minimized:true with a warning (activate_window restores it). " + pageShotHelp,
     inputSchema: { type: "object", additionalProperties: false, properties: {
       ...windowTargetProperties,
       ...browserTabProperty,
@@ -721,12 +731,12 @@ const conciseDescriptions = {
   batch: 'Pass browserTab at batch level. Repeat browserSession only if used to open that tab. Run up to 20 guarded actions or manage workflows (固定工作流) with testCase.' + expectExample,
   launch_app: 'Launch an executable, shortcut (.lnk), or installed app (persists after exit); Low disruption opens executables on a hidden desktop. Args and shortcuts need approval.',
   health: 'Check Windows backend (physical pixel coordinate space, dpiScale, monitors) and browser lane status.',
-  snapshot: 'Screenshot and bounded UIA tree (use OCR if UIA is sparse). browserTab: page outline and viewport.',
-  accessibility_tree: 'Read bounded UIA tree (partial tree does not prove absence). browserTab: page outline with element IDs. Check changes with find or wait_for instead of rereading.',
+  snapshot: 'Start with browserTab for a viewport screenshot plus field IDs. Desktop screenshot and bounded UIA tree (use OCR if sparse).',
+  accessibility_tree: 'Read browserTab fields, lists, exact text and IDs. Desktop UIA tree may be partial. Check changes with find or wait_for.',
   list_windows: 'List native top-level windows (HWND/PID/responsiveness; minimized ones marked minimized:true) and browserLane tabs.',
   find: 'Find UIA controls; sparse misses fall back to OCR (OCR hits use physical SCREEN x/y, not elementId).',
-  element_info: 'Inspect a UIA elementId, page elementId, or physical SCREEN x/y (not DPI-scaled).',
-  click: 'Click elementId (background) or physical SCREEN x/y (not DPI-scaled; real pointer, returns physical at:{x,y}, then restores). browserTab: CSS viewport x/y or page ID.',
+  element_info: 'Inspect page elementId box/value, UIA elementId or physical SCREEN x/y (not DPI-scaled).',
+  click: pageClickShort + ' Desktop UIA ID or physical SCREEN x/y (not DPI-scaled, real pointer returns at:{x,y} then restores).',
   double_click: 'Double-click elementId or physical SCREEN x/y (not DPI-scaled; SendInput returns physical at:{x,y}; background unverified). browserTab: CSS viewport x/y.',
   move: 'Move pointer to elementId or physical SCREEN x/y (not DPI-scaled; returns physical at:{x,y}). browserTab: CSS viewport x/y.',
   drag: 'Drag across physical SCREEN points (not DPI-scaled; brings target forward). browserTab: CSS viewport points.',
@@ -735,11 +745,11 @@ const conciseDescriptions = {
   keypress: 'Send a key chord (e.g. ["ctrl","a"]); holdMs (0–10000, Chromium browserTab) holds the key down; thenKeys is desktop-only; for browserTab use one chord per call. Win key blocked.',
   focus: 'Focus a UIA element.',
   invoke: 'Invoke/toggle/select/expand a UIA element in background (optional click fallback).',
-  set_value: 'Set a field value. Focus first if Enter must follow. <tab>:address navigates. agent:new-tab opens a dedicated tab and returns opened.id.',
+  set_value: 'Set a field. Focus before Enter. <tab>:address navigates. ' + newTabShort,
   activate_window: 'Bring a visible browser tab forward with browserTab and its browserSession. Use windowId for a desktop window. Headless tabs have no window to activate.',
   wait: 'Pause for milliseconds (1–30000), e.g. {milliseconds:300}. Use wait_for for conditions.',
   ocr: 'Read text via OCR. Omit language for the Windows default. Word x/y are SCREEN pixels.',
-  screenshot: 'Capture window/screen; physical SCREEN = bounds origin + px / imageScale. browserTab: CSS viewport pixels.',
+  screenshot: pageShotShort + ' Desktop physical SCREEN = bounds origin + px / imageScale.',
   wait_for: 'Wait for window, UIA element, or literal OCR text.',
   close_window: 'Close a window or tab. A browserSession alone releases that named workspace.',
   move_window: 'Move a window to screen x/y in physical pixels (not DPI-scaled).',
@@ -748,12 +758,12 @@ const conciseDescriptions = {
 };
 const browserOnlyDescriptions = {
   health: ['Check browser lane availability.', 'Check browser lane status.'],
-  snapshot: ['Capture a browser tab accessibility outline (element ids such as t1a2b:57 for click/set_value/focus/scroll) and viewport screenshot using browserTab.', 'browserTab: page outline and viewport screenshot.'],
-  accessibility_tree: ['Read a browser tab accessibility outline using browserTab; its element ids (t1a2b:57) work in click/double_click/set_value/focus/invoke/scroll/element_info.', 'browserTab: page outline with element IDs.'],
+  snapshot: ['Start with the browserTab viewport screenshot to see icons and layout. The accompanying outline provides exact text and element IDs such as t1a2b:57.', 'Start with browserTab for a viewport screenshot plus field IDs.'],
+  accessibility_tree: ['Read a browser tab accessibility outline using browserTab; its element ids (t1a2b:57) work in click/double_click/set_value/focus/invoke/scroll/element_info.', 'Read browserTab fields, lists, exact text and IDs without images.'],
   list_windows: ['List connected browser tabs under browserLane with ids for browserTab, and explain how to open a background tab (set_value elementId new-tab).', 'List browserLane tabs and connection status.'],
   find: ['Find page elements by query in browserTab. Return matching accessibility element ids.', 'Find page elements by query in browserTab.'],
-  element_info: ['Return tag, text, value, link and page box for a browser-lane page element id (t1a2b:57).', 'Inspect a page elementId.'],
-  click: ['Click a browser-lane page element id (t1a2b:57) or CSS viewport x/y with browserTab inside the page; optional modifiers (Control, Shift, Alt) support multi-select in Chromium.', 'Click a page elementId or browserTab viewport x/y (optional Control/Shift/Alt modifiers).'],
+  element_info: ['Return tag, text, value, link and page box for a browser-lane page element id (t1a2b:57).', 'Inspect a page elementId box and value.'],
+  click: [pageClickHelp, pageClickShort + ' Optional Control/Shift/Alt modifiers.'],
   double_click: ['Double-click a browser-lane page element id or CSS viewport x/y with browserTab inside the page.', 'Double-click a page elementId or browserTab viewport x/y.'],
   move: ['Move/hover over a browser-lane page element id or CSS viewport x/y with browserTab inside the page.', 'Hover a page elementId or browserTab viewport x/y.'],
   drag: ['Drag through CSS viewport coordinates with browserTab inside the page.', 'Drag across browserTab viewport points.'],
@@ -762,9 +772,9 @@ const browserOnlyDescriptions = {
   keypress: ['Send a key inside a browser tab (with browserTab), e.g. Alt+Left/Alt+Right/F5, or Enter/Escape for an open JavaScript dialog.', 'Send one chord to browserTab, e.g. keys:["Enter"] or ["Ctrl","A"]. Use set_value for corrections.'],
   focus: ['Set keyboard focus to a browser-lane page element id inside its page.', 'Focus a page elementId.'],
   invoke: ['Click a browser-lane page element id inside its page.', 'Click a page elementId.'],
-  set_value: ['Fill a browser-lane page element id, select an option, navigate <tab>:address, or open a tab with elementId "new-tab" and value "<url>".', 'Fill a page field. <tab>:address navigates. agent:new-tab opens a dedicated tab and returns opened.id.'],
+  set_value: ['Fill a field by ID, select an option, navigate <tab>:address, or open a tab with elementId "new-tab" and value "<url>". Inspect the initial screenshot when available. Set includeScreenshot:false to skip it.', 'Fill a page field. <tab>:address navigates. ' + newTabShort],
   activate_window: ['Bring a visible browser tab (with browserTab) to the front of its browser window.', 'Bring browserTab forward. Headless tabs have no window to activate.'],
-  screenshot: ['Capture a browser tab viewport image using browserTab.', 'Capture browserTab viewport pixels.'],
+  screenshot: [pageShotHelp, pageShotShort],
   wait_for: ['Wait for an element or literal text to appear or disappear in a browser tab (with browserTab).', 'Wait for a page element or text in browserTab.'],
   close_window: ['Close a browser tab (with browserTab).', 'Close a tab. A browserSession alone releases the whole named workspace.'],
   batch: ['Run 1–20 planned browser actions on one browserTab, in order, then observe once. Use target {text|rowText, controlType, checked|selected|expanded|disabled, match:one|first|all} instead of elementId to match on the live page. expect {target, count, timeoutMs} stops the plan if the check fails. Use testCase for saved workflows. Use the same optional browserSession as when opening the tab.' + expectExample, 'Pass browserTab (opened.id) at batch level. Repeat browserSession only if used to open that tab. Run browser actions by id or target, or manage workflows (固定工作流) with testCase.' + expectExample]
@@ -975,7 +985,7 @@ function advertisedTools(context, scope = sessionComponents(context)) {
       description += learningEnabledFor(context)
         ? ' Pass exactly one of steps, testCase or experience.' + experienceText
         : ' Requires steps or testCase.';
-      if (scope.browser) description += ' To read a page use accessibility_tree({browserTab}).';
+      if (scope.browser) description += ' Use snapshot({browserTab}) to inspect the page.';
     }
     if (short === 'click' || short === 'invoke') description += ' Verify the effect before repeating.';
     list.push({ ...compact, inputSchema: scopedInputSchema(compact, short, scope, context), description });
@@ -2047,6 +2057,9 @@ function normalizeChord(keys) {
 
 function validateActionArguments(actionName, args) {
   const browser = isBrowserCall(args);
+  if (actionName === 'click' && args.expectText !== undefined && (!browser || !args.expectText.trim())) {
+    throw new Error('INVALID_ARGUMENTS: expectText requires a browser click and nonblank text.');
+  }
   if (args.vision && (browser || args.scope==='desktop')) throw new Error('INVALID_ARGUMENTS: visual candidates need a native window.');
   // A browser tab alone names the page, which is what scroll needs.
   if (["click", "double_click", "move", "scroll", "element_info"].includes(actionName) && !args.elementId && (args.x === undefined || args.y === undefined) && !(browser && actionName === "scroll")) throw new Error("INVALID_ARGUMENTS: provide elementId or both x and y");
@@ -2424,6 +2437,14 @@ async function callTool(name, args, request) {
     { env: requestPolicyEnv(request), grants: request.approvalGrants, policy: request.adapters.getConfig?.(), refScope: workflowRefScope(request),
       allowBrowserNativeConnectConsent: request.browserNativeConsent === true });
   request.imageMode ??= imageModeFor(request);
+  // Decide before routing so broker and direct clients get the same response.
+  // Never add image reads to batch steps, field writes or text-only tool sets.
+  if (['click', 'scroll', 'set_value'].includes(name) && isBrowserCall(args)) {
+    const visual = firstCall && (allowedTools.has('snapshot') || allowedTools.has('screenshot')) &&
+      (name !== 'set_value' || isLearningNavigation(name, args));
+    if (!visual) args = { ...args, includeScreenshot: false };
+    else if (args.includeScreenshot === undefined && name !== 'click') args = { ...args, includeScreenshot: true };
+  }
   if (firstCall) request.runDispatched = true;
   if (name === 'evidence_bundle' && isBrowserCall(args)) {
     const readArgs = tableReadArgs(args);
@@ -3332,6 +3353,9 @@ async function runBatch(args, request) {
   // Validate the entire plan before its first read or action. A batch never
   // grants permission to an action disabled in settings.
   const plan = (args.steps??[]).map((step,index) => {
+    if (step.action === 'click' && step.arguments.expectText !== undefined) {
+      throw new Error(`INVALID_ARGUMENTS: batch step ${index + 1}: use a separate expect step after click.`);
+    }
     // expect reads the page as find does, so the find setting governs it.
     if (step.action === 'expect') {
       if (!target.browserTab) throw new Error(`INVALID_ARGUMENTS: batch step ${index + 1}: expect checks a page; use it in a browserTab batch.`);

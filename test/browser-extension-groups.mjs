@@ -29,7 +29,7 @@ async function checkGroups() {
   await chrome.tabGroups.update(userGroup, { title: 'MCP', color: 'cyan' });
   const before = await idsIn(first.id);
   const a = await newTab(first.id), b = await newTab(first.id), c = await newTab(second.id);
-  await Promise.all([groups.created(a), groups.created(b), groups.created(c), groups.working(existing.id)]);
+  await Promise.all([groups.created(a), groups.created(b), groups.created(c)]);
   const firstGroup = await groupOf(a.id), otherWindowGroup = await groupOf(c.id);
   check(firstGroup >= 0 && firstGroup !== userGroup && firstGroup === await groupOf(b.id), 'Own tabs form a separate group per window');
   check(otherWindowGroup >= 0 && firstGroup !== otherWindowGroup, 'Windows have independent groups');
@@ -41,12 +41,12 @@ async function checkGroups() {
 
   await chrome.tabs.group({ groupId: userGroup, tabIds: a.id });
   await chrome.tabs.ungroup(b.id);
-  await Promise.all([groups.working(a.id), groups.working(b.id), groups.release(a.id)]);
+  await Promise.all([groups.release(a.id), groups.release(b.id)]);
   check(await groupOf(a.id) === userGroup && await groupOf(b.id) === -1, 'A user regroup or ungroup takes priority');
   const moved = await newTab(first.id);
   await groups.created(moved);
   await chrome.tabs.move(moved.id, { windowId: second.id, index: -1 });
-  await groups.working(moved.id);
+  await groups.release(moved.id);
   const afterMove = await chrome.tabs.get(moved.id);
   check(afterMove.windowId === second.id && afterMove.groupId === -1, 'A user move to another window is retained');
 
@@ -58,10 +58,11 @@ async function checkGroups() {
   await groups.created(task);
   const replacement = await groupOf(task.id);
   check(replacement >= 0 && replacement !== renamed, 'A renamed group is left to the user');
-  await groups.release(task.id);
-  check(await groupOf(task.id) === -1, 'Normal end ungroups without closing');
-  await groups.working(task.id);
-  check(await groupOf(task.id) >= 0, 'A later task can mark its own idle tab again');
+  const revoked = await newTab(first.id);
+  await groups.created(revoked);
+  check(await groupOf(revoked.id) === replacement, 'New task tabs reuse the original group');
+  await groups.release(revoked.id);
+  check(await groupOf(revoked.id) === -1 && await groupOf(task.id) === replacement, 'Revocation only ungroups the affected tab');
   const userAdded = await newTab(first.id);
   await chrome.tabs.group({ groupId: await groupOf(task.id), tabIds: userAdded.id });
   const manuallyJoinedGroup = await groupOf(userAdded.id);
@@ -71,6 +72,8 @@ async function checkGroups() {
   check(await groupOf(task.id) === -1 && await groupOf(c.id) === -1, 'Reset ungroups active owned tabs and leaves them open');
   check(await groupOf(a.id) === userGroup && await groupOf(userTab.id) === userGroup, 'Stop leaves the preexisting user group intact');
   const simultaneous = await newTab(second.id);
+  await Promise.all([groups.created(simultaneous), groups.release(simultaneous.id)]);
+  check(await groupOf(simultaneous.id) === -1, 'Revocation cancels queued group creation');
   await Promise.all([groups.created(simultaneous), groups.reset()]);
   check(await groupOf(simultaneous.id) === -1, 'Reset also clears queued tab creation');
   return { passed: true, browser: navigator.userAgent, windows: 2, ownGroups: true,

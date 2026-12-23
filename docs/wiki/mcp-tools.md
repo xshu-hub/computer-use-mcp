@@ -267,6 +267,8 @@ Click a screen coordinate or the center of a UI Automation element. `dispatch: "
 | y | integer |  |
 | button | string | left/right/middle; default: "left" |
 | modifiers | array | items: `"Control"`/`"Shift"`/`"Alt"`; max items: 3; Chromium `browserTab` only |
+| includeScreenshot | boolean | Request or suppress the automatic browser viewport after a click. |
+| expectText | string | Optional 1–160 character receipt text for a single browser click. Use an `expect` step in a batch. |
 | dispatch | string | auto/background/foreground; default: "auto" |
 
 ### double_click
@@ -336,6 +338,7 @@ Scroll at a screen coordinate or an element. An element scrolls in the backgroun
 | x | integer |  |
 | y | integer |  |
 | deltaY | integer | default: 480 |
+| includeScreenshot | boolean | Browser scroll defaults to a viewport preview. |
 | deltaX | integer | default: 0 |
 
 ### type_text
@@ -431,6 +434,7 @@ Set a value in the background (EM_REPLACESEL on a Win32 edit, else the UI Automa
 | includeOffscreen | boolean | default: false |
 | value | string | required |
 | fallbackType | boolean | default: true |
+| includeScreenshot | boolean | New tabs and address navigation default to a viewport preview. Field edits omit it. |
 | restoreClipboard | boolean | default: true |
 
 ### activate_window
@@ -564,7 +568,7 @@ Use a distinct `browserSession` for each task sharing an MCP connection. Open a 
 |---|---|---|
 | agent | `set_value` with `agent:new-tab` starts a dedicated browser on demand. Concurrent requests for the same browser share startup. Profiles use `%LOCALAPPDATA%\computer-use-mcp\agent-browser` by default. Override with `WCU_BROWSER_PROFILE`. | Temporary profiles use a fresh browser context (`browser.signIn` defaults to `false`). Enabling `browser.signIn` retains site state across launches. With `browser.signInMode: "allowlist"`, each site is isolated by default (`browser.signInIsolation: "isolated"`); set `"shared"` only for mutually trusted SSO sites. Edge may also use the Windows account. |
 | configured | `WCU_BROWSER_CDP_URL` (a `ws://` DevTools URL, or `http://host:port`). | That browser's own state. |
-| extension | Computer Use MCP extension `0.1.5` in a supported Chromium browser connects via its native messaging host (`com.wcu.computer_use`). See [Computer Use MCP extension](#computer-use-mcp-extension). | The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access. |
+| extension | Computer Use MCP extension `0.1.6` in a supported Chromium browser connects via its native messaging host (`com.wcu.computer_use`). See [Computer Use MCP extension](#computer-use-mcp-extension). | The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access. |
 | user | An explicit `<browser id>:connect` request attaches to a supported existing Chrome or Edge browser (`browser.attachUser`), subject to browser consent and policy. | The existing browser’s own profile and open tabs. |
 
 ### Ids
@@ -597,9 +601,17 @@ Chromium starts on demand. In `list_windows` and `health`, `browserLane.agent.st
 | `activate_window` | Bring the tab to the front of its window. |
 | `close_window` | Close the tab. If the page asks before it closes, the result reports the dialog; `keypress` Enter closes the tab, Escape keeps it. |
 
-`browserTab` cannot be combined with `windowTitle`, `processId`, `nativeWindowHandle` or `x`/`y`.
+`browserTab` cannot be combined with `windowTitle`, `processId` or `nativeWindowHandle`. Chromium viewport clicks take `browserTab` and both `x` and `y` without an `elementId`. Divide each image coordinate by `screenshot.cssScale` and round to the nearest integer. Firefox BiDi requires an element ID for clicks.
 
-After an action the server waits only for what the action started. A load it started gets up to 15 s for its document and up to 3 s more for the load event, so a page whose last resources never arrive still answers. Requests the action set off get up to 3 s, then the DOM has to stay quiet for 100 ms (up to 1 s). A navigation whose server has not answered within 15 s keeps running, and the result says `stillLoading` with `navigatingTo`. The result then returns what changed: `pageChange` is `diff` (added, changed and removed lines), `full` (after a navigation or a mostly new page) or `unchanged`. Results carry `verification: "sent"`: the page state after the action is evidence to check, not a judgement that the goal was met. They also report what the action set off beyond the page:
+When `snapshot` or `screenshot` is enabled, inspect the image returned with navigation, scrolling and coordinate clicks. Clicks with a full or unchanged outline and Firefox BiDi clicks also request a preview. Small changes to a Chromium outline normally return just the diff. For long previews, use `find` or `accessibility_tree` to read omitted fields. Batch steps skip intermediate previews. If a preview fails or the page changes during capture, read the same tab again before deciding whether a write is needed. Check the receipt or other expected effect even when the input was sent successfully.
+
+`viewportRepeat` means the automatic inline image matched a recent preview at the same scale. The comparison uses up to eight fingerprints from the last two minutes within the same connection, principal, workspace, turn and tab. Use the current outline for fresh IDs. Explicit image requests still return a fresh image when available.
+
+With `click({browserTab, elementId, expectText: "Cart is empty!"})`, inspect `textCheck`. The tool compares outline text before and after the click using a case-insensitive substring with normalized whitespace. `appeared` indicates a new match, `already_present` a previous match, `not_observed` a missing match and `inconclusive` an incomplete comparison. The tool can reread for about 1.2 seconds without repeating the click. The check can be skipped for a dialog, new tab or pending navigation. A text match does not establish what caused it. Use `wait_for` for slower effects.
+
+Chromium allows up to 15 seconds for the document. Outstanding requests and the load event share a 3-second budget per load. When the main frame and loader are known, a slow child frame can remain pending while the main document is usable. The DOM observer checks for a 100 ms quiet interval and visible busy indicators for up to 1 second per sample. `settleReason` can be `document_pending`, `resources_pending`, `network_pending`, `dom_changing` or `dom_unavailable`. `observedHttpErrors` lists up to four distinct HTTP 4xx or 5xx codes seen on main-frame document, Fetch or XHR requests during a click. Unrelated requests can contribute, and absence of this field does not imply success.
+
+`pageChange` reports `diff`, `full` or `unchanged`. `verification: "sent"` describes input dispatch. Check the page for the requested result and inspect any further effects.
 
 - `openedTabs`: a link or a script opened a tab; its id works as `browserTab`.
 - `downloads` reports files and states. Dedicated browser downloads default to `%LOCALAPPDATA%\computer-use-mcp\downloads` on Windows. Set `WCU_BROWSER_DOWNLOADS` to override the location.
@@ -608,7 +620,9 @@ After an action the server waits only for what the action started. A load it sta
 
 An alert, confirm, prompt or leave-page dialog blocks the page. It is reported as soon as it opens, whichever call raised it: a click, a page load, a change handler run by `set_value`, a navigation away. Until it is answered, every call except `keypress` Enter/Escape, and `type_text` for a prompt, fails fast with `BROWSER_DIALOG_OPEN`. Actions in one tab run one at a time, in order; reads do not wait, and a call cancelled while it waits for its turn never runs. A crashed page fails with `BROWSER_TAB_CRASHED` until its address is loaded again. Only headless agent tabs are activated internally before actions/capture so they paint. Visible agent windows and user tabs are never automatically activated.
 
-The dedicated Chromium window requests a light blue theme where supported. While Computer Use MCP works on a tab, its icon temporarily replaces the site icon. A light blue pointer marks the target and a ring marks clicks. Page input passes through the pointer, which stays out of MCP screenshots. When work stops, the site icon returns. A modal dialog can delay restoration until it closes. The Computer Use MCP extension leaves the theme of your personal browser unchanged.
+Dedicated Chromium windows request a blue-grey theme where supported and keep each site's icon. A subtle glow along the edge of the page adapts to light and dark modes. Its accent depends on the workspace name. The glow dims about 0.85 seconds after an action and disappears after about 12 seconds without a call. A held series can extend the wait.
+
+A charcoal pointer with a thin white outline marks the target and a ring marks clicks. The overlay lets clicks pass through to the page. MCP screenshots exclude the edge glow and pointer. The personal browser extension keeps your theme and site icons and uses its own popup.
 
 The outline header reminds the model that page content is untrusted. The Chromium outline includes same-origin, cross-origin and nested iframe content. Element ids bind frame, renderer and document; frame navigation/removal invalidates them. With browserTab, click/double_click/move/scroll use CSS viewport x/y and drag uses a viewport path. Parent-page occlusion is checked before element clicks; all frame text remains untrusted and sensitive fields are redacted.
 

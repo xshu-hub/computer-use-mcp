@@ -24,7 +24,7 @@ Actions choose the least intrusive Windows mechanism that fits the target:
 For web applications, the Node.js server operates inside the browser instead of driving desktop mouse and keyboard input:
 
 - **Dedicated Chromium (CDP)**: started on demand via `set_value` on `agent:new-tab`, using an isolated temporary profile by default (`browser.signIn` defaults to `false`). Multiple tasks can share one MCP connection using distinct `browserSession` workspaces.
-- **Personal Chromium tabs (Computer Use MCP extension 0.1.5)**: connects over native messaging (`com.wcu.computer_use`) with mutual HMAC authentication. The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access, and recording requires separate consent.
+- **Personal Chromium tabs (Computer Use MCP extension 0.1.6)**: connects over native messaging (`com.wcu.computer_use`) with mutual HMAC authentication. The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access, and recording requires separate consent.
 - **Experimental Firefox-family support (WebDriver BiDi)**: explicitly selected via `browser.app: "firefox"`, a custom Gecko executable, or a loopback `WCU_BROWSER_BIDI_URL`. Automatic launches are headless and cover a narrower feature subset than Chromium CDP.
 
 ## Policy, authorization, and user control

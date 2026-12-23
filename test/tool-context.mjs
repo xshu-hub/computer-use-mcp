@@ -21,6 +21,15 @@ Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell
 `);
 const reports=[];
 const data=r=>JSON.parse(r.content[0].text);
+// Host tool search can show the short description without any server instructions.
+function checkPageHints(list) {
+  const text = name => list.find(tool => tool.name === name).description;
+  assert.match(text('snapshot'), /browserTab.*viewport screenshot.*IDs/);
+  assert.match(text('screenshot'), /icons.*cssScale/);
+  assert.match(text('click'), /browserTab.*CSS viewport x\/y.*elementId.*covered.*screenshot.*ads/i);
+  assert.match(text('set_value'), /opened\.id.*screenshot/);
+  assert.match(text('accessibility_tree'), /fields.*lists.*exact text/);
+}
 const stripDescriptions=value=>Array.isArray(value)?value.map(stripDescriptions):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).filter(([key])=>key!=='description').map(([key,child])=>[key,stripDescriptions(child)])):value;
 for(const mode of ['lite','full']) {
   const env={...process.env,NODE_ENV:'test',WCU_DATA_DIR:root,WCU_TEST_LEGACY_BACKEND:'1',WCU_TEST_NO_TAKEOVER:'1',WCU_TOOL_MODE:mode};delete env.WCU_ENABLED_TOOLS;
@@ -31,6 +40,8 @@ for(const mode of ['lite','full']) {
     const initial=(await client.request('tools/list')).tools;
     assert.equal(initial.length,mode==='lite'?LITE_TOOL_NAMES.length:TOOL_NAMES.length);
     const catalogue=data(await manage({}));assert.equal(catalogue.tools.length,TOOL_NAMES.length-1);
+    checkPageHints(catalogue.tools);
+    if(mode==='full')checkPageHints(initial);
     for(const advertised of initial.filter(t=>t.name!=='tools')) {
       const described=data(await manage({operation:'describe',names:[advertised.name]}));
       assert.deepEqual(stripDescriptions(advertised.inputSchema),stripDescriptions(described.inputSchema));
@@ -94,6 +105,25 @@ for(const invalid of [null,'wait',['unknown'],['wait',1],Array(TOOL_NAMES.length
 assert.match(buildServerInstructions({desktopTarget:'quiet'}),/launch_app desktop:"current".*verify the saved file/);
 assert.doesNotMatch(buildServerInstructions({computerUseEnabled:false}),/Office edits/);
 assert.doesNotMatch(buildServerInstructions({},['keypress']),/Office edits/);
+for (const settings of [{}, { computerUseEnabled: false }, { browserApp: 'firefox' }]) {
+  const instructions = buildServerInstructions(settings);
+  assert.match(instructions, /current viewport image.*snapshot or screenshot.*browserTab/);
+  assert.match(instructions, /Chromium.*click\(\{browserTab,x,y\}\).*cssScale.*Firefox BiDi.*elementId/);
+  assert.match(instructions, /covered.*same tab.*exposed.*ad.*Verify the effect before repeating/);
+  assert.match(instructions, /accessibility_tree.*exact values.*cannot see images/);
+}
+assert.doesNotMatch(buildServerInstructions({browserEnabled:false}), /browserTab|cssScale/);
+assert.doesNotMatch(buildServerInstructions({},['accessibility_tree','click']), /current viewport image|cssScale/);
+const browserOnly = new McpTestClient(process.execPath,[path.join(root,'mcp/server.mjs')],{env:{
+  ...process.env, NODE_ENV:'test', WCU_DATA_DIR:root, WCU_TEST_LEGACY_BACKEND:'1', WCU_TOOL_MODE:'full',
+  WCU_COMPUTER_USE_ENABLED:'0', WCU_BROWSER_ENABLED:'1',
+}});
+try {
+  await browserOnly.init();
+  checkPageHints((await browserOnly.request('tools/list')).tools);
+  const click = data(await browserOnly.call('tools',{operation:'describe',names:['click']}));
+  assert.match(click.description,/cssScale.*Firefox BiDi.*covered.*screenshot/);
+} finally {browserOnly.close();}
 for(const selection of [['screenshot','wait','tools'],['wait'],[],[...TOOL_NAMES]]){
   const client=new McpTestClient(process.execPath,[path.join(root,'mcp/server.mjs')],{env:{...process.env,NODE_ENV:'test',WCU_TEST_LEGACY_BACKEND:'1',WCU_TOOL_MODE:'lite',WCU_ENABLED_TOOLS:JSON.stringify(selection)}});
   try {

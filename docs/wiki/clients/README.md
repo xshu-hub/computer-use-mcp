@@ -81,7 +81,7 @@ OpenCode 显示没有 MCP 服务时，可运行 `cu-mcp doctor --opencode` 检�
 ### 5. 单会话多子代理与浏览器并发（`browserSession`）
 
 - 共享同一条 MCP stdio 连接的多子代理编排器，应为每个子代理实例稳定传递工具参数 `browserSession` 或请求元数据 `params._meta["computer-use-mcp/browserSession"]`（名称规则：`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`）。
-- 使用 `set_value` 与 `elementId: "agent:new-tab"` 打开专用浏览器标签页，并在后续调用中复用同一 `browserSession` 和返回的 `browserTab`。操作个人标签页需安装并启用 **Computer Use MCP 扩展 0.1.6**，在扩展中选择已有标签页的授权范围。
+- 使用 `set_value` 与 `elementId: "agent:new-tab"` 打开专用浏览器标签页，并在后续调用中复用同一 `browserSession` 和返回的 `browserTab`。操作个人标签页需安装并启用 **Computer Use MCP 扩展 0.1.7**，在扩展中选择已有标签页的授权范围。
 - 独立启动多个 stdio 进程时，每个连接天然隔离；如需为某进程固定默认具名工作区，可配置环境变量 `WCU_BROWSER_SESSION`。
 - 未指定 `browserSession`、请求元数据或默认工作区时，当前连接使用默认工作区。
 - Firefox 系浏览器通过 WebDriver BiDi 提供实验性支持，自动启动为无头模式，也可通过环回 `WCU_BROWSER_BIDI_URL` 连接专用自动化配置。

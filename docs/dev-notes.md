@@ -31,7 +31,7 @@
 - **桌面与浏览器协同**：桌面事务需要浏览器目标时，先检查队列可用性再尝试立即获取；观察者不能向同一队列注入会阻塞其他观察者的读取请求。涉及前台键鼠时同时遵守桌面调度规则。
 - **截图并发配额**：命名工作区中的 `screenshot` 与带图 `snapshot` 共用每个浏览器的 并发配额（每个浏览器最多同时处理 4 个请求）。调用方取消后，底层尚未结束的捕获或缩放操作仍占用槽位直至完成或超时；性能统计需区分客户端返回、底层完成与配额释放。
 - **失效与断线恢复**：浏览器退出、标签页关闭或文档导航后，旧元素 ID 立即失效（`BROWSER_ELEMENT_STALE` / `BROWSER_TAB_NOT_FOUND`）。测试应覆盖多框架导航、后台标签页截图、断线重连、进程崩溃退出、旧引用失效与迟到响应。
-- **引擎差异**：Chromium 使用 CDP；Firefox 系浏览器使用 WebDriver BiDi（实验性），启动时探测按标签页并发能力（Gecko ≥ 128 且通过并发探针）与 `userContext` 隔离能力，输入动作（`input.performActions` / `input.releaseActions`）始终在会话级串行队列执行，截图在服务端本地按 `maxWidth` 缩放（见 [browser-bidi.md](browser-bidi.md)）。个人标签页通过 Computer Use MCP 扩展 `0.1.6` 连接，需同时校验四种授权范围、录制单独授权与能力协商。
+- **引擎差异**：Chromium 使用 CDP；Firefox 系浏览器使用 WebDriver BiDi（实验性），启动时探测按标签页并发能力（Gecko ≥ 128 且通过并发探针）与 `userContext` 隔离能力，输入动作（`input.performActions` / `input.releaseActions`）始终在会话级串行队列执行，截图在服务端本地按 `maxWidth` 缩放（见 [browser-bidi.md](browser-bidi.md)）。个人标签页通过 Computer Use MCP 扩展 `0.1.7` 连接，需同时校验四种授权范围、录制单独授权与能力协商。
 
 ### 桌面通道
 

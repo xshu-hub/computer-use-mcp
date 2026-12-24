@@ -134,7 +134,7 @@ globalThis.wcuDebugPolicy = (() => {
       exactKeys(p,['operation','contextId','awaitPromise','returnByValue']);
       if (p.contextId !== undefined && !Number.isInteger(p.contextId)) deny();
       return send('Runtime.evaluate',{expression:operation(scripts.expressions,p.operation),returnByValue:true,
-        ...(p.contextId===undefined?{}:{contextId:p.contextId}),awaitPromise:p.operation==='quiet'});
+        ...(p.contextId===undefined?{}:{contextId:p.contextId}),awaitPromise:['quiet','quietLocal','inputFrame','clickFrame'].includes(p.operation)});
     }
     if (method === 'WCU.elementFunction') {
       exactKeys(p,['operation','objectId','arguments','returnByValue','awaitPromise']);

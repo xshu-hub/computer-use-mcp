@@ -18,7 +18,7 @@ function fixture(url, manifest, locale, strings, update) {
   const listeners = [];
   const state = { state: 'connected', allowed: true, version: manifest.version, tabs: [],
     scope: { mode: 'tab', revision: 1 }, recording: null, tabPolicy: 2, tableRead: 1, tableRowParts: 1,
-    stableTaskGroups: 1, visualFeedback: update ? undefined : 1 };
+    stableTaskGroups: 1, visualFeedback: 1, localFeedback: update ? undefined : 1 };
   window.mock = { state, actions: [], notify: (type = 'changed') => listeners.forEach(fn => fn({ type })) };
   Object.assign(window.chrome, {
     i18n: { getUILanguage: () => locale.replace('_', '-'), getMessage(key, args) {

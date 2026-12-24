@@ -11,7 +11,7 @@ using System.Text;
 public static class WindowsComputerUseNative {
   public struct RECT { public int left, top, right, bottom; }
   public static string WindowIdentity(IntPtr hwnd) { return hwnd.ToString(); }
-  public static int X = 100, Y = 200;
+  public static int X = 100, Y = 200, TitleReads;
   public static bool Minimized;
   public static IntPtr[] TopLevelWindows() { return Minimized ? new[] {new IntPtr(42), new IntPtr(43)} : new[] {new IntPtr(42)}; }
   public static IntPtr GetForegroundWindow() { return new IntPtr(42); }
@@ -22,7 +22,7 @@ public static class WindowsComputerUseNative {
   public static bool GetWindowRect(IntPtr hwnd, out RECT rect) {
     rect = new RECT { left = X, top = Y, right = X + 400, bottom = Y + 300 }; return true;
   }
-  public static int GetWindowText(IntPtr hwnd, StringBuilder text, int count) { text.Append("Fixture Window"); return text.Length; }
+  public static int GetWindowText(IntPtr hwnd, StringBuilder text, int count) { TitleReads++; text.Append("Fixture Window"); return text.Length; }
   public static int GetClassName(IntPtr hwnd, StringBuilder text, int count) { text.Append("FixtureClass"); return text.Length; }
   public static uint GetWindowThreadProcessId(IntPtr hwnd, out uint owner) { owner = 4242; return 1; }
 }
@@ -103,7 +103,18 @@ Assert-Equal $script:WindowCache.ContainsKey('43') $false 'Minimized window sets
 Assert-Equal $all[1].Contains('observationToken') $false 'Minimized window gets no observation token'
 Assert-Equal @((Get-NativeWindowList -IncludeInvisible $true).ToArray())[1].minimized $true 'Hidden-window listing marks minimized windows too'
 Assert-Equal (Select-TargetWindow ([pscustomobject]@{processId=4242})).nativeWindowHandle 42 'A minimized twin does not make the shown window ambiguous'
+[WindowsComputerUseNative]::TitleReads = 0
+$target = @{nativeWindowHandle=43;processId=4242;windowTitle='fiXtuRe'}
+Assert-Equal (Select-TargetWindow $target).minimized $true 'Exact target may be minimized'
+Assert-Equal ([WindowsComputerUseNative]::TitleReads) 1 'Skip unrelated titles for a known handle'
+Assert-Equal (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 1 -Target $target).Count 0 'Limit applies before target filtering'
+foreach ($bad in @(@{nativeWindowHandle=44}, @{nativeWindowHandle=42;processId=2}, @{nativeWindowHandle=42;windowTitle='other'})) {
+  $failed = $false
+  try { $null = Select-TargetWindow $bad } catch { if ($_.Exception.Message -notmatch 'WINDOW_NOT_FOUND') {throw}; $failed = $true }
+  Assert-Equal $failed $true 'The requested handle, owner and title must match the live enumeration'
+}
 [WindowsComputerUseNative]::Minimized = $false
+Assert-Equal (Get-NativeWindowList -IncludeInvisible $true -Target $target).Count 0 'Never reuse a vanished window'
 Write-Output 'PASS title/PID resolution preserves homing, explicit observations refresh cache, HWND ids validate viewMode, minimized windows listed and marked without a homing baseline (fake native API only)'
 
 # Bringing a minimized window forward restores it first, with

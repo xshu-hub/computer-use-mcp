@@ -1,5 +1,5 @@
 // End-to-end and adversarial tests for browser workflow recording:
-// Chrome/Edge extension 0.1.6 static MV3 demonstration recording, separate
+// Chrome/Edge extension 0.1.7 static MV3 demonstration recording, separate
 // per-tab recording consent, positive-allowlist write fence, >60s idle
 // exemption, auto-stop on cross-origin/close/stop/disconnect/timeout,
 // static replay inspection primitives, document-version TOCTOU checks,
@@ -35,15 +35,15 @@ const readExt = (file) => readFile(new URL(file, extRoot), 'utf8');
 const report = {};
 
 // ---------------------------------------------------------------------------
-// 1. MV3 compliance: version 0.1.6, ZERO new permissions, ZERO dynamic code
+// 1. MV3 compliance: version 0.1.7, ZERO new permissions, ZERO dynamic code
 // ---------------------------------------------------------------------------
 {
   const manifest = JSON.parse(await readExt('manifest.json'));
-  assert.equal(manifest.version, '0.1.6');
+  assert.equal(manifest.version, '0.1.7');
   assert.deepEqual(
     [...manifest.permissions].sort(),
     ['alarms', 'debugger', 'nativeMessaging', 'sidePanel', 'storage', 'tabGroups', 'tabs'],
-    'Extension 0.1.6 must NOT request any new required permissions'
+    'Extension 0.1.7 must NOT request any new required permissions'
   );
   assert.deepEqual(manifest.host_permissions ?? [], [], 'Zero host_permissions');
   assert.deepEqual(manifest.optional_host_permissions ?? [], [], 'Zero optional_host_permissions');
@@ -170,7 +170,7 @@ async function createExtensionHarness() {
     runtime: {
       id: 'ext-id',
       getURL: (p) => `chrome-extension://ext-id/${p}`,
-      getManifest: () => ({ version: '0.1.6', manifest_version: 3 }),
+      getManifest: () => ({ version: '0.1.7', manifest_version: 3 }),
       sendMessage: async () => ({}),
       onMessage: { addListener: (fn) => runtimeMsgListeners.push(fn) },
       onStartup: { addListener: () => {} },
@@ -203,7 +203,7 @@ async function createExtensionHarness() {
       onAlarm: { addListener: (fn) => alarmListeners.push(fn) }
     },
     management: {
-      getSelf: async () => ({ installType: 'normal', version: '0.1.6' })
+      getSelf: async () => ({ installType: 'normal', version: '0.1.7' })
     },
     tabs: {
       get: async (id) => {
@@ -417,7 +417,7 @@ async function createExtensionHarness() {
   // Check extension-hello advertises workflowRecording: 1 and workflowReplay: 1.
   const hello = h.portSent.find((m) => m.type === 'extension-hello');
   assert.ok(hello, 'Extension must send extension-hello');
-  assert.equal(hello.version, '0.1.6');
+  assert.equal(hello.version, '0.1.7');
   assert.equal(hello.tabPolicy, 2);
   assert.equal(hello.workflowRecording, 1);
   assert.equal(hello.workflowReplay, 1);
@@ -834,7 +834,7 @@ async function createExtensionHarness() {
 }
 
 // ---------------------------------------------------------------------------
-// 5. Host WorkflowRecorder (extension 0.1.6 vs 0.1.1 upgrade error) &
+// 5. Host WorkflowRecorder (extension 0.1.7 vs 0.1.1 upgrade error) &
 //    Independent Personal Browser Replay Approval Gate
 // ---------------------------------------------------------------------------
 {
@@ -856,7 +856,7 @@ async function createExtensionHarness() {
       /WORKFLOW_EXTENSION_UPDATE_REQUIRED/
     );
 
-    // 5b. Updated 0.1.6 extension records via WCU.recordStart -> WCU.recordingEvent -> WCU.recordStop -> v2 draft!
+    // 5b. Updated 0.1.7 extension records via WCU.recordStart -> WCU.recordingEvent -> WCU.recordStop -> v2 draft!
     const extListeners = new Set();
     let recIdSeen = '';
     const currentTab = {

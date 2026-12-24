@@ -54,7 +54,9 @@ function readSafeValue(element) {
   return 'value' in element && typeof element.value === 'string' ? element.value : (element.innerText ?? element.textContent ?? '');
 }
 
-const QUIET_SCRIPT = `new Promise(resolve => {
+// A verified local edit can start with a short sample. Any observed change
+// restores the normal window, including removal of an aria-busy marker.
+const quietScript = initialMs => `new Promise(resolve => {
   let timer, deadline;
   const done = quiet => { observer.disconnect(); clearTimeout(timer); clearTimeout(deadline); resolve(quiet); };
   const check = () => {
@@ -67,8 +69,84 @@ const QUIET_SCRIPT = `new Promise(resolve => {
   };
   const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(check, 100); });
   observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  timer = setTimeout(check, 100); deadline = setTimeout(() => done(false), 1000);
+  timer = setTimeout(check, ${initialMs}); deadline = setTimeout(() => done(false), 1000);
 })`;
+const QUIET_SCRIPT = quietScript(100);
+
+// Observe a single interaction, without installing a persistent page hook.
+// The caller still checks the document, request generation and field value.
+// Only a boolean crosses the page boundary. Background tabs may not paint.
+function localFeedback(kind) {
+  return new Promise(resolve => {
+    const editing = kind === 'input';
+    const busy = () => {
+      const selector = editing
+        ? '[aria-busy="true"],progress:not([value]),button:disabled,[role="button"][aria-disabled="true"]'
+        : '[aria-busy="true"],progress:not([value])';
+      for (const node of document.querySelectorAll(selector)) if (node.getClientRects().length) return true;
+      return false;
+    };
+    if (document.readyState !== 'complete' || document.hidden || busy()) return resolve(false);
+    let frame, timer, deadline, output, field, ended = false;
+    const observer = new MutationObserver(changes => {
+      // Any later change, even to the same text, needs normal settling.
+      if (editing || output || changes.length !== 1) return finish(false);
+      const change = changes[0];
+      if (change.type !== 'childList' || change.addedNodes.length !== 1 || change.removedNodes.length !== 1) return finish(false);
+      const next = change.addedNodes[0], old = change.removedNodes[0];
+      if (next.nodeType !== 3 || old.nodeType !== 3 || next.length > 256 || next.data === old.data || !next.data.trim()) return finish(false);
+      const node = change.target;
+      if (!node.matches('p,span,div,output,h1,h2,h3,h4,h5,h6') || node.childNodes.length !== 1 ||
+          node.closest('button,a,form,[role="button"],[role="status"],[aria-live],[contenteditable],[aria-hidden="true"]') ||
+          !node.getClientRects().length || getComputedStyle(node).visibility !== 'visible') return finish(false);
+      output = node;
+    });
+    function finish(ok) {
+      if (ended) return;
+      ended = true;
+      window.removeEventListener(kind, begin, true);
+      observer.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer); clearTimeout(deadline); resolve(ok);
+    }
+    function begin(event) {
+      const target = event.target;
+      if (!event.isTrusted || !(target instanceof Element)) return finish(false);
+      if (editing) {
+        if (target !== document.activeElement || !target.matches('input,textarea') || event.isComposing || target.form ||
+            target.closest('[role="form"],[role="combobox"],[aria-live]') ||
+            target.matches(':disabled,:invalid,[readonly],[required],[pattern],[aria-invalid],[aria-autocomplete],[aria-controls],[list]') ||
+            (target.tagName === 'INPUT' && !['text','search','tel','url','email'].includes(target.type))) return finish(false);
+        field = target;
+      } else {
+        const button = target.closest('button');
+        if (!button || button.form || button.closest('a,[aria-haspopup]')) return finish(false);
+      }
+      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      // Only accept text replaced in this click's own event turn. A later
+      // ticker or unrelated timer must not shorten the quiet window.
+      clearTimeout(deadline);
+      deadline = setTimeout(() => finish(false), editing ? 40 : 100);
+      timer = setTimeout(() => {
+        if (ended || (!editing && !output)) return finish(false);
+        const check = () => finish(!document.hidden && !busy() && (editing
+          ? field.isConnected && field === document.activeElement && !field.disabled && !field.readOnly
+          : output.isConnected && output.getClientRects().length > 0));
+        if (editing) frame = requestAnimationFrame(check);
+        else {
+          // A local text change can precede a debounced request or redirect.
+          // Continue observing during the grace period, even on a fast display.
+          const started = performance.now();
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(() => {
+              timer = setTimeout(check, Math.max(0, 72 - (performance.now() - started)));
+            });
+          });
+        }
+      }, 0);
+    }
+    window.addEventListener(kind, begin, {capture:true, once:true});
+    deadline = setTimeout(() => finish(false), 36);
+  });
+}
 
 const EDIT_KIND = `function () {
   if (this.matches(':disabled') || this.getAttribute('aria-disabled') === 'true') return 'disabled';
@@ -215,8 +293,8 @@ const INDICATOR_SCRIPT = '(' + function () {
     .layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;forced-color-adjust:none}
     .layer.capture{opacity:0}
     .layer>div{position:absolute;left:0;top:0;opacity:0;box-sizing:border-box}
-    .pointer{transform:translate(var(--x),var(--y))}
-    .pointer.on{opacity:1;transition:transform var(--travel,0ms) cubic-bezier(.25,.08,.2,1)}
+    .pointer{transform-origin:0 0;transform:translate(var(--x),var(--y)) rotate(var(--tilt,0deg))}
+    .pointer.on{opacity:1}
     .pointer svg{display:block;margin:-2px 0 0 -2px;filter:drop-shadow(0 1px 1px #0f172a40)}
     .target{border:2px solid #168cf5;border-radius:10px;box-shadow:0 0 0 1px #ffffffcc,0 0 0 5px #199aff23}
     .target.input{border-color:#00afbf;box-shadow:0 0 0 1px #ffffffcc,0 0 0 5px #00c8cd24}
@@ -227,7 +305,7 @@ const INDICATOR_SCRIPT = '(' + function () {
     .scroll{margin:-13px;width:26px;height:26px;border-radius:50%;background:#0766afee;
       box-shadow:0 0 0 1.5px #fffe,0 2px 6px #00438330}
     .scroll svg{display:block}
-    @media (prefers-reduced-motion:reduce){.pointer.on{transition:none}}
+    @media (prefers-reduced-motion:reduce){.pointer{transform:translate(var(--x),var(--y))!important}.ring{transform:none!important}}
   </style>
   <div class="layer">
     <div class="target"></div><div class="ring"></div>
@@ -244,31 +322,106 @@ const INDICATOR_SCRIPT = '(' + function () {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // Only animate isolated overlay nodes. Never queue actions, move focus, or wait for a frame.
   const effects = [];
-  const clear = () => { for (const effect of effects) effect.cancel(); effects.length = 0; };
-  const play = (element, frames, timing) => effects.push(element.animate(frames, timing));
+  let lastMove = -Infinity, pointerOpacity, targetOpacity, targetBox, flight;
+  function clear(keepRing = false, keepFlight = false) {
+    if (!keepFlight) { flight?.animation.cancel(); flight = undefined; }
+    for (let i = effects.length - 1; i >= 0; --i) {
+      if (keepRing && effects[i].effect.target === ring) continue;
+      effects[i].cancel(); effects.splice(i, 1);
+    }
+    pointerOpacity = targetOpacity = targetBox = undefined;
+  }
+  const play = (element, frames, timing) => {
+    const animation = element.animate(frames, timing);
+    effects.push(animation);
+    return animation;
+  };
   const place = (element, x, y) => { element.style.left = `${Math.round(x)}px`; element.style.top = `${Math.round(y)}px`; };
+  // Sample our own linear fades, without reading page styles or forcing layout.
+  // A new action replaces the old one immediately, even halfway through a fade.
+  function fade(element, from, peak, end, rise, hold, fall) {
+    const duration = rise + hold + fall;
+    const animation = play(element, { opacity: [from, peak, peak, end], offset: [0, rise / duration, (rise + hold) / duration, 1] },
+      { duration, fill: 'forwards' });
+    return () => {
+      const t = animation.currentTime;
+      if (t === null) return 0;
+      if (t < rise) return from + (peak - from) * t / rise;
+      return peak + (end - peak) * Math.max(0, Math.min(1, (t - rise - hold) / fall));
+    };
+  }
+  // Drive the curve with a single transform animation. Sample the same linear
+  // keyframes on retarget, without asking the page for computed styles.
+  function tip() {
+    const x = parseFloat(pointer.style.getPropertyValue('--x')), y = parseFloat(pointer.style.getPropertyValue('--y'));
+    if (!flight || reduced.matches) return {x, y, angle: parseFloat(pointer.style.getPropertyValue('--tilt')) || 0};
+    const { animation, frames, duration } = flight;
+    const at = (animation.currentTime ?? 0) / duration * (frames.length - 1);
+    if (at >= frames.length - 1) return {x, y, angle: 0};
+    const i = Math.floor(at), a = frames[i], b = frames[i + 1], f = at - i;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    return {x: a.x + dx * f, y: a.y + dy * f, angle: a.angle + (b.angle - a.angle) * f, dx, dy};
+  }
+  function glide(from, x, y) {
+    const now = performance.now(), cadence = now - lastMove;
+    lastMove = now;
+    pointer.style.removeProperty('--tilt');
+    pointer.style.setProperty('--x', `${x}px`); pointer.style.setProperty('--y', `${y}px`);
+    if (!from || reduced.matches) return;
+    const dx = x - from.x, dy = y - from.y, distance = Math.hypot(dx, dy);
+    if (distance < 3) return;
+    const duration = Math.round(Math.min(140, 30 + 3 * Math.sqrt(distance), Math.max(22, cadence * .8)));
+    const frames = [];
+    // A shallow cubic arc ends at rest. At a turn, carry the last heading
+    // only a short distance, so even a reversal stays near the actual tip.
+    const previous = Math.hypot(from.dx || 0, from.dy || 0);
+    const lift = Math.min(24, .06 * distance) * Math.min(1, distance / 96);
+    const sign = dx < 0 ? -1 : 1;
+    const carry = previous > 0 ? Math.min(24, .16 * distance) / previous : 0;
+    const cx = carry ? from.dx * carry : dx + 2.25 * sign * dy / distance * lift;
+    const cy = carry ? from.dy * carry : dy - 2.25 * sign * dx / distance * lift;
+    const lean = 9 * dx / Math.max(180, distance);
+    const width = innerWidth, height = innerHeight;
+    // More samples on sharp turns keep the incoming tangent through the
+    // first interpolation segment. The bend term peaks at 4/9 when t=1/3.
+    const segments = carry ? 24 : 12;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments, u = 1 - t, bend = 3 * t * u * u, progress = t * t * (3 - 2 * t);
+      frames.push({
+        x: Math.max(0, Math.min(width, from.x + bend * cx + progress * dx)),
+        y: Math.max(0, Math.min(height, from.y + bend * cy + progress * dy)),
+        angle: Math.max(-9, Math.min(9, from.angle * u ** 3 + lean * bend * 2.25)),
+      });
+    }
+    const transform = frames.map(p => `translate(${p.x}px,${p.y}px) rotate(${p.angle}deg)`);
+    flight = { animation: pointer.animate({ transform }, duration), frames, duration, x, y };
+  }
   function feedback(point) {
-    clear();
     const { kind } = point, input = kind === 'input';
     let { x, y, box } = point;
     if (point.focused) {
       let field = document.activeElement;
       while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-      if (!field || !(field.matches('input,textarea,select') || field.isContentEditable)) return pointer.classList.remove('on');
-      box = field.getBoundingClientRect();
-      if (!box.width || !box.height || box.right <= 0 || box.bottom <= 0 || box.left >= innerWidth || box.top >= innerHeight) return pointer.classList.remove('on');
+      box = field && (field.matches('input,textarea,select') || field.isContentEditable) && field.getBoundingClientRect();
+      if (!box?.width || !box.height || box.right <= 0 || box.bottom <= 0 || box.left >= innerWidth || box.top >= innerHeight) {
+        clear(); pointer.classList.remove('on'); return;
+      }
       x = Math.min(innerWidth - 20, box.right - 10);
       y = (Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2;
     }
-    const distance = pointer.classList.contains('on') ? Math.hypot(x - parseFloat(pointer.style.getPropertyValue('--x')), y - parseFloat(pointer.style.getPropertyValue('--y'))) : 0;
-    const travel = reduced.matches || distance < 3 || point.page ? 0 : Math.min(220, Math.round(60 + 5 * Math.sqrt(distance)));
+    const same = box && targetBox && ['x', 'y', 'width', 'height'].every(key => Math.abs(targetBox[key] - box[key]) < 1);
+    const alpha = pointerOpacity?.() ?? 0, highlight = same ? targetOpacity() : 0;
+    // Let the click finish when typing starts in that very field. A different
+    // field, a scroll or another click must never inherit the previous ring.
+    x = Math.round(x); y = Math.round(y);
+    const keepFlight = !point.page && !reduced.matches && flight?.x === x && flight.y === y;
+    const from = alpha && !keepFlight && !point.page ? tip() : null;
+    clear(input && same && !point.click && !reduced.matches, keepFlight);
     if (point.page) pointer.classList.remove('on');
     else {
-      pointer.style.setProperty('--travel', `${travel}ms`);
-      pointer.style.setProperty('--x', `${Math.round(x)}px`); pointer.style.setProperty('--y', `${Math.round(y)}px`);
+      if (!keepFlight) glide(from, x, y);
       pointer.classList.add('on');
-      play(pointer, [{ opacity: 1 }, { opacity: .48 }], {
-        delay: 1100, duration: reduced.matches ? 0 : 360, fill: 'forwards' });
+      pointerOpacity = fade(pointer, reduced.matches ? 1 : alpha, 1, .48, 90, 1010, reduced.matches ? 1 : 360);
     }
     if (kind === 'scroll') {
       const { deltaX = 0, deltaY = 0 } = point;
@@ -288,12 +441,15 @@ const INDICATOR_SCRIPT = '(' + function () {
       place(target, box.x - 4, box.y - 4);
       target.style.width = `${box.width + 8}px`; target.style.height = `${box.height + 8}px`;
       target.classList.toggle('input', input);
-      play(target, { opacity: [0, .94, .94, 0], offset: [0, .1, .62, 1] }, input ? 1050 : 660);
+      targetBox = box;
+      targetOpacity = fade(target, reduced.matches ? .94 : highlight, .94, 0, 64, input ? 586 : 346, input ? 400 : 250);
     }
     if (point.click) {
       place(ring, x, y);
-      play(ring, { opacity: [.96, 0], ...(!reduced.matches && { transform: ['scale(.44)', 'scale(1.32)'] }) },
-        { delay: travel, duration: 400, easing: 'ease-out' });
+      // Mark the actual dispatch immediately. A second action may arrive
+      // before the pointer lands, so a delayed ring could be skipped entirely.
+      play(ring, { opacity: [.7, .96, 0], offset: [0, .25, 1],
+        ...(!reduced.matches && { transform: ['scale(.44)', 'scale(.78)', 'scale(1.32)'] }) }, 400);
     }
   }
   // The tab icon: the page's own icon links point at the badge while automation works
@@ -355,8 +511,18 @@ const INDICATOR_SCRIPT = '(' + function () {
     } else if (display) { display.frame.remove(); display = undefined; }
     keepIcon = Boolean(dedicated) || options?.keepIcon === true;
     badge(!keepIcon && state === 'working');
-    if (state !== 'working') { clear(); pointer.classList.remove('on'); }
-    else if (point) feedback(point);
+    if (state !== 'working') {
+      const alpha = pointerOpacity?.() ?? 0;
+      // If a pause interrupts a long glide, fade at the actual tip rather
+      // than showing the final point for the first time during fade-out.
+      if (state === 'settling' && alpha && flight && !reduced.matches) {
+        const {x, y, angle} = tip();
+        pointer.style.setProperty('--tilt', `${angle}deg`);
+        pointer.style.setProperty('--x', `${x}px`); pointer.style.setProperty('--y', `${y}px`);
+      }
+      clear(); pointer.classList.remove('on');
+      if (state === 'settling' && alpha && !reduced.matches) pointerOpacity = fade(pointer, alpha, alpha, 0, 0, 0, 140);
+    } else if (point) feedback(point);
   };
   globalThis.__wcuIndicator = () => ({ state, pointer: pointer.classList.contains('on'), x: parseFloat(pointer.style.getPropertyValue('--x')), y: parseFloat(pointer.style.getPropertyValue('--y')),
     badge: Boolean(saved), capture: layer.classList.contains('capture') });
@@ -365,7 +531,8 @@ const INDICATOR_SCRIPT = '(' + function () {
 }.toString() + ')();';
 
 const expressions = Object.freeze({
-  quiet: QUIET_SCRIPT, focusedField: FOCUSED_FIELD, focusedValue: FOCUSED_VALUE, location: 'location.href',
+  inputFrame: `(${localFeedback})('input')`, clickFrame: `(${localFeedback})('click')`,
+  quiet: QUIET_SCRIPT, quietLocal: quietScript(48), focusedField: FOCUSED_FIELD, focusedValue: FOCUSED_VALUE, location: 'location.href',
   offset: '[scrollX, scrollY]', viewport: '({width:innerWidth,height:innerHeight})', pixelRatio: 'devicePixelRatio',
   focusedFrame: "document.hasFocus()&&!['IFRAME','FRAME'].includes(document.activeElement?.tagName)"
 });

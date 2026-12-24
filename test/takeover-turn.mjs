@@ -133,11 +133,43 @@ if (process.platform === 'win32') {
     await delay(1100);
     const first = await native.command('status');
     assert(first.armed && first.banners > 0 && !first.cursorSkin && !first.pointerVisible);
+    // A series retains its breathing glow across repeated begin commands.
+    const { edgeUploads } = await native.command('test_frames');
+    assert.equal(edgeUploads.length, first.banners);
+    for (let i = 0; i < 8; i++) await call(native, scope);
+    assert.deepEqual((await native.command('test_frames')).edgeUploads, edgeUploads);
     await native.command('test_point_to', { x: 520, y: 320 });
     await call(native, scope, true);
     const between = await native.command('status');
     assert(between.pointerVisible && !between.cursorSkin);
     assert.deepEqual([between.agentPointer.x, between.agentPointer.y], [520, 320]);
+    // Test both accessibility preferences without changing the system setting.
+    await native.command('test_pointer_motion', { reduce: false });
+    await native.command('test_point_to', { x: 120, y: 320 });
+    const curve = await native.command('test_frames');
+    assert(curve.glideMs > 0 && curve.glideMs <= 155);
+    assert(curve.midpoint.Y < 320 && curve.midpoint.Y >= 296, JSON.stringify(curve));
+    await native.command('test_point_to', { x: 240, y: 100 });
+    await native.command('test_pointer_motion', { reduce: true });
+    const snapped = (await native.command('status')).agentPointer;
+    assert.deepEqual([snapped.shownX, snapped.shownY], [240, 100], 'Reduced motion interrupts a turn');
+    const reduced = await native.command('test_point_to', { x: 520, y: 320, click: true });
+    assert.deepEqual([reduced.agentPointer.shownX, reduced.agentPointer.shownY], [520, 320]);
+    const fixed = await native.command('test_frames');
+    assert(fixed.reducedMotion && fixed.ring && fixed.glideMs === 0, 'A static ring replaces the ripple');
+    await native.command('test_pointer_motion', { reduce: false });
+    // A click can be followed by another call long before the old 260 ms
+    // glide would have finished. Verify the rendered ring at its actual tip.
+    for (const x of [120, 520, 120]) {
+      await native.command('test_point_to', { x, y: 320, click: true });
+      assert.ok((await native.command('test_frames')).glideMs <= 60);
+      await delay(110);
+      assert.equal((await native.command('test_frames')).ring, true);
+      const { agentPointer } = await native.command('status');
+      assert.deepEqual([agentPointer.shownX, agentPointer.shownY], [x, 320]);
+    }
+    await native.command('test_point_to', { x: 520, y: 320 });
+    assert.equal((await native.command('test_frames')).ring, false, 'A move must not carry the previous click');
     await call(native, scope);
     const next = await native.command('status');
     assert.equal(next.banners, first.banners);

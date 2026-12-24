@@ -1339,10 +1339,16 @@ namespace WcuTakeover {
             if (!Exclusive(active) || task != null) throw new InvalidOperationException(Busy);
             suspending = true;
             releaseId = id;
+            // Cleanup runs before commands on the next loop. Wake it without waiting for the watchdog poll.
+            pipe.Wake();
             break;
           case "release":
             if (active == null || Text(active,"ticket") != Text(command,"ticket")) Reply(id, new { released=false });
-            else { releaseId = id; if (task != null && !cleaning) Cancel(Cancelled); }
+            else {
+              releaseId = id;
+              if (task != null && !cleaning) Cancel(Cancelled);
+              pipe.Wake();
+            }
             break;
           default: throw new ArgumentException("Unknown desktop control command");
         }
@@ -1888,9 +1894,13 @@ namespace WcuTakeover {
     // ring. It shows once the assistant has pointed in this series.
     PointerInbox inbox;
     Native.Point? agentTarget;
-    PointF agentFrom, agentShown;
-    DateTime glideAt = DateTime.MinValue, rippleAt = DateTime.MinValue;
-    const double GlideMs = 260, RippleMs = 420;
+    PointF agentFrom, agentShown, agentHandle;
+    bool reducedMotion;
+    bool? testReducedMotion;
+    // Share a monotonic clock with the glow. A later report replaces a glide
+    // immediately, without delaying the actual input or relying on wall time.
+    double glideAt, glideMs, rippleAt = double.NegativeInfinity;
+    const double RippleMs = 420;
     readonly System.Diagnostics.Stopwatch breatheClock = System.Diagnostics.Stopwatch.StartNew();
     // Under Foreground the assistant moves the real pointer: the Windows pointer itself
     // wears the assistant's triangle, and the glow and a click's ring follow it.
@@ -1906,6 +1916,7 @@ namespace WcuTakeover {
       keyboard=new KeyboardWatch(eventName,HandleKey);
       inbox=new PointerInbox(Reported);
       SystemEventsSubscribe();
+      RefreshMotion();
       timer.Interval = 35;
       timer.Tick += delegate { Tick(); };
       SyncTimer();
@@ -1975,10 +1986,19 @@ namespace WcuTakeover {
     }
 
     void SystemEventsSubscribe() { Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaysChanged; Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged; Microsoft.Win32.SystemEvents.UserPreferenceChanged += PreferencesChanged; }
-    // A pointer size or scheme change arrives as a preference change; measure the arrow again.
+    void RefreshMotion() {
+      int enabled;
+      bool reduce = testReducedMotion ?? (Native.SystemParametersInfo(0x1042, 0, out enabled, 0) && enabled == 0); // SPI_GETCLIENTAREAANIMATION
+      if (reduce == reducedMotion) return;
+      reducedMotion = reduce;
+      glideMs = 0;
+      rippleAt = double.NegativeInfinity;
+      if (pointer != null) UpdatePointer(255);
+      SyncTimer();
+    }
     void PreferencesChanged(object sender,Microsoft.Win32.UserPreferenceChangedEventArgs args) {
       if (shuttingDown) return;
-      // Nothing to measure: the automation pointer does not depend on the user's arrow.
+      try { dispatcher.BeginInvoke(new Action(RefreshMotion)); } catch (InvalidOperationException) { }
     }
     void SessionChanged(object sender,Microsoft.Win32.SessionSwitchEventArgs args) {
       lock(keyState){physicalDown.Clear();swallowed.Clear();}
@@ -2071,7 +2091,9 @@ namespace WcuTakeover {
           bool displaysRebuilt=RefreshDisplays(true);
           if (!indicator) HideFrames();
           else if (rebuild&&!displaysRebuilt) { HideFrames(); ShowFrames(); }
-          else foreach (var frame in frames) frame.Present(255);
+          // A new call in the same series keeps the current glow. Uploading
+          // the full desktop bitmap at 255 would flash on every begin.
+          else PresentBanner(255);
           // A preview shows the automation pointer gliding beside the user's own.
           if(previewOnly&&cursorIndicator&&!agentTarget.HasValue){Native.Point here;if(Native.GetCursorPos(out here)){PointTo(here.x+40,here.y+30,false);PointTo(here.x+150,here.y+90,true);}}
           UpdatePointer(255);
@@ -2107,11 +2129,11 @@ namespace WcuTakeover {
               CloseProgress();
             });
             progressAvailable=true;}
-            progress.Configure(settings,Get(command,"remoteIndicatorVisible",true));
+            progress.RefreshContent(settings,Get(command,"remoteIndicatorVisible",true)&&captureDepth==0,
+              enabled,data,preview ? "" : lastTurnKey);
             lock(keyState){int savedKey=stopKey,savedModifiers=stopModifiers;string savedShortcut=stopShortcut;
             ConfigureShortcut(settings!=null?Get(settings,"progressLockShortcut",""):"");progressKey=stopKey;progressModifiers=stopModifiers;
             stopKey=savedKey;stopModifiers=savedModifiers;stopShortcut=savedShortcut;}
-            if(enabled)progress.UpdateProgress(data);
             if(fresh)progress.Show();
             // The adjustment preview unlocks only while it lasts; the saved lock
             // state is untouched unless the user toggles it themselves.
@@ -2191,11 +2213,17 @@ namespace WcuTakeover {
           using (var image = Get(command,"skin",false) ? CursorSkin.DrawArrow(zoom) : PointerFrame.Draw(zoom, (float)Get(command,"ripple",-1.0), 0f, Get(command,"arrow",true))) image.Save(Get(command, "path", ""), ImageFormat.Png);
         } else if (action == "test_pointer_source" && testMode) {
           testPointerPoint=new Native.Point(Get(command,"x",200),Get(command,"y",200)); agentTarget=null; UpdatePointer(255);
+        } else if (action == "test_pointer_motion" && testMode) {
+          testReducedMotion=command.ContainsKey("reduce")?(bool?)Get(command,"reduce",false):null;
+          RefreshMotion();
         } else if (action == "test_point_to" && testMode) {
           Reported(Get(command,"x",200),Get(command,"y",200),Get(command,"click",false));
         } else if (action == "test_frames" && testMode) {
           int counted = pumpedFrames; pumpedFrames = 0;
-          Emit(new { id=id,ok=true,frames=counted }); return;
+          Emit(new { id=id,ok=true,frames=counted,edgeUploads=frames.ConvertAll(frame=>frame.Uploads),
+            glideMs=glideMs, ring=pointer!=null&&pointer.RingVisible, reducedMotion=reducedMotion,
+            midpoint=agentTarget.HasValue?GlidePoint(.5):PointF.Empty,
+            tipX=pointer!=null?pointer.TipX:0, tipY=pointer!=null?pointer.TipY:0 }); return;
         } else if (action == "test_pill_scale" && testMode) {
           Emit(new { id=id,ok=true,scale=Pill.ScreenScale(Get(command,"width",1920),(float)Get(command,"scale",1.0)) }); return;
         } else if (action == "test_pointer_layout" && testMode) {
@@ -2322,25 +2350,61 @@ namespace WcuTakeover {
       if (alpha < 255 || clock - glowAt >= 66) { glowAt = clock; foreach (var frame in frames) frame.Fade(glow); }
       foreach (var pill in pills) pill.Present(alpha, clock);
     }
+    // A cubic Bezier with its last two points at the target brakes to rest.
+    // Store only the first handle relative to the start, in screen pixels.
+    PointF GlidePoint(double t) {
+      var end=agentTarget.Value;
+      if (t>=1 || glideMs==0) return new PointF(end.x,end.y);
+      double u=1-t, travelled=t*t*(3-2*t), bend=3*t*u*u;
+      return new PointF((float)(agentFrom.X+(end.x-agentFrom.X)*travelled+agentHandle.X*bend),
+                        (float)(agentFrom.Y+(end.y-agentFrom.Y)*travelled+agentHandle.Y*bend));
+    }
     // A move or click the assistant reports (or a test sends): glide from where the
     // pointer shows now; a click's ring spreads once it arrives.
     void PointTo(int x, int y, bool click) {
       if (shuttingDown) return;
-      var now = DateTime.UtcNow;
-      if (SkinWanted) {
-        // The real pointer has already glided there (the backend reports a
-        // click just before it presses): the ring spreads at once.
-        agentTarget = new Native.Point(x, y); agentFrom = agentShown = new PointF(x, y); glideAt = now.AddMilliseconds(-GlideMs);
-        if (click) rippleAt = now;
-        UpdatePointer(255); SyncTimer(); return;
+      double now = breatheClock.Elapsed.TotalMilliseconds;
+      bool same = agentTarget.HasValue && agentTarget.Value.x == x && agentTarget.Value.y == y;
+      // The foreground pointer has already travelled. In background mode
+      // settle a click in a few frames and give a plain move more time.
+      bool follow = agentTarget.HasValue && !SkinWanted && !reducedMotion;
+      double t = !follow || glideMs == 0 ? 1 : Math.Min(1,(now-glideAt)/glideMs);
+      if (same && follow && !click) return;
+      agentShown = follow ? GlidePoint(t) : new PointF(x,y);
+      double dx = x-agentShown.X, dy = y-agentShown.Y;
+      double distance = Math.Sqrt(dx * dx + dy * dy);
+      double cadence = Math.Max(24, (now - glideAt) * .7);
+      double duration = distance < 2 ? 0 : click ? Math.Min(58, cadence) : Math.Min(155, 45 + 4 * Math.Sqrt(distance));
+      // The handle contributes at most 4/9 of its offset. Bend up for
+      // horizontal travel and sideways for vertical travel, even on return.
+      double limit = 2.25 * Math.Min(24, distance*.06);
+      if (t < 1 && duration > 0) {
+        // Continue the previous tangent, limiting momentum on a sharp turn.
+        var end=agentTarget.Value;
+        double k=(1-t)*duration/glideMs;
+        double hx=k*(2*t*(end.x-agentFrom.X)+(1-3*t)*agentHandle.X);
+        double hy=k*(2*t*(end.y-agentFrom.Y)+(1-3*t)*agentHandle.Y);
+        double scale=Math.Min(1,limit/Math.Max(.001,Math.Sqrt(hx*hx+hy*hy)));
+        agentHandle=new PointF((float)(hx*scale),(float)(hy*scale));
+      } else {
+        double curve=distance<48 ? 0 : limit/distance*(dx<0?-1:1);
+        agentHandle=new PointF((float)(dx*.62+dy*curve),(float)(dy*.62-dx*curve));
       }
-      if (!agentTarget.HasValue) agentShown = new PointF(x, y);
+      // Keep a trip within one display visible even along its top edge.
+      // A Bezier stays inside the convex hull of its controls.
+      if (duration > 0) foreach (var display in displays) {
+        if (!display.Contains(x,y) || !display.Contains(Point.Round(agentShown))) continue;
+        agentHandle.X = Math.Max(display.Left-agentShown.X,Math.Min(display.Right-1-agentShown.X,agentHandle.X));
+        agentHandle.Y = Math.Max(display.Top-agentShown.Y,Math.Min(display.Bottom-1-agentShown.Y,agentHandle.Y));
+        break;
+      }
+      glideMs = duration;
       agentFrom = agentShown; agentTarget = new Native.Point(x, y); glideAt = now;
-      bool still = Math.Abs(agentFrom.X - x) < 1 && Math.Abs(agentFrom.Y - y) < 1;
-      if (click) rippleAt = still ? now : now.AddMilliseconds(GlideMs);
+      if (click) rippleAt = now + glideMs;
+      else if (!same) rippleAt = double.NegativeInfinity;
       UpdatePointer(255); SyncTimer();
     }
-    void ForgetAgentPointer() { agentTarget = null; rippleAt = DateTime.MinValue; }
+    void ForgetAgentPointer() { agentTarget = null; rippleAt = double.NegativeInfinity; }
     // Every point the backend reports. The overlay window comes forward again
     // once the assistant works outside it; the overlays then go back above it soon.
     void Reported(int x, int y, bool click) {
@@ -2350,9 +2414,10 @@ namespace WcuTakeover {
     // Where the real pointer was last seen while it wears the assistant's shape, and when it last moved.
     Native.Point skinSeen; DateTime skinMovedAt = DateTime.MinValue;
     bool Moving() {
-      var now = DateTime.UtcNow;
-      bool ripple = rippleAt != DateTime.MinValue && (now - rippleAt).TotalMilliseconds < RippleMs;
+      double elapsed = breatheClock.Elapsed.TotalMilliseconds;
+      bool ripple = !reducedMotion && elapsed - rippleAt < RippleMs;
       if (SkinWanted) {
+        var now = DateTime.UtcNow;
         // The glow follows the real pointer closely while it moves; a still
         // pointer needs no frames at the screen's rate.
         Native.Point point;
@@ -2362,7 +2427,7 @@ namespace WcuTakeover {
         return ripple || (now - skinMovedAt).TotalMilliseconds < 200;
       }
       if (!agentTarget.HasValue) return false;
-      return (now - glideAt).TotalMilliseconds < GlideMs || ripple;
+      return elapsed - glideAt < glideMs || ripple;
     }
     void UpdatePointer(byte alpha) {
       bool skin = SkinWanted;
@@ -2370,7 +2435,7 @@ namespace WcuTakeover {
       // A quiet UIA write may have only a progress panel. Draw its target
       // without taking the real cursor or arming the global stop shortcut.
       if ((!armed && (!progressAvailable || progress.IsPreview)) || paused || !cursorIndicator) { HidePointer(); return; }
-      var now = DateTime.UtcNow;
+      double now = breatheClock.Elapsed.TotalMilliseconds;
       Native.Point point;
       if (skin) {
         if (testMode && testPointerPoint.HasValue) point = testPointerPoint.Value;
@@ -2378,17 +2443,12 @@ namespace WcuTakeover {
       } else {
         if (!agentTarget.HasValue && testMode && testPointerPoint.HasValue) PointTo(testPointerPoint.Value.x, testPointerPoint.Value.y, false);
         if (!agentTarget.HasValue) { HidePointer(); return; }
-        var target = agentTarget.Value;
-        double t = Math.Min(1, (now - glideAt).TotalMilliseconds / GlideMs), e = 1 - Math.Pow(1 - t, 3);
-        agentShown = new PointF((float)(agentFrom.X + (target.x - agentFrom.X) * e), (float)(agentFrom.Y + (target.y - agentFrom.Y) * e));
+        agentShown = GlidePoint(glideMs==0 ? 1 : Math.Max(0,(now-glideAt)/glideMs));
         point = new Native.Point((int)Math.Round(agentShown.X), (int)Math.Round(agentShown.Y));
       }
-      float ripple = -1;
-      if (rippleAt != DateTime.MinValue) {
-        double r = (now - rippleAt).TotalMilliseconds / RippleMs;
-        if (r > 1) rippleAt = DateTime.MinValue; else if (r >= 0) ripple = (float)r;
-      }
-      float breathe = (float)(.5 - .5 * Math.Cos(2 * Math.PI * (breatheClock.ElapsedMilliseconds % 2400) / 2400.0));
+      double r = (now - rippleAt) / RippleMs;
+      float ripple = r >= 0 && r < 1 ? (reducedMotion ? .35f : (float)r) : -1;
+      float breathe = reducedMotion ? .5f : (float)(.5 - .5 * Math.Cos(2 * Math.PI * (breatheClock.ElapsedMilliseconds % 2400) / 2400.0));
       cursorError = 0;
       if (pointer == null) { pointer = new PointerFrame(remoteVisible&&captureDepth==0); pointer.Update(point, alpha, ripple, breathe, !skin); pointer.Show(); }
       else pointer.Update(point, alpha, ripple, breathe, !skin);
@@ -2444,7 +2504,7 @@ namespace WcuTakeover {
     internal bool Locked=true;
     internal double BackgroundOpacity=.98;
     Font bodyFont,headingFont,titleFont,footerFont;
-    string header="",subheader="",bodyText="";
+    string header="",subheader="",bodyText="",actionTurn=null,footer="";
     string[] headings=new string[0];
     bool followOutput=true,remoteVisible=true,configuredLocked=true,configured,presenting,draggingThumb,revealedResult,previewUnlocked,hoverUnlocked,hoverBlocked=true,sizing;
     // Resting the pointer on the lock button this long unlocks the window; it
@@ -2509,7 +2569,18 @@ namespace WcuTakeover {
       placementPending=false;
       if(IsHandleCreated){RefreshDpi();Present();}
     }
-    internal void Configure(Dictionary<string,object> settings,bool visible){
+    // Placement, DPI and lock callbacks can request paint during Configure.
+    // Commit only the final surface, synchronously, before acknowledging it.
+    bool updating,paintPending;
+    internal void RefreshContent(Dictionary<string,object> settings,bool visible,bool enabled,Dictionary<string,object> data,string turnKey){
+      updating=true;
+      try {
+        Configure(settings,visible);
+        if(enabled)UpdateProgress(data,turnKey);
+      } finally { updating=false; }
+      if(paintPending)Present();
+    }
+    void Configure(Dictionary<string,object> settings,bool visible){
       int width=Math.Max(240,Math.Min(1600,NumberValue(settings,"progressOverlayWidth",360))),height=Math.Max(160,Math.Min(1600,NumberValue(settings,"progressOverlayHeight",240)));
       int x=NumberValue(settings,"progressOverlayX",80),y=NumberValue(settings,"progressOverlayY",80),opacity=NumberValue(settings,"progressOverlayOpacity",98);
       string position=TextValue(settings,"progressOverlayPosition");if(position=="")position="top-right";
@@ -2531,8 +2602,10 @@ namespace WcuTakeover {
         }
       }
       if(!configured||configuredLocked!=locked){SetLocked(locked,false);configuredLocked=locked;}
-      configured=true;remoteVisible=visible;BackgroundOpacity=Math.Max(.2,Math.Min(1,opacity/100.0));
-      if(IsHandleCreated){Native.ApplyDisplayAffinity(this,visible);RefreshDpi();}Present();
+      configured=true;remoteVisible=visible;
+      double nextOpacity=Math.Max(.2,Math.Min(1,opacity/100.0));
+      if(BackgroundOpacity!=nextOpacity){BackgroundOpacity=nextOpacity;paintPending=true;}
+      if(IsHandleCreated){Native.ApplyDisplayAffinity(this,visible);float previousScale=scale;RefreshDpi();if(previousScale!=scale)paintPending=true;}
     }
     internal bool IsPreview {get{return previewUnlocked;}}
     internal void BeginPreview(){previewUnlocked=true;SetLocked(false,false);}
@@ -2588,7 +2661,7 @@ namespace WcuTakeover {
     // at its top or bottom edge. A locked window has no footer line.
     void LayoutBody(){
       if(bodyFont==null)return;
-      int top=Px(subheader.Length==0?39:60),lineHeight=LineHeight;
+      int top=Px(actionTurn==null?39:60),lineHeight=LineHeight;
       int available=Math.Max(lineHeight,ClientSize.Height-top-(Locked?Px(8):Px(26)));
       viewport=new Rectangle(Px(12),top,Math.Max(24,ClientSize.Width-Px(36)),Math.Max(1,available/lineHeight)*lineHeight);
       lines.Clear();
@@ -2687,7 +2760,8 @@ namespace WcuTakeover {
       return labels.Count>0?Words.Format("stepActions",step,String.Join(Words.Get("listSeparator"),labels.ToArray())):Words.Format("stepHeading",step);
     }
     static string DoneHeaderKey(string step){long n;if(!long.TryParse(step,out n))return "headerDone";long a=Math.Abs(n),m10=a%10,m100=a%100;if(n==1)return "headerDoneOne";if(m10>=2&&m10<=4&&(m100<12||m100>14))return "headerDoneFew";return "headerDone";}
-    internal void UpdateProgress(Dictionary<string,object> data){
+    void UpdateProgress(Dictionary<string,object> data,string turnKey){
+      string oldHeader=header,oldSubheader=subheader;
       string status=TextValue(data,"status");
       string step=TextValue(data,"step");if(step==""||step=="0")step="1";
       long started=Whole(data,"startedAt"),ended=Whole(data,"endedAt");
@@ -2750,8 +2824,20 @@ namespace WcuTakeover {
         if(reasoning!=""){head(Words.Get("thinkingHeading"));text.Add(reasoning);}
         if(reply!=""){head(replyHeading);text.Add(reply);}
       }
-      bodyText=text.Count>0?String.Join("\n",text.ToArray()):Words.Get("waiting");headings=heads.ToArray();
-      Content=header+"\n"+subheader+"\n\n"+bodyText;LayoutBody();RevealResult(finished);Present();
+      // Keep the action row until this turn finishes. Clear its text at once
+      // while waiting, without moving the lines under a reader's pointer.
+      bool hadActionRow=actionTurn!=null;
+      if(finished||tasks.Count>0||actionTurn!=turnKey)actionTurn=null;
+      if(subheader!="")actionTurn=turnKey;
+      string nextBody=text.Count>0?String.Join("\n",text.ToArray()):Words.Get("waiting");
+      bool reflow=hadActionRow!=(actionTurn!=null)||bodyText!=nextBody||!System.Linq.Enumerable.SequenceEqual(headings,heads);
+      if(reflow){bodyText=nextBody;headings=heads.ToArray();LayoutBody();}
+      int previousScroll=scrollY;
+      RevealResult(finished);
+      string nextFooter=FooterText();
+      if(reflow||previousScroll!=scrollY||oldHeader!=header||oldSubheader!=subheader||footer!=nextFooter){
+        Content=header+"\n"+subheader+"\n\n"+bodyText;paintPending=true;
+      }
     }
     // A dark halo under light text keeps it readable when a bright page shows
     // through the translucent background.
@@ -2774,6 +2860,7 @@ namespace WcuTakeover {
       }
       if(!Locked){float x=Width-scale*46,y=scale*17.5f,d=scale*4.5f;g.DrawLine(closePen,x-d,y-d,x+d,y+d);g.DrawLine(closePen,x-d,y+d,x+d,y-d);}
     }
+    string FooterText(){return Locked?"":Words.Get(hoverUnlocked?"hintUnlocked":previewUnlocked?"hintPreview":"hintAdjust");}
     Bitmap DrawSurface(){
       var image=new Bitmap(Math.Max(1,Width),Math.Max(1,Height),PixelFormat.Format32bppPArgb);
       using(var g=Graphics.FromImage(image)){
@@ -2788,7 +2875,7 @@ namespace WcuTakeover {
           var clip=g.Save();g.SetClip(viewport);int first=scrollY/LineHeight,last=Math.Min(lines.Count,(scrollY+viewport.Height)/LineHeight+1);
           for(int i=first;i<last;i++){var line=lines[i];Font font=line.heading?headingFont:bodyFont;Brush brush=line.heading?muted:fg;float x=viewport.X,y=viewport.Y+i*LineHeight-scrollY;g.DrawString(line.text,font,shadow,new PointF(x+halo,y+halo),format);g.DrawString(line.text,font,brush,new PointF(x,y),format);}
           g.Restore(clip);
-          if(!Locked)Shadowed(g,Words.Get(hoverUnlocked?"hintUnlocked":previewUnlocked?"hintPreview":"hintAdjust"),footerFont,muted,shadow,new RectangleF(Px(12),Height-Px(22),Math.Max(10,Width-Px(24)),Px(20)),format,halo);
+          if(!Locked)Shadowed(g,FooterText(),footerFont,muted,shadow,new RectangleF(Px(12),Height-Px(22),Math.Max(10,Width-Px(24)),Px(20)),format,halo);
         }
         // The translucent scrollbar appears only when there is more to read.
         if(MaxScroll>0){
@@ -2798,7 +2885,9 @@ namespace WcuTakeover {
       }return image;
     }
     void Present(){
+      if(updating){paintPending=true;return;}
       if(presenting||!IsHandleCreated||IsDisposed||Width<1||Height<1)return;presenting=true;
+      footer=FooterText();paintPending=false;
       try{using(var image=DrawSurface()){IntPtr dc=Native.CreateCompatibleDC(IntPtr.Zero),bitmap=image.GetHbitmap(Color.FromArgb(0)),previous=Native.SelectObject(dc,bitmap);try{var dest=new Native.Point(Left,Top);var origin=new Native.Point(0,0);var size=new Native.Size(Width,Height);var blend=new Native.Blend{op=0,flags=0,alpha=255,format=1};if(!Native.UpdateLayeredWindow(Handle,IntPtr.Zero,ref dest,ref size,dc,ref origin,0,ref blend,2))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Could not present progress overlay");paints++;}finally{Native.SelectObject(dc,previous);Native.DeleteObject(bitmap);Native.DeleteDC(dc);}}}finally{presenting=false;}
     }
     protected override void OnPaint(PaintEventArgs e){Present();}
@@ -2856,6 +2945,9 @@ namespace WcuTakeover {
     // 0..1, the glow's slow pulse.
     // The picture is drawn again only when it changes; a move alone reuses it.
     string drawn=""; Native.Point placed; byte placedAlpha;
+    internal bool RingVisible {get; private set;}
+    internal int TipX {get{return placed.x;}}
+    internal int TipY {get{return placed.y;}}
     internal void Update(Native.Point point, byte alpha, float ripple, float breathe, bool arrow) {
       float zoom=Zoom(point);
       string key=zoom+"|"+(ripple<0?-1:(int)(ripple*40))+"|"+(int)(breathe*24)+"|"+arrow;
@@ -2871,6 +2963,7 @@ namespace WcuTakeover {
       var destination=new Native.Point(bounds.X,bounds.Y);var origin=new Native.Point(0,0);var size=new Native.Size(bounds.Width,bounds.Height);
       var blend=new Native.Blend { op=0,flags=0,alpha=alpha,format=1 };
       if(!Native.UpdateLayeredWindow(Handle,IntPtr.Zero,ref destination,ref size,dc,ref origin,0,ref blend,2))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"Could not present pointer indicator");
+      RingVisible = ripple >= 0;
     }
     // The triangle in 96-DPI units from the tip: the left edge straight down
     // and the head leaning right like the Windows arrow, with a notched back.
@@ -3006,6 +3099,7 @@ namespace WcuTakeover {
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetRemoteVisible(remoteVisible); }
     internal void SetRemoteVisible(bool visible) {remoteVisible=visible;Native.ApplyDisplayAffinity(this,visible);}
     internal Rectangle DisplayBounds {get{return rectangle;}}
+    internal int Uploads {get;private set;}
     internal bool CaptureExcluded { get { uint affinity;return Native.GetWindowDisplayAffinity(Handle,out affinity)&&affinity==0x11; } }
     internal bool ClickThrough {get{return (Native.GetWindowLong(Handle,-20)&0x08080020)==0x08080020;}}
     internal void Present(byte alpha) {
@@ -3014,6 +3108,7 @@ namespace WcuTakeover {
       var size = new Native.Size(rectangle.Width,rectangle.Height);
       var blend = new Native.Blend { op=0, flags=0, alpha=alpha, format=1 };
       if (!Native.UpdateLayeredWindow(Handle, IntPtr.Zero, ref destination, ref size, dc, ref origin, 0, ref blend, 2)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not present takeover overlay");
+      Uploads++;
       shown = alpha;
     }
     // Breathing changes the opacity only; the full-screen picture stays.

@@ -206,6 +206,7 @@ async function updateFixture(options = {}) {
   if (options.tableRowParts !== undefined) worker.tableRowParts = options.tableRowParts;
   if (options.stableTaskGroups !== undefined) worker.stableTaskGroups = options.stableTaskGroups;
   if (options.visualFeedback !== undefined) worker.visualFeedback = options.visualFeedback;
+  if (options.localFeedback !== undefined) worker.localFeedback = options.localFeedback;
   if (options.scope) worker.scope = options.scope;
   if (options.recordAccess) worker.recording = null;
   const fixture = { worker, capability: options.capability, access: { pending: false }, reloads: 0 };
@@ -288,7 +289,17 @@ const priorWorker = { loaded: staged, workerVersion: staged.version, policy: 2, 
   assert.equal(cached.section.hidden, false, 'Visual feedback requires a worker reload');
   assert.equal(cached.reloads, 0);
 }
-for (const unsupported of [{ ...priorWorker, stableTaskGroups: 1, visualFeedback: 1 },
+const worker016 = { ...priorWorker, stableTaskGroups: 1, visualFeedback: 1 };
+const staged016 = { ...staged, version: '0.1.6' };
+for (const loaded of [staged016, staged]) {
+  const cached = await updateFixture({ ...worker016, loaded, workerVersion: loaded.version });
+  assert.equal(cached.section.hidden, false, 'Offer reload for 0.1.6 even when its cached worker sees the new manifest');
+  assert.equal(cached.reloads, 0);
+  await cached.button.click({ isTrusted: true });
+  assert.equal(cached.reloads, 1);
+}
+for (const unsupported of [{ ...worker016, localFeedback: 1 },
+  { ...worker016, loaded: staged016, staged: staged016, workerVersion: staged016.version },
   { loaded: staged, workerVersion: staged.version, policy: 3, capability: { pending: false } },
   { loaded: staged, workerVersion: staged.version, staged: staged012, capability: { pending: false } },
   { loaded: staged011, staged: staged011, capability: { pending: true } },

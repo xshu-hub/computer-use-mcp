@@ -1743,6 +1743,11 @@ export async function runBatchExpect({
     if (timeoutMs > 0 && t >= expectEnd) return 'expectation';
     return null;
   };
+  // A fast async update often lands just after the first AX read. Allow one
+  // early probe on cheap pages, then resume the original 250 ms cadence.
+  // A slow first read keeps its usual interval.
+  const pollMs = 250;
+  let nextPollAt;
   let found = null, syncedBefore = null, satisfied = false, staleDocument = false, timedOut = false;
   for (;;) {
     if (isCancelled()) return { ok: false, reason: 'cancelled', found, syncedBefore };
@@ -1817,10 +1822,17 @@ export async function runBatchExpect({
       break;
     }
     if (timeoutMs <= 0) break;
-    const remainingMs = expectEnd - now();
+    const at = now();
+    const remainingMs = expectEnd - at;
     if (remainingMs <= 0) { timedOut = true; break; }
-    const waitMs = Math.min(250, Math.max(20, remainingMs));
-    if (!await wait(waitMs)) return { ok: false, reason: 'cancelled', found, syncedBefore };
+    let delay = pollMs;
+    if (nextPollAt === undefined && at - startedAt <= 25) {
+      nextPollAt = at + pollMs;
+      delay = 75;
+    } else if (nextPollAt !== undefined && at < nextPollAt) {
+      delay = Math.max(20, nextPollAt - at);
+    }
+    if (!await wait(Math.min(remainingMs, delay))) return { ok: false, reason: 'cancelled', found, syncedBefore };
   }
   return { ok: satisfied, reason: satisfied ? null : 'expectation', staleDocument, timedOut, found, syncedBefore };
 }
@@ -2880,6 +2892,8 @@ export class BrowserLane {
             browser.tableRead = extension.tableRead === 1;
             browser.tableRowParts = extension.tableRowParts === 1;
             browser.visualFeedback = extension.visualFeedback === 1;
+            browser.quietLocal = extension.quietLocal === 1;
+            browser.localFeedback = extension.localFeedback === 1;
             browser.extensionUpdatePending = EXTENSION_IDS.includes(extension.id) && (!browser.librarySearch || !browser.workflowRecording || !browser.workflowReplay || !browser.tableRead || !browser.tableRowParts || !browser.visualFeedback);
             this.extensionLastHandshakeError = null;
             this.extensionStateChanged(browser);
@@ -4427,7 +4441,7 @@ export class BrowserLane {
     // Keep only request identities and frame provenance. A request can start
     // and finish entirely within one DOM sample, leaving the same pending set.
     else if (method === 'Network.requestWillBeSent') {
-      if (!['Document', 'XHR', 'Fetch', 'Script'].includes(params.type)) return;
+      if (!['Document', 'XHR', 'Fetch', 'Script', 'Stylesheet'].includes(params.type)) return;
       if (!tab.requests.size) tab.childRequests?.clear();
       const child = params.frameId && tab.mainFrameId && params.frameId !== tab.mainFrameId;
       if (child) (tab.childRequests ??= new Set()).add(params.requestId);
@@ -4480,12 +4494,24 @@ export class BrowserLane {
     }, undefined, 3000).catch(() => {});
   }
 
+  async trackRequests(tab) {
+    if (tab.network) return;
+    tab.network = true;
+    // A missing Network domain must not reuse evidence from a previous load.
+    tab.trackedLoader = null;
+    tab.tracking = false;
+    try {
+      await this.send(tab, 'Network.enable', { maxPostDataSize: 0 }, 3000);
+      tab.tracking = true;
+    } catch { /* Keep the full readiness check when tracking is unavailable. */ }
+  }
+
   // Undo what an action turned on for itself. An open dialog holds every page
   // command, so this waits for the dialog to close (onEvent calls it again then).
   async release(tab) {
     if (tab.closed || tab.dialog || !tab.sessionId) return;
     if (tab.intercepting) { tab.intercepting = false; await this.frames.intercept(tab,false); }
-    if (tab.network) { tab.network = false; await this.send(tab, 'Network.disable', {}, 3000).catch(() => { }); }
+    if (tab.network) { tab.network = tab.tracking = false; await this.send(tab, 'Network.disable', {}, 3000).catch(() => { }); }
   }
 
   // The agent browser shows only its own isolated tabs; a user's browser shows
@@ -5063,6 +5089,7 @@ export class BrowserLane {
       tab.frames = new Map();
       tab.intercepting = false;
       tab.network = false;
+      tab.tracking = false;
     }
     const send = (method, params) => cdp.send(method, params, sessionId);
     try {
@@ -5423,20 +5450,32 @@ export class BrowserLane {
     };
   }
 
+  // Arm before input. CDP executes the listener installation in protocol
+  // order, then awaits its promise independently of dispatch. Old workers
+  // and background tabs without animation frames retain ordinary settling.
+  localFeedback(tab, kind) {
+    if (!tab.tracking || tab.loading || tab.requests.size || tab.frames?.size !== 1 ||
+        (tab.browser.source === 'extension' && !tab.browser.localFeedback)) return;
+    const expression = globalThis.wcuPageOperations.expressions[kind];
+    return this.send(tab, 'Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, 350)
+      .then(reply => reply.result?.value === true, () => false);
+  }
+
   // Wait for the main document (15 s) and share a 3 s tail budget across
   // requests and load events per load. A quiet DOM is a sample, not proof
   // of the action's effect. Return a reason when work may still be pending.
-  async settle(tab, request, since = tab.loadSeq, localEdit = false, frameId) {
+  async settle(tab, request, since = tab.loadSeq, { localEdit, frameId, explicitNavigation, quick, receipt } = {}) {
     const stop = () => tab.closed || tab.crashed || tab.dialog;
     checkBrowserRequest(request);
     if (tab.navigatingTo || stop()) return;
     const watch = wake => this.watchTab(tab, wake, true);
     const deadline = Date.now() + 18000;
-    const quiet = async () => {
+    const quiet = async short => {
       const started = Date.now();
       try {
         const pending = this.send(tab, 'Runtime.evaluate', {
-          expression: QUIET_SCRIPT, awaitPromise: true, returnByValue: true,
+          expression: short ? globalThis.wcuPageOperations.expressions.quietLocal : QUIET_SCRIPT,
+          awaitPromise: true, returnByValue: true,
         }, Math.max(1, Math.min(4000, deadline - started)));
         const response = await this.untilDialog(tab, waitForBrowser(pending, request));
         const value = response?.result?.value;
@@ -5448,9 +5487,13 @@ export class BrowserLane {
         return 'dom_unavailable';
       }
     };
+    // Let synchronous click requests reach CDP first. Their completion wakes
+    // this wait so a fast response doesn't cost two full quiet windows.
     if (!localEdit && tab.loadSeq === since && !tab.requests.size) {
-      await waitForBrowserEvent(40, request, watch);
+      await waitForBrowserEvent(16, request, watch);
     }
+    let short = quick && tab.tracking && !tab.requests.size &&
+      (tab.browser.source !== 'extension' || tab.browser.quietLocal);
     let documentDeadline, tailDeadline, observed;
     while (!stop()) {
       checkBrowserRequest(request);
@@ -5467,20 +5510,38 @@ export class BrowserLane {
         observed = load;
         tailDeadline = Math.min(deadline, now + 3000);
       }
-      // Only skip the load tail after a main-frame action when Network saw
-      // this exact loader. New tabs, coordinates, child targets and older
-      // workers without frame IDs keep the conservative load wait.
-      const mainOnly = load !== since && frameId && frameId === tab.mainFrameId &&
-        tab.trackedLoader && tab.trackedLoader === tab.document;
+      // Skip passive resources only for the loader we actually observed.
+      // Explicit navigations still wait for child documents and their work.
+      const tracked = tab.tracking && load !== since && tab.trackedLoader && tab.trackedLoader === tab.document;
+      const mainOnly = tracked && frameId && frameId === tab.mainFrameId && !explicitNavigation;
+      const readyForSample = mainOnly || (tracked && explicitNavigation);
       const pending = () => tab.requests.size > (mainOnly ? tab.childRequests?.size ?? 0 : 0);
       const sequence = () => mainOnly ? tab.mainRequestSeq : tab.requestSeq;
-      if (pending() || (navigating && !mainOnly)) {
+      if (pending() || (navigating && !readyForSample)) {
+        short = false;
         if (now >= tailDeadline) return pending() ? 'network_pending' : 'resources_pending';
         await waitForBrowserEvent(tailDeadline - now, request, watch);
         continue;
       }
       const before = sequence();
-      const reason = await quiet();
+      // After the click's request finishes, a newly visible receipt can use
+      // the shorter quiet sample. The normal final outline still verifies it.
+      if (receipt && load === since && !tab.loading && tab.tracking && tab.requestSeq !== receipt.sequence &&
+          tab.frames?.size === 1 && !tab.clickErrors?.size && !tab.chooser && !tab.openedTabs.length &&
+          (tab.browser.source !== 'extension' || tab.browser.quietLocal)) {
+        const query = receipt.query;
+        receipt = null;
+        const page = await this.untilDialog(tab, this.outline(tab, 500, request)).catch(error => {
+          if (/^(?:COMPUTER_USE_|WCU_)/.test(error.code ?? error.message)) throw error;
+          return null; // Optional probe failed. Keep the normal observation.
+        });
+        checkBrowserRequest(request);
+        if (stop()) return;
+        if (tab.loadSeq !== load || pending() || before !== sequence()) continue;
+        short = page && hasReceiptText(page, query) === true;
+      }
+      const reason = await quiet(short && load === since && !tab.loading);
+      short = false;
       checkBrowserRequest(request);
       if (stop()) return;
       if (tab.loadSeq !== load) continue;
@@ -6175,6 +6236,23 @@ export class BrowserLane {
     }
   }
 
+  // A newly created tab has no enclosing act() to track its first document.
+  // Own that subscription until the same readiness check used by :address.
+  async navigateNewTab(tab, url, request) {
+    const since = tab.loadSeq;
+    tab.acting++;
+    try {
+      await this.trackRequests(tab);
+      checkBrowserRequest(request);
+      await this.navigate(tab, url);
+      return await this.settle(tab, request, since, { explicitNavigation: true });
+    } finally {
+      tab.acting--;
+      await this.release(tab);
+      tab.requests.clear();
+    }
+  }
+
   // Navigation has already been sent. A disappearing iframe can invalidate the
   // initial AX read, but must never cause a second navigation or a lost tab.
   async openingOutline(tab, request) {
@@ -6272,10 +6350,8 @@ export class BrowserLane {
       } finally { browser.openingTabs--; }
     }
     if (call) await this.working(tab, call);
-    const since = tab.loadSeq;
     try {
-      await this.navigate(tab, url);
-      const reason = await this.settle(tab, request, since);
+      const reason = await this.navigateNewTab(tab, url, request);
       if (call) call.settleReason = reason;
     } catch (error) {
       // If a newly created dedicated tab's initial navigation is immediately blocked by
@@ -6454,10 +6530,8 @@ export class BrowserLane {
         await this.session(tab);
         checkBrowserRequest(request);
         if (call) await this.working(tab, call);
-        const since = tab.loadSeq;
         record.progress.navigationSent = true;
-        await this.navigate(tab, url);
-        const reason = await this.settle(tab, request, since);
+        const reason = await this.navigateNewTab(tab, url, request);
         if (call) call.settleReason = reason;
         checkBrowserRequest(request);
         return tab;
@@ -7095,6 +7169,9 @@ export class BrowserLane {
       if (!tab.dialog) await this.reveal(tab);
     }
     const detail = {};
+    const requestSeq = tab.requestSeq;
+    const session = tab.sessionId, initialUrl = tab.url, generation = tab.documentVersion;
+    let simpleEdit = false, feedback;
     let target;
     if (node !== null) target = await this.describeNode(tab, node);
     const coordinatePoint=args.x!==undefined?await this.viewportPoint(tab,args):null;
@@ -7114,9 +7191,7 @@ export class BrowserLane {
         await this.frames.intercept(tab, true);
       }
       // Network events only while acting: requests the action sets off are waited for.
-      if (ready && !tab.network && action !== 'focus' && action !== 'move') {
-        tab.network = true; await this.send(tab, 'Network.enable', { maxPostDataSize: 0 }, 3000).catch(() => { });
-      }
+      if (ready && action !== 'focus' && action !== 'move') await this.trackRequests(tab);
       if (!tab.dialog && (tab.pendingKeyUpFlush || tab.pendingKeyUps) && ['click', 'double_click', 'invoke', 'drag', 'set_value', 'type_text', 'scroll'].includes(action)) {
         await this.settlePendingKeyUps(tab, 500);
       }
@@ -7135,7 +7210,16 @@ export class BrowserLane {
             }
             detail.modifiers = clickModifiers;
           }
-          if(coordinatePoint){await this.pointAt(tab,coordinatePoint,true);await this.mouse(tab,coordinatePoint.x,coordinatePoint.y,args.button??'left',action==='double_click'?2:1,modMask);break;}
+          const clickAt = async point => {
+            await this.pointAt(tab, point, true);
+            checkBrowserRequest(request);
+            if (action === 'click' && !query && !modMask && (args.button ?? 'left') === 'left' &&
+                (!request?.batchSuppressObservation || request.batchStep?.terminal)) {
+              feedback = this.localFeedback(tab, 'clickFrame');
+            }
+            await this.mouse(tab, point.x, point.y, action === 'invoke' ? 'left' : args.button, action === 'double_click' ? 2 : 1, modMask);
+          };
+          if (coordinatePoint) { await clickAt(coordinatePoint); break; }
           if (!modMask && (args.button === undefined || args.button === 'left')) {
             const chosen = await this.chooseOption(tab, node, resolvedObj);
             if (chosen) { Object.assign(detail, chosen); break; }
@@ -7157,8 +7241,7 @@ export class BrowserLane {
               await this.refuseDisabled(tab, node, target, resolvedObj);
             }
           }
-          await this.pointAt(tab, point, true);
-          await this.mouse(tab, point.x, point.y, action === 'invoke' ? 'left' : args.button, action === 'double_click' ? 2 : 1, modMask);
+          await clickAt(point);
           break;
         }
         case 'move': {
@@ -7231,9 +7314,17 @@ export class BrowserLane {
           } else if (kind === 'text' || kind === 'editable') {
             if (await write(this.send(tab, 'DOM.focus', { backendNodeId: node })) !== null) {
               if (this.showsIndicator(tab)) await this.pointAt(tab, await this.centerOf(tab, node), false, { kind: 'input' });
+              // Chromium can dispatch Input.insertText ahead of a pending
+              // Runtime.evaluate. Arm before SELECT_ALL so its Runtime reply
+              // orders the listener before input without another round trip.
+              if (kind === 'text' && objectId === resolvedObj && request?.batchSuppressObservation &&
+                  request.batchStep?.nextElement && args.value && args.value.length <= 200) {
+                feedback = this.localFeedback(tab, 'inputFrame');
+              }
               await this.call(tab, objectId, SELECT_ALL);
-              if (args.value) await write(this.send(tab, 'Input.insertText', { text: args.value }));
-              else await this.key(tab, ['backspace']);
+              if (args.value) {
+                await write(this.send(tab, 'Input.insertText', { text: args.value }));
+              } else await this.key(tab, ['backspace']);
             }
           } else if (kind === 'checkbox' || kind === 'radio') {
             const text = args.value.trim(), want = TRUE_VALUE.test(text) ? true : FALSE_VALUE.test(text) ? false : null;
@@ -7269,7 +7360,11 @@ export class BrowserLane {
             }
             await this.send(tab, 'DOM.setFileInputFiles', { files: uploadCheck?.browserPaths ?? files, backendNodeId: node });
           } else fail('BROWSER_NOT_EDITABLE', `${target} does not take a value; click it instead`);
-          if (!tab.dialog) detail.verifyValue = clip(String(await this.call(tab, objectId, READ_VALUE).catch(() => '') ?? ''), 200);
+          if (!tab.dialog) {
+            const value = String(await this.call(tab, objectId, READ_VALUE).catch(() => '') ?? '');
+            detail.verifyValue = clip(value, 200);
+            simpleEdit = kind === 'text' && args.value.length > 0 && value === args.value && !value.startsWith('[redacted;');
+          }
           break;
         }
         case 'type_text': {
@@ -7322,8 +7417,23 @@ export class BrowserLane {
         default: fail('INVALID_ARGUMENTS', `${action} is not available in a browser tab`);
       }
       const localEdit = !address && ['move', 'focus', 'type_text', 'set_value', 'scroll'].includes(action);
-      const reason = await this.settle(tab, request, since, localEdit, node?.frameId);
-      if (reason) detail.settleReason = reason;
+      const moved = detail.pageScroll?.after.some((value, i) => value !== detail.pageScroll.before[i]);
+      const unchanged = () => tab.sessionId === session && tab.document === document && tab.loadSeq === since &&
+        tab.documentVersion === generation && tab.url === initialUrl && !tab.loading && !tab.navigatingTo &&
+        tab.tracking && requestSeq === tab.requestSeq && !tab.requests.size && !tab.dialog && !tab.chooser &&
+        !tab.openedTabs.length && !tab.downloads.some(item => item.state === 'inProgress') && !tab.closed && !tab.crashed;
+      let observed = feedback && (simpleEdit || action === 'click') && unchanged() &&
+        await this.untilDialog(tab, waitForBrowser(feedback, request));
+      if (observed && simpleEdit && unchanged()) {
+        observed = await this.untilDialog(tab, waitForBrowser(this.call(tab, resolvedObj, READ_VALUE).catch(() => null), request)) === args.value;
+      }
+      checkBrowserRequest(request);
+      if (!observed || !unchanged()) {
+        const quick = requestSeq === tab.requestSeq && (moved || (simpleEdit && request?.batchSuppressObservation));
+        const receipt = query && beforeText === false ? { query, sequence: requestSeq } : undefined;
+        const reason = await this.settle(tab, request, since, { localEdit, frameId: node?.frameId, explicitNavigation: address, quick, receipt });
+        if (reason) detail.settleReason = reason;
+      }
       // A download the action started is given a moment to finish.
       for (let wait = Date.now() + 3000; tab.downloads.some(item => item.state === 'inProgress') && Date.now() < wait;) await sleep(100);
     } finally {

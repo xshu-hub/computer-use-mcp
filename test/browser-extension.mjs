@@ -381,6 +381,27 @@ async function verifyEarlyInput(observer, lane, browserTab, baseUrl) {
   return { beforeLoad: phases, cursorAfterLoad: true };
 }
 
+async function verifyLocalFeedback(observer, lane, browserTab) {
+  await observer.evaluate(`document.body.insertAdjacentHTML('beforeend', '<input aria-label="Topic"><button>Show topic</button><p id="answer">Waiting</p>');
+    window.edits = []; document.querySelector('input').oninput = e => edits.push(e.isTrusted);
+    document.querySelector('button').onclick = e => { edits.push(e.isTrusted); document.getElementById('answer').textContent = document.querySelector('input').value; }; true`);
+  const page = pageText(await lane.run('snapshot', { browserTab, includeScreenshot: false }, {}));
+  const feedback = lane.localFeedback, observed = [];
+  lane.localFeedback = function (tab, kind) {
+    const probe = feedback.call(this, tab, kind);
+    if (probe) observed.push(probe.then(value => [kind, value]));
+    return probe;
+  };
+  try {
+    await lane.run('set_value', { browserTab, elementId: idOf(page, /textbox "Topic"/), value: 'Coast' },
+      { batchSuppressObservation: true, batchStep: { nextElement: true } });
+    await lane.run('click', { browserTab, elementId: idOf(page, /button "Show topic"/), button: 'left' },
+      { batchSuppressObservation: true, batchStep: { terminal: true } });
+    assert.deepEqual(await observer.evaluate('[...edits, document.getElementById("answer").textContent]'), [true, true, 'Coast']);
+    assert.deepEqual(await Promise.all(observed), [['inputFrame', true], ['clickFrame', true]]);
+  } finally { lane.localFeedback = feedback; }
+}
+
 async function verifyPageScroll(observer, lane, browserTab) {
   await observer.evaluate(`document.body.style.minHeight='3000px'; window.offsets=[];
     addEventListener('scroll', () => offsets.push(scrollY)); true`);
@@ -538,6 +559,8 @@ try {
   // debugger bar. A long idle gap should still release the session.
   const laneTab = lane.tabs.get(tab.id);
   assert.equal(laneTab.browser.visualFeedback, true);
+  assert.equal(laneTab.browser.quietLocal, true);
+  assert.equal(laneTab.browser.localFeedback, true);
   const priorSession = laneTab.sessionId;
   await sleep(3200);
   assert.equal(laneTab.indicator, 'settling');
@@ -624,6 +647,8 @@ try {
       .observe(document.getElementById('fixture-icon'), {attributes:true,attributeFilter:['href']}); true`);
     await verifyCursorIsolation(observedPage, lane, openedId);
     await verifyPageScroll(observedPage, lane, openedId);
+    await verifyLocalFeedback(observedPage, lane, openedId);
+    report.localFeedback = true;
     assert.equal(await observedPage.evaluate('window.iconChanges'), 0, 'Actions and screenshots never swap the website favicon');
     await verifyEarlyInput(observedPage, lane, openedId, url);
     lane.seriesActive = () => false;
@@ -830,7 +855,7 @@ try {
     screenshot: true, unattendedUploadRefused: true, releasedAfterTurn: true, newTab: true, reconnectAfterServerRestart: true, noAutomaticReload: true, cursorOnly: true, toolbarStoppedPendingWait: true, userStop: true, serverStop: report.serverStop,
     siteScope: true, parallelExistingTabs: true, crossOriginScope: true, sessionScope: true, persistedScope: true, scopeRevoked: true,
     reconnectAfterBrowserRestart: true, connectedMs: report.connectedMs, releasedMs: report.releasedMs, reconnectMs: report.reconnectMs,
-    stableTaskGroup: true, preservedActiveTab: true, faviconChanges: 0, sameSessionAfter3200ms: true, scrollMotion: true, reducedMotion: true,
+    stableTaskGroup: true, preservedActiveTab: true, faviconChanges: 0, sameSessionAfter3200ms: true, scrollMotion: true, reducedMotion: true, localFeedback: report.localFeedback,
     tableRead: true, reattachedInput: true, chooserRollback: true, unnamedIcon: true, replacedNodeRejected: true, detachedReloadRejected: true,
     manifestVersion: running, stopCooldownMs: USER_STOP_PAUSE_MS - 100, manualReloadPending: !shippedMode }));
 } finally {

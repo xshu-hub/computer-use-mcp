@@ -8,11 +8,40 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpTestClient } from './mcp-test-client.mjs';
 import { browserFixture } from './browser-fixture.mjs';
+import { runBatchExpect } from '../mcp/browser.mjs';
+
+// Use a simulated clock to distinguish a quick recheck from a busy loop.
+// Successful matches must still be validated against a fresh document state.
+async function checkExpectTiming({ readMs, readyAt, timeoutMs, cancel = false }) {
+  let time = 0, synced = 0;
+  const reads = [];
+  const outcome = await runBatchExpect({
+    locator: { text: 'Ready' }, min: 1, max: 1, timeoutMs, deadline: 5000, batchDeadline: 5000,
+    now: () => time,
+    locate: async () => {
+      reads.push(time);
+      time += readMs;
+      return { count: time >= readyAt ? 1 : 0, document: 'doc', load: 1 };
+    },
+    state: async () => { synced++; return { document: 'doc', load: 1 }; },
+    wait: async ms => { time += ms; return !cancel; },
+    isCancelled: () => false, classifyError: () => 'error',
+  });
+  assert.equal(synced, outcome.ok ? 1 : 0);
+  return { reads, reason: outcome.reason };
+}
+assert.deepEqual(await checkExpectTiming({ readMs: 5, readyAt: 70, timeoutMs: 150 }), { reads: [0, 80], reason: null });
+assert.deepEqual(await checkExpectTiming({ readMs: 5, readyAt: 800, timeoutMs: 600 }), { reads: [0, 80, 255, 510], reason: 'expectation' });
+assert.deepEqual(await checkExpectTiming({ readMs: 40, readyAt: 70, timeoutMs: 500 }), { reads: [0, 290], reason: null });
+assert.deepEqual(await checkExpectTiming({ readMs: 5, readyAt: 70, timeoutMs: 500, cancel: true }), { reads: [0], reason: 'cancelled' });
 
 const page = `<!doctype html><meta charset="utf-8"><title>Batch fixture</title>
 <label>Name <input id="name"></label><label>City <input id="city"></label><label>Note <textarea id="note"></textarea></label>
 <label><input type="checkbox" id="agree">Agree</label><button onclick="document.querySelector('#out').textContent='FORM:'+document.querySelector('#name').value+':'+document.querySelector('#city').value+':'+document.querySelector('#note').value+':'+document.querySelector('#agree').checked">Submit fixture</button>
 <label>Song <input id="song"></label><button onclick="document.querySelector('#out').textContent=document.querySelector('#song').value==='晴天'?'MUSIC:晴天:周杰伦':'MUSIC:empty'">Search song</button>
+<form><label>Checked field<input oninput="setTimeout(()=>document.getElementById('guarded').disabled=true,25)"></label>
+<button type="button" id="guarded" onclick="document.querySelector('#out').textContent='MUST_NOT_RUN'">Guarded submit</button></form>
+<button onclick="document.querySelector('#out').textContent='Working'; setTimeout(()=>location.assign('/destination'),65)">Transition</button>
 <button onclick="location.href='/destination'">Navigate</button><button onclick="alert('fixture dialog')">Dialog</button><button onclick="window.open('/destination')">Popup</button>
 <button onclick="document.querySelector('#out').textContent='MUST_NOT_RUN'">Forbidden later step</button><p id="out">Ready</p>`;
 const site = http.createServer((request, response) => { response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); response.end(request.url.startsWith('/destination') ? '<!doctype html><title>Destination</title><h1>Destination</h1>' : page); });
@@ -57,7 +86,20 @@ try {
       await call('close_window', { browserTab: tab });
     }
   }
-  for (const [button,reason] of [['Navigate','navigation'],['Dialog','dialog'],['Popup','newWindow']]) {
+  {
+    const tab = await open();
+    const field = await ref(tab, 'Checked field', 'Edit'), submit = await ref(tab, 'Guarded submit', 'Button');
+    const result = await call('batch', { browserTab: tab, steps: [
+      { action: 'set_value', arguments: { elementId: field, value: 'review' } },
+      { action: 'click', arguments: { elementId: submit } },
+    ] });
+    assert.equal(result.isError, true, 'Delayed validation must prevent the next action');
+    assert.equal(data(result).completed, 1);
+    assert.match(data(result).steps[1].error, /BROWSER_ELEMENT_DISABLED/);
+    assert.equal((await find(tab, 'MUST_NOT_RUN')).length, 0);
+    await call('close_window', { browserTab: tab });
+  }
+  for (const [button,reason] of [['Navigate','navigation'],['Transition','navigation'],['Dialog','dialog'],['Popup','newWindow']]) {
     const tab = await open();
     const first = await ref(tab,button,'Button'), later = await ref(tab,'Forbidden later step','Button');
     const result = await call('batch', { browserTab: tab, steps: [{ action: 'click', arguments: { elementId: first } }, { action: 'click', arguments: { elementId: later } }] });

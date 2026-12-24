@@ -89,8 +89,15 @@ function Get-ObservationWindow {param($InputObject,$Scope) if ($InputObject.wind
 function Capture-Screenshot {param($WindowElement,$MaxWidth) return @{path='fake.png';bounds=@{x=0;y=0};imageScale=1;method='fixture';occludedPossible=$script:Occluded}}
 function Invoke-Ocr {param($PngPath) return @{text='NEEDLE42';lines=@(@{text='NEEDLE42';words=@(@{text='NEEDLE42';x=10;y=20;width=100;height=20})})}}
 function Get-NativeWindowList {param($IncludeInvisible,$MaxWindows,[switch]$RecordObservation,$IncludeMinimized) $script:ListedMinimized=$IncludeMinimized;$script:WindowListTruncated=$script:FixtureTruncated;$list=New-Object System.Collections.Generic.List[object];$list.Add([ordered]@{name='Fixture';nativeWindowHandle=42;processId=1;boundingBox=@{x=1;y=2};isOffscreen=$false});if($IncludeMinimized){$list.Add([ordered]@{id='uia:hwnd:43:pid:1';name='Parked';className='Fixture';nativeWindowHandle=43;processId=1;boundingBox=@{x=-32000;y=-32000};isOffscreen=$true;minimized=$true})};return ,$list}
-function Get-TreeResult {param($Scope,$MaxDepth,$MaxNodes,$InputObject) return @{tree=@{};nodeCount=6;truncated=$script:Truncated;durationMs=1;treeTimeoutMs=100;targetResponsive=$true}}
-function Search-Tree {param($Node,$Query,$ControlType,$MaxResults,$Results) if($script:ElementFound){$Results.Add(@{name=$Query})}}
+function Get-TreeResult {
+  param($Scope,$MaxDepth,$MaxNodes,$InputObject,$Search)
+  $result = @{tree=@{};nodeCount=6;truncated=$script:Truncated;durationMs=1;treeTimeoutMs=100;targetResponsive=$true}
+  if ($Search -and $script:ElementFound) {
+    $Search.results.Add(@{name=$Search.query})
+    $result.truncated=$true; $result.truncationReason='maxResults'
+  }
+  return $result
+}
 function Assert-Equal {param($Actual,$Expected) if($Actual -ne $Expected){throw "Expected $Expected, actual $Actual"}}
 function Expect-Error {param([scriptblock]$Body,[string]$Pattern) $hit=$false;try{& $Body}catch{$hit=$true;if($_.Exception.Message -notmatch $Pattern){throw}};if(-not $hit){throw 'Expected failure'}}
 Assert-Equal (Get-Prop ([ordered]@{answer=42}) 'answer' 0) 42
@@ -171,7 +178,7 @@ $result=Invoke-Action 'wait_for' ([pscustomobject]@{condition='element';query='m
 Assert-Equal $result.verification 'observed'
 $script:Truncated=$true;$script:ElementFound=$true
 $result=Invoke-Action 'wait_for' ([pscustomobject]@{condition='element';query='present';timeoutMs=100})
-Assert-Equal $result.verification 'observed';Assert-Equal $result.found $true
+Assert-Equal $result.verification 'observed';Assert-Equal $result.found $true;Assert-Equal $result.conclusive $true
 # list_windows lists minimized windows without their parking box, and
 # says when maxWindows left windows out; batch's internal call can opt out.
 $script:FixtureTruncated=$true

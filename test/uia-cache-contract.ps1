@@ -86,9 +86,10 @@ namespace Fixture.Automation {
     public AutomationElement GetUpdatedCache(CacheRequest request) {
       CacheBuilds++; if (FailCache) throw new Exception("provider unavailable"); Request=request; return this;
     }
-    public object GetCachedPattern(AutomationPattern p) {
+    public bool TryGetCachedPattern(AutomationPattern p, out object result) {
       if (Request==null || !Request.Patterns.Contains(p.Name)) throw new Exception("pattern not cached");
-      if (p.Name=="Value") return new ValuePattern(); if (p.Name=="Invoke") return new InvokePattern(); throw new Exception("unsupported");
+      result=null;
+      if (p.Name=="Value") result=new ValuePattern(); if (p.Name=="Invoke") result=new InvokePattern(); return result!=null;
     }
     public bool TryGetCurrentPattern(AutomationPattern p, out object pattern) {CurrentReads++; pattern=null; return false;}
     public List<AutomationElement> FindAll(TreeScope scope, Condition condition) {FindCalls++; return Children;}
@@ -178,6 +179,36 @@ Assert-Equal $script:Root.Request.Patterns.Count 0 'Compact requests no patterns
 Assert-Equal $result.tree.toggleState 'off' 'Compact exposes cached toggle state'
 Assert-Equal $result.tree.checked $false 'An explicitly unchecked value is preserved'
 Assert-Equal ($result.tree.Contains('selected')) $false 'Unsupported selection state stays absent'
+[Fixture.Automation.AutomationElement]::Reset()
+$result=Invoke-Action find ([pscustomobject]@{query='cached value';maxResults=2})
+Assert-Equal $result.scannedNodes 2 'Find stops at the requested result count'
+Assert-Equal $result.truncationReason maxResults 'Result limit is distinct from a provider timeout'
+Assert-Equal $result.truncated $true 'Did not scan the full tree'
+Assert-Equal $result.warning $null 'No provider error on result limit'
+Assert-Equal ([Fixture.Automation.AutomationElement]::CacheBuilds) 2 'No speculative cache builds'
+Assert-Equal ([Fixture.Automation.AutomationElement]::SiblingCalls) 0 'No sibling read beyond last match'
+Assert-Equal ($result.results.id -join ',') 'uia:rt:42-1,uia:rt:42-2' 'Preorder results'
+Assert-Equal $result.results[1].depth 1 'Preserve result depth'
+Assert-Equal ($result.results[0].patterns -join ',') 'Invoke,Value' 'Preserve supported patterns'
+Assert-Equal ($result.results[0].Contains('children')) $false 'No nested nodes in hits'
+Assert-Equal ([Fixture.Automation.AutomationElement]::CurrentReads) 0 'No live cache misses'
+Reset-Fixture
+$script:Root.Cached.ClassName='StatusBar'
+$doc=New-Object Fixture.Automation.AutomationElement 2
+$doc.Cached.IsPassword=$true
+$doc.Cached.ControlType.ProgrammaticName='ControlType.Document'
+$script:Root.Add($doc)
+$result=Invoke-Action find ([pscustomobject]@{query='Status';maxResults=1})
+Assert-Equal $result.results.Count 1 'Only return the requested number of metadata hits'
+Assert-Equal $result.sparseDocument $true 'A later sparse document still enables OCR on metadata-only hits'
+Assert-Equal $result.scannedNodes 2 'Check the document after a metadata-only match'
+$result=Invoke-Action find ([pscustomobject]@{query='Status';maxResults=1;ocrFallback=$false})
+Assert-Equal $result.scannedNodes 1 'Explicit UIA-only lookup needs no OCR evidence'
+$result=Invoke-Action find ([pscustomobject]@{query='cached value';controlType='Document';maxResults=1})
+Assert-Equal $result.results.Count 0 'Search never matches a cached password'
+Assert-Equal $result.truncated $false 'Absence requires a complete scan'
+$result=Invoke-Action find ([pscustomobject]@{query='Fixture';controlType='Document';maxResults=1})
+Assert-Equal $result.sparseDocument $null 'A deliberately stopped document walk is not sparse evidence'
 Reset-Fixture
 $child=New-Object Fixture.Automation.AutomationElement 2
 $child.Add((New-Object Fixture.Automation.AutomationElement 3));$script:Root.Add($child)
@@ -215,6 +246,17 @@ $gecko=Convert-Tree -Element $script:Root -Path active -Depth 0 -MaxDepth 3 -Cou
 Assert-Equal $gecko.children.Count 1 'Firefox provider may mark the whole document offscreen'
 Assert-Equal $gecko.children[0].id 'uia:rt:42-21' 'Keep in-viewport controls only'
 Assert-Equal $gecko.children[0].isOffscreen $true 'Preserve the provider offscreen value'
+& {
+  $fixtureOwner=$owner
+  function Get-ObservationWindow { return $fixtureOwner }
+  function Initialize-GeckoPages {}
+  $outside.Cached.Name='Invisible control'
+  $result=Invoke-Action find ([pscustomobject]@{query='Invisible control';maxResults=1})
+  Assert-Equal $result.results.Count 0 'Never return a Gecko hit excluded by the leaf filter'
+  $result=Invoke-Action find ([pscustomobject]@{query='Fixture';controlType='Button';maxResults=1})
+  Assert-Equal $result.results[0].id 'uia:rt:42-21' 'Gecko search still returns retained controls'
+  Assert-Equal ($result.results[0].Contains('children')) $false 'Gecko also returns flat search hits'
+}
 $owner.isOffscreen=$true
 $nodes=0
 $gecko=Convert-Tree -Element $script:Root -Path active -Depth 0 -MaxDepth 3 -Count ([ref]$nodes) -MaxNodes 10 -Traversal $traversal -Owner $owner
@@ -274,6 +316,21 @@ $result=Invoke-Action element_info ([pscustomobject]@{elementId='uia:active'})
 Assert-Equal $result.element.Contains('patterns') $false 'element_info defaults compact'
 $result=Invoke-Action element_info ([pscustomobject]@{elementId='uia:active';detailLevel='full'})
 Assert-Equal $result.element.value 'cached value' 'element_info explicit full'
+$fullSelection = $script:Root.Request
+$script:Root.Cached.Name = 'Updated fixture name'
+$script:Root.Cached.HasKeyboardFocus = $true
+$script:Root.Cached.IsPassword = $true
+$result=Invoke-Action find ([pscustomobject]@{query='Updated fixture';maxResults=1})
+Assert-Equal ([object]::ReferenceEquals($fullSelection,$script:Root.Request)) $true 'Reuse only the full property selection'
+Assert-Equal ([Fixture.Automation.AutomationElement]::CacheBuilds) 3 'Every read takes a new provider snapshot'
+Assert-Equal $result.results[0].value $null 'A field changed to password is immediately redacted'
+Assert-Equal $result.results[0].hasKeyboardFocus $true 'Focus changes survive the search projection'
+Assert-Equal $result.results[0].boundingBox.width 30 'Hits retain geometry'
+Assert-Equal $result.results[0].checked $false 'Hits retain independent pattern states'
+Assert-Equal $result.results[0].isEnabled $true 'Hits retain live enabled state'
+$result=Invoke-Action element_info ([pscustomobject]@{elementId='uia:active'})
+Assert-Equal ([object]::ReferenceEquals($fullSelection,$script:Root.Request)) $false 'Compact and full selections remain separate'
+Assert-Equal $script:Root.Request.Patterns.Count 0 'A previous full read cannot expand a compact request'
 Reset-Fixture
 [Fixture.Automation.AutomationElement]::FailCache=$true
 $result=Get-TreeResult active_window 3 100 ([pscustomobject]@{})

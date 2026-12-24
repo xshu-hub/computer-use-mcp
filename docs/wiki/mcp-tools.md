@@ -89,6 +89,8 @@ Use `cu-mcp vision prepare <directory>` on a connected machine for offline insta
 * Use `snapshot` with `vision: true, includeScreenshot: false` for a text-only list in `vision.candidates`, including on a dense native window. Each candidate has an ID, bounding box and label source (`ocr`, `windowsGlyph` or `caption`). A fresh explicit snapshot replaces the IDs for that cached observation. With `vision: false` that snapshot skips visual recognition.
 * Pass a returned ID to `element_info`, `click` or `double_click`. Background dispatch is the default. On the current desktop `dispatch: "foreground"` explicitly requests guarded pointer input. The backend checks the window again immediately before sending input. A window can move with its contents intact. Resizing, rearranged icons and changed pixels require a fresh observation. Verify the effect in the application.
 
+Windows UI Automation reads fetch current values on each observation. The worker reuses the list of properties to request. During a streaming `find`, it can skip formatting geometry and action patterns for nonmatching elements. The Windows indicator can curve between targets without adding movements to physical input.
+
 ## Foreground, pointer and the takeover indicator
 
 Each action uses the least intrusive way that works. Reads (snapshot, accessibility_tree, find, element_info, screenshot, ocr, wait_for), list_windows and wait touch nothing. Element actions run in the background: a Win32 or WinForms button, check box or radio button takes BM_CLICK, a Win32 edit takes EM_REPLACESEL, and other elements use their UI Automation pattern. Some UIA providers bring their window forward or move the pointer to carry out a pattern call (managed Win32 proxies call SetForegroundWindow; a list view item's Invoke double-clicks with the real pointer; Chromium activates its window); the backend gives the foreground and the pointer back at once, unless a menu, list or dialog the call opened is showing. Results then report `foreground` and `pointer`.
@@ -227,6 +229,8 @@ Find UIA elements by name, automation id, class, value or type. If UIA returns n
 | maxDepth | integer | default: 8; min: 0; max: 12 |
 | maxNodes | integer | default: 1200; min: 1; max: 5000 |
 | maxResults | integer | default: 25; min: 1; max: 200 |
+
+On Windows, `find` can stop walking the UI Automation tree when it has enough matches. In this case `truncated: true` with `truncationReason: "maxResults"` reports that limit. `scannedNodes` counts the visited nodes. Increase `maxResults` if you need more matches. Searches that require off-screen filtering or checking document text for OCR may still walk the tree.
 
 ### element_info
 
@@ -568,7 +572,7 @@ Use a distinct `browserSession` for each task sharing an MCP connection. Open a 
 |---|---|---|
 | agent | `set_value` with `agent:new-tab` starts a dedicated browser on demand. Concurrent requests for the same browser share startup. Profiles use `%LOCALAPPDATA%\computer-use-mcp\agent-browser` by default. Override with `WCU_BROWSER_PROFILE`. | Temporary profiles use a fresh browser context (`browser.signIn` defaults to `false`). Enabling `browser.signIn` retains site state across launches. With `browser.signInMode: "allowlist"`, each site is isolated by default (`browser.signInIsolation: "isolated"`); set `"shared"` only for mutually trusted SSO sites. Edge may also use the Windows account. |
 | configured | `WCU_BROWSER_CDP_URL` (a `ws://` DevTools URL, or `http://host:port`). | That browser's own state. |
-| extension | Computer Use MCP extension `0.1.6` in a supported Chromium browser connects via its native messaging host (`com.wcu.computer_use`). See [Computer Use MCP extension](#computer-use-mcp-extension). | The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access. |
+| extension | Computer Use MCP extension `0.1.7` in a supported Chromium browser connects via its native messaging host (`com.wcu.computer_use`). See [Computer Use MCP extension](#computer-use-mcp-extension). | The toolbar defaults to per-tab approval and offers site, connection-wide or persistent all-pages access. |
 | user | An explicit `<browser id>:connect` request attaches to a supported existing Chrome or Edge browser (`browser.attachUser`), subject to browser consent and policy. | The existing browser’s own profile and open tabs. |
 
 ### Ids
@@ -609,7 +613,13 @@ When `snapshot` or `screenshot` is enabled, inspect the image returned with navi
 
 With `click({browserTab, elementId, expectText: "Cart is empty!"})`, inspect `textCheck`. The tool compares outline text before and after the click using a case-insensitive substring with normalized whitespace. `appeared` indicates a new match, `already_present` a previous match, `not_observed` a missing match and `inconclusive` an incomplete comparison. The tool can reread for about 1.2 seconds without repeating the click. The check can be skipped for a dialog, new tab or pending navigation. A text match does not establish what caused it. Use `wait_for` for slower effects.
 
-Chromium allows up to 15 seconds for the document. Outstanding requests and the load event share a 3-second budget per load. When the main frame and loader are known, a slow child frame can remain pending while the main document is usable. The DOM observer checks for a 100 ms quiet interval and visible busy indicators for up to 1 second per sample. `settleReason` can be `document_pending`, `resources_pending`, `network_pending`, `dom_changing` or `dom_unavailable`. `observedHttpErrors` lists up to four distinct HTTP 4xx or 5xx codes seen on main-frame document, Fetch or XHR requests during a click. Unrelated requests can contribute, and absence of this field does not imply success.
+Chromium allows up to 15 seconds for the document. Outstanding requests and the load event share a 3-second budget per load. A main-frame action may return while a slow child frame loads. New tabs and address navigation track child requests too. When the current loader is known, a pending image can leave `settleReason` at `resources_pending` even though the document is usable. Recheck the page if the action depends on the final layout.
+
+The DOM observer normally checks for 100 ms of quiet and visible busy indicators for up to 1 second per sample. With request tracking active, a confirmed page scroll, a batch text field with matching readback or a newly observed `expectText` match after a request can use a 48 ms first sample. A mutation during that sample restores the full quiet interval.
+
+On a visible single-frame page, a batch can advance to a known element after a simple text input fires, an animation frame runs and the field still matches. Fields in forms use the normal observer. A single click or the last click in a batch can finish after a local text replacement, two animation frames and at least 72 ms of observation. Navigation, tracked requests and further mutations trigger the usual checks. Use `expect` or `wait_for` for delayed effects.
+
+`settleReason` can be `document_pending`, `resources_pending`, `network_pending`, `dom_changing` or `dom_unavailable`. `observedHttpErrors` lists up to four distinct HTTP 4xx or 5xx codes seen on main-frame document, Fetch or XHR requests during a click. Unrelated requests can contribute, and absence of this field does not imply success.
 
 `pageChange` reports `diff`, `full` or `unchanged`. `verification: "sent"` describes input dispatch. Check the page for the requested result and inspect any further effects.
 

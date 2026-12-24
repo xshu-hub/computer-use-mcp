@@ -45,6 +45,7 @@ try {
   assert.equal(pointerOnly.pointerCaptureExcluded,false,'Pointer marker must be visible to remote capture by default');
   // While the pointer glides, frames follow the screen's compositions; they
   // stop once nothing moves.
+  await control.command('test_pointer_motion',{reduce:false});
   await control.command('test_frames');
   await control.command('test_point_to',{x:900,y:500});
   await pause(200);
@@ -61,6 +62,10 @@ try {
   assert.equal((await control.command('test_frames')).frames,0,'Foreground: no frames while the pointer stays still');
   await control.command('test_pointer_source',{x:640,y:420});await pause(150);
   assert.ok((await control.command('test_frames')).frames>=2,'Foreground: frames follow the pointer while it moves');
+  await control.command('test_point_to',{x:900,y:500,click:true});
+  const foregroundFrames=await control.command('test_frames');
+  assert.deepEqual([foregroundFrames.tipX,foregroundFrames.tipY,foregroundFrames.glideMs],[640,420,0],
+    'Foreground feedback always tracks the actual pointer source, never the reported target');
   await saveConfig({...DEFAULT_SETTINGS,indicatorEnabled:false});await control.sync();
   assert.equal((await control.command('status')).replaceCursor,false);
   await control.command('test_pointer_source',{x:200,y:200});

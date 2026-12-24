@@ -1,6 +1,6 @@
 {
     "schemaVersion":  1,
-    "version":  "0.6.0",
+    "version":  "0.6.1",
     "runtime":  "netfx-clr4",
     "helpers":  {
                     "native":  {
@@ -20,8 +20,8 @@
                                   },
                     "takeover":  {
                                      "file":  "wcu-takeover-netfx.dll",
-                                     "sourceHash":  "d215d9df218b096f",
-                                     "sha256":  "a4e780e433b88d3983cc2d1ca6543b44353d1e6acce15365b3f1464c4815db8e"
+                                     "sourceHash":  "bce30cdacd9bbddd",
+                                     "sha256":  "485e475a84ab573a90b8cc257b1c9193a116d838670d20b94cf85a01ea539ed3"
                                  }
                 },
     "ipc":  {

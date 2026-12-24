@@ -32,6 +32,7 @@ await writeFile(path.join(root,'scripts/windows-uia.ps1'),`param([switch]$Persis
   if($r.action -eq 'find') {
     if($r.args.query -eq 'stall'){Start-Sleep -Seconds 10}
     $result.scannedNodes=6;$result.results=@();$result.targetResponsive=$true;$result.truncated=$false
+    if($r.args.query -eq 'matched'){$result.results=@(@{name='matched'});$result.truncated=$true;$result.truncationReason='maxResults'}
   }
   if($r.action -eq 'ocr') {
     $result.text='visible placeholder';$result.lines=@(@{text='visible placeholder';boundingBox=@{x=100;y=200;width=80;height=20}})
@@ -102,6 +103,8 @@ try{
   assert.equal(hit.source,'uia+ocr');assert.equal(hit.results[0].source,'ocr');assert.equal(hit.results[0].x,140);assert.equal(hit.results[0].id,undefined);assert.equal(hit.ocr.args.resolveControl,false);
   assert.equal(hit.ocr.args._wcuInternalOcr,true,'Implicit OCR should read the captured bytes without a screenshot file');
   assert.match(hit.hint,/OCR found visible text/);
+  const limited=data(await call('find',{query:'matched',maxResults:1}));
+  assert.equal(limited.truncationReason,'maxResults');assert.equal(limited.hint,undefined);assert.equal(limited.ocr,undefined);
   const miss=data(await call('find',{query:'search'}));assert.equal(miss.results.length,0);assert.equal(miss.ocr.lines[0].text,'visible placeholder');assert.match(miss.hint,/no literal match/);
   const optedOut=data(await call('find',{query:'visible',ocrFallback:false}));assert.equal(optedOut.ocr,undefined);assert.equal(optedOut.ocrSkipped,undefined);
   const typedSearch=data(await call('find',{query:'visible',controlType:'Edit'}));

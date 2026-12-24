@@ -1902,7 +1902,7 @@ function Invoke-Safe {
 function Get-ControlTypeName {
   param([object]$ControlType)
   if ($null -eq $ControlType) { return $null }
-  $name = Invoke-Safe { $ControlType.ProgrammaticName } $null
+  $name = try { $ControlType.ProgrammaticName } catch { $null }
   if ($null -eq $name) { return $null }
   return ($name -replace "^ControlType\.", "")
 }
@@ -1910,7 +1910,7 @@ function Get-ControlTypeName {
 function Convert-Rect {
   param([object]$Rect)
   if ($null -eq $Rect) { return $null }
-  $empty = Invoke-Safe { $Rect.IsEmpty } $true
+  $empty = try { $Rect.IsEmpty } catch { $true }
   if ($empty) { return $null }
   $x = [int][Math]::Round($Rect.X)
   $y = [int][Math]::Round($Rect.Y)
@@ -1956,7 +1956,12 @@ function Get-ValueText {
 
 function New-ElementCacheRequest {
   param([string]$DetailLevel = "compact")
-  $cache = New-Object System.Windows.Automation.CacheRequest
+  # Only the property selection is shared by this worker. Each observation
+  # still asks the provider for a new element cache, including live values.
+  $full = $DetailLevel -eq 'full'
+  if ($null -eq $script:ElementCacheTemplates) { $script:ElementCacheTemplates = @{} }
+  if ($script:ElementCacheTemplates.ContainsKey($full)) { return $script:ElementCacheTemplates[$full] }
+  $cache = [System.Windows.Automation.CacheRequest]::new()
   $cache.TreeScope = [System.Windows.Automation.TreeScope]::Element
   $cache.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
   # Full keeps a live reference for navigation/actions; all observation reads
@@ -1985,6 +1990,7 @@ function New-ElementCacheRequest {
       $cache.Add($pattern)
     }
   }
+  $script:ElementCacheTemplates[$full] = $cache
   return $cache
 }
 
@@ -2010,16 +2016,17 @@ function Convert-ElementInfo {
     [string]$Id = $null,
     [int]$Depth = 0,
     [string]$DetailLevel = "full",
-    [switch]$UseCache
+    [switch]$UseCache,
+    [object]$Search = $null,
+    [ref]$Matched
   )
   if (-not $UseCache) {
     $Element = $Element.GetUpdatedCache((New-ElementCacheRequest $DetailLevel))
   }
   $cached = try { $Element.Cached } catch { $null }
-  $rect = Convert-Rect $(try { $cached.BoundingRectangle } catch { $null })
   $rtArr = try { @($Element.GetCachedPropertyValue([System.Windows.Automation.AutomationElement]::RuntimeIdProperty)) } catch { $null }
   $rtStr = $null
-  if ($null -ne $rtArr -and $rtArr.Count -ge 2) { $rtStr = ($rtArr | ForEach-Object { [int]$_ }) -join "-" }
+  if ($null -ne $rtArr -and $rtArr.Count -ge 2) { $rtStr = [int[]]$rtArr -join "-" }
   $info = [ordered]@{
     id = if ($null -ne $rtStr) { "uia:rt:$rtStr" } else { $Id }
     depth = $Depth
@@ -2027,14 +2034,36 @@ function Convert-ElementInfo {
     automationId = $(try { $cached.AutomationId } catch { "" })
     className = $(try { $cached.ClassName } catch { "" })
     controlType = Get-ControlTypeName $(try { $cached.ControlType } catch { $null })
-    boundingBox = $rect
-    isEnabled = $(try { $cached.IsEnabled } catch { $null })
+    boundingBox = $null
+    isEnabled = $null
     isOffscreen = $(try { $cached.IsOffscreen } catch { $null })
-    hasKeyboardFocus = $(try { $cached.HasKeyboardFocus } catch { $null })
+    hasKeyboardFocus = $null
   }
   if ($null -ne $rtStr -and $null -ne $script:ObservationOwner) {
     Register-ObservedElement "uia:rt:$rtStr" $Element $script:ObservationOwner
   }
+  # During a streaming find the walker needs only the matching fields plus
+  # offscreen/document state. Materialize other fields only for returned hits,
+  # always from the same provider snapshot. Gecko prunes a full tree instead.
+  $isPassword = try { $cached.IsPassword } catch { $true }
+  if ($DetailLevel -eq 'full') {
+    $valuePattern = $null
+    try {
+      if (-not $Element.TryGetCachedPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) { $valuePattern = $null }
+    } catch { $valuePattern = $null }
+    $localized = try { $cached.LocalizedControlType } catch { '' }
+    $value = if ($null -ne $valuePattern -and $isPassword -eq $false) { try { $valuePattern.Cached.Value } catch { $null } } else { $null }
+  }
+  if ($Search) {
+    if ($DetailLevel -eq 'full') { $info['localizedControlType'] = $localized; $info['value'] = $value }
+    $Matched.Value = $Search.results.Count -lt $Search.maxResults -and (Element-Matches $info $Search.query $Search.controlType)
+    if (-not $Matched.Value) { return $info }
+    $info.Remove('localizedControlType')
+    $info.Remove('value')
+  }
+  $info.boundingBox = Convert-Rect $(try { $cached.BoundingRectangle } catch { $null })
+  $info.isEnabled = try { $cached.IsEnabled } catch { $null }
+  $info.hasKeyboardFocus = try { $cached.HasKeyboardFocus } catch { $null }
   # ignoreDefaultValue=true returns NotSupported for missing properties.
   # Never present a provider's missing state as a known false or zero.
   $toggle = try { $Element.GetCachedPropertyValue([System.Windows.Automation.TogglePattern]::ToggleStateProperty, $true) } catch { $null }
@@ -2055,7 +2084,6 @@ function Convert-ElementInfo {
     $readOnly = try { $Element.GetCachedPropertyValue([System.Windows.Automation.RangeValuePattern]::IsReadOnlyProperty, $true) } catch { $null }
   }
   if ($readOnly -is [bool]) { $info["readOnly"] = $readOnly }
-  $isPassword = try { $cached.IsPassword } catch { $true }
   if ($isPassword -eq $false) {
     $range = try { $Element.GetCachedPropertyValue([System.Windows.Automation.RangeValuePattern]::ValueProperty, $true) } catch { $null }
     if ($range -is [double] -and -not [double]::IsNaN($range) -and -not [double]::IsInfinity($range)) {
@@ -2067,8 +2095,7 @@ function Convert-ElementInfo {
     }
   }
   if ($DetailLevel -eq "full") {
-    $valuePattern = $null
-    $patterns = New-Object System.Collections.Generic.List[string]
+    $patterns = [System.Collections.Generic.List[string]]::new()
     foreach ($pair in @(
       @('Invoke', [System.Windows.Automation.InvokePattern]::Pattern),
       @('Value', [System.Windows.Automation.ValuePattern]::Pattern),
@@ -2078,17 +2105,21 @@ function Convert-ElementInfo {
       @('ExpandCollapse', [System.Windows.Automation.ExpandCollapsePattern]::Pattern),
       @('ScrollItem', [System.Windows.Automation.ScrollItemPattern]::Pattern)
     )) {
-      $pat = try { $Element.GetCachedPattern($pair[1]) } catch { $null }
-      if ($null -ne $pat) {
-        $patterns.Add($pair[0])
-        if ($pair[0] -eq 'Value') { $valuePattern = $pat }
+      # Most controls implement only one or two patterns. Missing cached
+      # patterns are normal, not an exception per node and unsupported pattern.
+      if ($pair[0] -eq 'Value') {
+        if ($null -ne $valuePattern) { $patterns.Add('Value') }
+      } else {
+        $pat = $null
+        try { $supported = $Element.TryGetCachedPattern($pair[1], [ref]$pat) } catch { continue }
+        if ($supported -and $null -ne $pat) { $patterns.Add($pair[0]) }
       }
     }
-    $info["localizedControlType"] = try { $cached.LocalizedControlType } catch { "" }
+    $info['localizedControlType'] = $localized
     $info["processId"] = try { $cached.ProcessId } catch { $null }
     $info["nativeWindowHandle"] = try { $cached.NativeWindowHandle } catch { $null }
     $info["runtimeId"] = $rtStr
-    $info["value"] = if ($null -ne $valuePattern -and $isPassword -eq $false) { try { $valuePattern.Cached.Value } catch { $null } } else { $null }
+    $info['value'] = $value
     $info["patterns"] = [string[]]$patterns.ToArray()
   } else {
     if ($Depth -le 1) { $info["processId"] = try { $cached.ProcessId } catch { $null } }
@@ -4097,14 +4128,26 @@ function Find-OcrWordRun {
 # (minimized: true; list_windows lists them), -IncludeInvisible hidden
 # ones too. $script:WindowListTruncated says whether MaxWindows left some out.
 function Get-NativeWindowList {
-  param([bool]$IncludeInvisible = $false, [int]$MaxWindows = 50, [switch]$RecordObservation, [bool]$IncludeMinimized = $false)
-  $items = New-Object System.Collections.Generic.List[object]
+  param([bool]$IncludeInvisible = $false, [int]$MaxWindows = 50, [switch]$RecordObservation, [bool]$IncludeMinimized = $false, [object]$Target = $null)
+  $items = [System.Collections.Generic.List[object]]::new()
   $script:WindowListTruncated = $false
+  # A target is only a prefilter. Still enumerate this desktop on every call,
+  # and validate the live owner and title. Never use a cached HWND as evidence.
+  $wantedHandle = Get-Prop $Target 'nativeWindowHandle' $null
+  $wantedProcess = Get-Prop $Target 'processId' $null
+  $wantedTitle = [string](Get-Prop $Target 'windowTitle' '')
+  $handles = [WindowsComputerUseNative]::TopLevelWindows()
+  if ($null -ne $wantedHandle -and $handles.Length -le $MaxWindows) {
+    $selectedHandle = [IntPtr]([int64]$wantedHandle)
+    if ([Array]::IndexOf($handles, $selectedHandle) -lt 0) { return ,$items }
+    $handles = @($selectedHandle)
+  }
+  $eligible = 0
   $foreground = [WindowsComputerUseNative]::GetForegroundWindow()
-  $title = New-Object System.Text.StringBuilder 2048
-  $class = New-Object System.Text.StringBuilder 256
-  $rect = New-Object WindowsComputerUseNative+RECT
-  foreach ($handle in [WindowsComputerUseNative]::TopLevelWindows()) {
+  $title = [System.Text.StringBuilder]::new(2048)
+  $class = [System.Text.StringBuilder]::new(256)
+  $rect = [WindowsComputerUseNative+RECT]::new()
+  foreach ($handle in $handles) {
     $visible = [WindowsComputerUseNative]::IsWindowVisible($handle)
     $iconic = [WindowsComputerUseNative]::IsIconic($handle)
     if (-not $IncludeInvisible -and (-not $visible -or ($iconic -and -not $IncludeMinimized))) { continue }
@@ -4112,9 +4155,14 @@ function Get-NativeWindowList {
     [void][WindowsComputerUseNative]::GetWindowThreadProcessId($handle, [ref]$ownerId)
     if (-not $ownerId) { continue }
     if (-not [WindowsComputerUseNative]::GetWindowRect($handle, [ref]$rect)) { continue }
-    if ($items.Count -ge $MaxWindows) { $script:WindowListTruncated = $true; break }
+    # The original limit applies before filtering even on very large desktops.
+    if ($eligible -ge $MaxWindows) { $script:WindowListTruncated = $true; break }
+    $eligible++
+    if ($null -ne $wantedHandle -and $handle.ToInt64() -ne [int64]$wantedHandle) { continue }
+    if ($null -ne $wantedProcess -and $ownerId -ne [int]$wantedProcess) { continue }
     $title.Length = 0
     [void][WindowsComputerUseNative]::GetWindowText($handle, $title, $title.Capacity)
+    if (-not [string]::IsNullOrWhiteSpace($wantedTitle) -and $title.ToString().IndexOf($wantedTitle, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
     $class.Length = 0
     [void][WindowsComputerUseNative]::GetClassName($handle, $class, $class.Capacity)
     $hwnd = $handle.ToInt64()
@@ -4134,7 +4182,7 @@ function Get-NativeWindowList {
 
 function Select-TargetWindow {
   param([object]$InputObject)
-  $found = @((Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096) | Where-Object { Test-TargetMatch $_ $InputObject })
+  $found = @((Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096 -Target $InputObject) | Where-Object { Test-TargetMatch $_ $InputObject })
   if (-not $found.Count) { throw 'WINDOW_NOT_FOUND: No top-level window matched the requested target.' }
   $title = [string](Get-Prop $InputObject 'windowTitle' '')
   if (-not [string]::IsNullOrWhiteSpace($title)) {
@@ -4270,9 +4318,23 @@ function Convert-Tree {
     $Owner = $script:NativeOwners[[string]$nativeHwnd]
   }
   $script:ObservationOwner = $Owner
-  $info = Convert-ElementInfo -Element $Element -Id "uia:$Path" -Depth $Depth -DetailLevel $DetailLevel -UseCache
+  $search = $Traversal.search
+  $matched = $false
+  $info = Convert-ElementInfo -Element $Element -Id "uia:$Path" -Depth $Depth -DetailLevel $DetailLevel -UseCache -Search $search -Matched ([ref]$matched)
   $Count.Value++
   $nodeIndex = $Count.Value
+  # In a normal UIA walk the result order is pre-order. Stop at the requested
+  # match, before asking the provider for children or any further siblings.
+  if ($matched) {
+    $search.results.Add($info)
+    # An untyped metadata hit (e.g. a StatusBar) can still trigger OCR if a
+    # sparse document is found later. Only a name/value hit rules that out.
+    if ($search.checkDocument -and (([string]$info.name).IndexOf($search.query, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+        ([string]$info.value).IndexOf($search.query, [StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+      $search.checkDocument = $false
+    }
+    if (-not $search.checkDocument -and $search.results.Count -ge $search.maxResults) { $Traversal.reason = 'maxResults' }
+  }
   if ($Traversal.pruneGeckoOffscreen -and $info.controlType -eq 'Document') {
     # Gecko can mark the whole page offscreen while its native window is
     # visible. Keep controls whose bounds overlap this document, but keep
@@ -4285,20 +4347,21 @@ function Convert-Tree {
   # not use up maxDepth, so the default depths reach the page; 16 extra levels
   # bound the recursion. Desktop trees stay an overview of every window.
   $childLevel = $Level + 1
-  $fw = Invoke-Safe { $Element.Cached.FrameworkId } ''
   if ($Traversal.browserLayout -and [string]::IsNullOrEmpty($info.name) -and (
-      ($info.controlType -eq 'Pane' -and $fw -in @('Chrome', 'Gecko')) -or
-      (($fw -eq 'Gecko' -or ($null -ne $Owner -and $Owner.className -eq 'MozillaWindowClass')) -and $info.controlType -in @('Pane', 'Group', 'Custom'))
-    )) { $childLevel = $Level }
-  $childrenOut = New-Object System.Collections.Generic.List[object]
-  if ($childLevel -le $MaxDepth -and $Depth -lt $MaxDepth + 16 -and $Count.Value -lt $MaxNodes -and (Test-TreeBudget $Traversal)) {
+      $info.controlType -in @('Pane', 'Group', 'Custom'))) {
+    $fw = try { $Element.Cached.FrameworkId } catch { '' }
+    if (($info.controlType -eq 'Pane' -and $fw -eq 'Chrome') -or $fw -eq 'Gecko' -or
+        ($null -ne $Owner -and $Owner.className -eq 'MozillaWindowClass')) { $childLevel = $Level }
+  }
+  if (-not $search) { $childrenOut = [System.Collections.Generic.List[object]]::new() }
+  if ($null -eq $Traversal.reason -and $childLevel -le $MaxDepth -and $Depth -lt $MaxDepth + 16 -and $Count.Value -lt $MaxNodes -and (Test-TreeBudget $Traversal)) {
     try {
       $child = $Traversal.walker.GetFirstChild($Element, $Traversal.cache)
       $i = 0
       while ($null -ne $child) {
         if ($Count.Value -ge $MaxNodes -or -not (Test-TreeBudget $Traversal)) { break }
         $childOut = Convert-Tree -Element $child -Path "$Path.$i" -Depth ($Depth + 1) -MaxDepth $MaxDepth -Count $Count -MaxNodes $MaxNodes -ViewMode $ViewMode -IncludeOffscreen $IncludeOffscreen -DetailLevel $DetailLevel -Traversal $Traversal -Owner $Owner -Level $childLevel -GeckoPageBounds $GeckoPageBounds
-        if ($null -ne $childOut) { $childrenOut.Add($childOut) }
+        if (-not $search -and $null -ne $childOut) { $childrenOut.Add($childOut) }
         if ($Count.Value -ge $MaxNodes -or $null -ne $Traversal.reason -or -not (Test-TreeBudget $Traversal)) { break }
         $child = $Traversal.walker.GetNextSibling($child, $Traversal.cache)
         $i++
@@ -4317,14 +4380,14 @@ function Convert-Tree {
   if ($Count.Value -ge $MaxNodes -and $null -eq $Traversal.reason) { $Traversal.reason = "maxNodes" }
   # A ribbon can expose hundreds of controls while the visible document
   # contains only structural nodes (e.g. Word's Document > Custom > Edit).
-  if ($info.controlType -eq 'Document' -and ($Count.Value - $nodeIndex) -le 2 -and
+  if ($Traversal.reason -ne 'maxResults' -and $info.controlType -eq 'Document' -and ($Count.Value - $nodeIndex) -le 2 -and
       $info.isOffscreen -ne $true -and [string]::IsNullOrWhiteSpace($info.value)) {
     $Traversal.sparseDocument = $true
   }
   # Only count nodes kept in the result, after the Gecko leaf filter.
   $Traversal.countedDepth = [Math]::Max([int]$Traversal['countedDepth'], $Level)
   $Traversal.structuralDepth = [Math]::Max([int]$Traversal['structuralDepth'], $Depth)
-  $info["children"] = @($childrenOut.ToArray())
+  if (-not $search) { $info["children"] = $childrenOut.ToArray() }
   $script:ObservationOwner = $previousOwner
   return $info
 }
@@ -5179,7 +5242,7 @@ function Get-ObservationWindow {
     return (Select-TargetWindow $InputObject)
   }
   $hwnd = if ($Foreground) { [WindowsComputerUseNative]::GetForegroundWindow().ToInt64() } else { Get-WorkWindow }
-  foreach ($info in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096)) {
+  foreach ($info in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096 -Target @{nativeWindowHandle=$hwnd})) {
     if ([int64]$info.nativeWindowHandle -eq $hwnd) { return $info }
   }
   return $null
@@ -5425,7 +5488,7 @@ function Initialize-GeckoPages {
 }
 
 function Get-TreeResult {
-  param([string]$Scope, [int]$MaxDepth, [int]$MaxNodes, [object]$InputObject = $null)
+  param([string]$Scope, [int]$MaxDepth, [int]$MaxNodes, [object]$InputObject = $null, [object]$Search = $null)
   $script:ElementGeneration++
   $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
   $viewMode = Get-ViewMode $InputObject "control"
@@ -5442,8 +5505,11 @@ function Get-TreeResult {
   $responsive = Get-WindowResponsive $window
   $cache = New-ElementCacheRequest $detailLevel
   $isGecko = ($null -ne $window -and $window.className -eq 'MozillaWindowClass')
-  $walker = New-Object System.Windows.Automation.TreeWalker -ArgumentList (Get-ViewCondition $viewMode $includeOffscreen -SkipOffscreenFilter:$isGecko)
+  $walker = [System.Windows.Automation.TreeWalker]::new((Get-ViewCondition $viewMode $includeOffscreen -SkipOffscreenFilter:$isGecko))
   $traversal = @{watch=$stopwatch; budgetMs=$budgetMs; cache=$cache; walker=$walker; reason=$null; error=$null; browserLayout=($Scope -ne 'desktop'); pruneGeckoOffscreen=($isGecko -and -not $includeOffscreen); countedDepth=0; structuralDepth=0}
+  # Gecko's off-screen filter decides whether to keep a node *after* walking
+  # its children. Match the retained tree there to avoid returning pruned IDs.
+  if (-not $traversal.pruneGeckoOffscreen) { $traversal.search = $Search }
   $tree = $null
   $count = 0
   $pages = $null
@@ -5468,7 +5534,10 @@ function Get-TreeResult {
       $traversal.error = $_.Exception.Message
     }
   }
-  if ($null -ne $traversal.reason -and $traversal.reason -ne "targetUnresponsive") { $responsive = Get-WindowResponsive $window }
+  if ($Search -and $traversal.pruneGeckoOffscreen) {
+    Search-Tree -Node $tree -Query $Search.query -ControlType $Search.controlType -MaxResults $Search.maxResults -Results $Search.results
+  }
+  if ($null -ne $traversal.reason -and $traversal.reason -notin @('targetUnresponsive','maxResults')) { $responsive = Get-WindowResponsive $window }
   $stopwatch.Stop()
   $script:ObservationOwner = $null
   $result = [ordered]@{
@@ -5485,7 +5554,7 @@ function Get-TreeResult {
   if ($Scope -ne 'desktop' -and $traversal.sparseDocument) { $result['sparseDocument'] = $true }
   if ($null -ne $traversal.reason) {
     $result["truncationReason"] = $traversal.reason
-    if ($traversal.reason -ne "maxNodes") {
+    if ($traversal.reason -notin @('maxNodes','maxResults')) {
       $result["warning"] = "UIA traversal stopped ($($traversal.reason)). Avoid repeated tree calls; check the target window and use screenshot/ocr when appropriate. A single synchronous provider call can exceed treeTimeoutMs."
     }
     if ($null -ne $traversal.error) { $result["providerError"] = $traversal.error }
@@ -5925,9 +5994,10 @@ function Invoke-Action {
         nativeWindowHandle = Get-Prop $inputObject "nativeWindowHandle" $null
         activate = [bool](Get-Prop $inputObject "activate" $false)
       }
-      $treeResult = Get-TreeResult -Scope $scope -MaxDepth $maxDepth -MaxNodes $maxNodes -InputObject $findInput
-      $results = New-Object System.Collections.Generic.List[object]
-      Search-Tree -Node $treeResult.tree -Query $query -ControlType $controlType -MaxResults $maxResults -Results $results
+      $results = [System.Collections.Generic.List[object]]::new()
+      $search = @{query=$query;controlType=$controlType;maxResults=$maxResults;results=$results;
+        checkDocument=(-not $controlType -and [bool](Get-Prop $inputObject 'ocrFallback' $true))}
+      $treeResult = Get-TreeResult -Scope $scope -MaxDepth $maxDepth -MaxNodes $maxNodes -InputObject $findInput -Search $search
       $out = [ordered]@{ ok = $true; query = $query; results = @($results.ToArray()); scannedNodes = $treeResult.nodeCount; truncated = $treeResult.truncated }
       foreach ($key in @('durationMs','treeTimeoutMs','targetResponsive','truncationReason','warning','providerError','webContent','windowObservation','sparseDocument')) {
         if ($treeResult.Contains($key)) { $out[$key] = $treeResult[$key] }
@@ -5995,7 +6065,7 @@ function Invoke-Action {
         $nativePoint.x = $x; $nativePoint.y = $y
         $pointHwnd = [WindowsComputerUseNative]::GetAncestor([WindowsComputerUseNative]::WindowFromPoint($nativePoint), 2).ToInt64()
         $ownerWindow = $null
-        foreach ($native in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096)) {
+        foreach ($native in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096 -Target @{nativeWindowHandle=$pointHwnd})) {
           if ([int64]$native.nativeWindowHandle -eq $pointHwnd) { $ownerWindow = $native; break }
         }
         if (Has-WindowTarget $inputObject) {
@@ -6551,7 +6621,7 @@ function Invoke-Action {
       # Report the window as it is now. The entry above was read before the
       # activation, so a window just restored would still show its minimized
       # -32000 box and read as "nothing happened".
-      foreach ($now in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096)) {
+      foreach ($now in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096 -Target @{nativeWindowHandle=$hwnd})) {
         if ([int64]$now.nativeWindowHandle -eq $hwnd) { $result.window = $now; break }
       }
       $stillMinimized = [WindowsComputerUseNative]::IsIconic([IntPtr]$hwnd)
@@ -6608,7 +6678,7 @@ function Invoke-Action {
         $found = $false
         $conclusive = $true
         if ($condition -eq 'window') {
-          foreach ($info in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096)) {
+          foreach ($info in (Get-NativeWindowList -IncludeInvisible $true -MaxWindows 4096 -Target $inputObject)) {
             if (Test-TargetMatch $info $inputObject) { $found=$true; break }
           }
         } elseif ($condition -eq 'text') {
@@ -6623,7 +6693,7 @@ function Invoke-Action {
           $observationArgs = [pscustomobject]@{scope=(Get-Prop $inputObject 'scope' 'active_window');windowTitle=(Get-Prop $inputObject 'windowTitle' $null);processId=(Get-Prop $inputObject 'processId' $null);nativeWindowHandle=(Get-Prop $inputObject 'nativeWindowHandle' $null);query=$query;controlType=(Get-Prop $inputObject 'controlType' '');viewMode=(Get-Prop $inputObject 'viewMode' 'control');includeOffscreen=(Get-Prop $inputObject 'includeOffscreen' $false);treeTimeoutMs=$budget;maxDepth=(Get-Prop $inputObject 'maxDepth' 8);maxNodes=(Get-Prop $inputObject 'maxNodes' 1200);maxResults=1;_wcuSeries=$script:WcuSeries;_wcuWindowCapture=$script:WcuWindowCapture;_wcuAnonymousDiscovery=$script:WcuAnonymousDiscovery}
           $observation = Invoke-Action 'find' $observationArgs
           $found = $observation.results.Count -gt 0
-          $conclusive = -not $observation.truncated
+          $conclusive = -not $observation.truncated -or ($found -and $observation.truncationReason -eq 'maxResults')
         }
         $hit = if ($appear) { $found -and ($condition -ne 'text' -or $conclusive) } else { -not $found -and $conclusive }
         if ($hit -or (Get-Prop $inputObject '_wcuSingleSample' $false) -or $watch.ElapsedMilliseconds -ge $timeoutMs) {

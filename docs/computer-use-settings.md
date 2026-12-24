@@ -59,7 +59,7 @@ cu-mcp doctor
 - **配置文件与目录**：Windows 默认数据根目录为 `%LOCALAPPDATA%\computer-use-mcp`，配置文件为 `%LOCALAPPDATA%\computer-use-mcp\config.json`。设置绝对路径 `WCU_DATA_DIR` 可指定完整数据根目录。不同数据目录各自启动后台服务，同一目录仍会拒绝冲突的配置。设置 `WCU_CONFIG_FILE` 可仅指定配置文件；命令行 `--config <文件>` 优先级高于环境变量与默认文件。
 - **加载优先级**：默认值 -> 配置文件 -> `WCU_SETTINGS_JSON` -> 专用环境变量 -> 命令行参数；受管策略锁定的路径（`policy.lockedSettings`）始终拥有最终优先级。环境变量覆盖仅作用于对应进程。
 - **子目录用途**：数据根目录下，`agent-browser` 保存专用浏览器配置，`downloads` 保存下载文件，`test-cases` 与 `experience` 保存工作流和本地经验，`control` 保存实例控制信息。`WCU_BROWSER_PROFILE`（或 `browser.profileDir`）与 `WCU_BROWSER_DOWNLOADS`（或 `browser.downloadsDir`）可分别改写浏览器配置与下载目录。Windows 原生编译缓存保留在本机文件系统。
-- **升级步骤**：升级前先完成运行中的任务，退出正在运行的客户端、本机代理与相关专用浏览器，再运行 `npm install -g @xshu/computer-use-mcp@latest` 并重启客户端，避免不同进程混用输入互斥量或浏览器锁。个人标签页连接需使用 **Computer Use MCP 扩展 0.1.6**，请在扩展工具栏应用更新或在浏览器扩展管理页重新加载。
+- **升级步骤**：升级前先完成运行中的任务，退出正在运行的客户端、本机代理与相关专用浏览器，再运行 `npm install -g @xshu/computer-use-mcp@latest` 并重启客户端，避免不同进程混用输入互斥量或浏览器锁。个人标签页连接需使用 **Computer Use MCP 扩展 0.1.7**，请在扩展工具栏应用更新或在浏览器扩展管理页重新加载。
 - **数据导入（可选）**：服务启动时只读取当前独立数据根目录，不会自动扫描其他目录。如需从备份或既有数据目录导入配置与本地数据，先备份并用 `--dry-run` 预览（源目录须包含 `config.json` 或 `settings.json`，可用 `--to` 指定目标目录；迁移命令亦接受绝对路径 `WCU_LEGACY_DATA_DIR` 作为来源，常规启动不读取该变量）：
 
 ```powershell

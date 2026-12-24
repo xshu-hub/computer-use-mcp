@@ -1,6 +1,6 @@
 # Computer Use MCP 扩展隐私说明 / Extension Privacy Notice
 
-本说明适用于 **Computer Use MCP** 浏览器扩展 `0.1.6` 版本。安装、更新与连接排查见[浏览器选择与排障](browser-setup.md)。
+本说明适用于 **Computer Use MCP** 浏览器扩展 `0.1.7` 版本。安装、更新与连接排查见[浏览器选择与排障](browser-setup.md)。
 
 [English](#english)
 
@@ -45,7 +45,7 @@
 
 ## English
 
-This notice applies to the **Computer Use MCP** browser extension version `0.1.6`. See [browser setup](browser-setup.md) for installation, updates, and troubleshooting.
+This notice applies to the **Computer Use MCP** browser extension version `0.1.7`. See [browser setup](browser-setup.md) for installation, updates, and troubleshooting.
 
 ### Connection and tab access
 

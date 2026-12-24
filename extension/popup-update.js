@@ -9,7 +9,7 @@ globalThis.wcuPopupUpdate = (() => {
     return manifest?.version === '0.1.1' && manifest.manifest_version === 3 && sameSet(manifest.permissions, original) &&
       !manifest.side_panel && !manifest.optional_permissions?.length && !manifest.host_permissions?.length && !manifest.optional_host_permissions?.length;
   }
-  const versions = ['0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6'];
+  const versions = ['0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7'];
   function compatibleStagedVersion(beforeVersion, afterVersion) {
     const before = versions.indexOf(beforeVersion);
     return before >= 0 && versions.indexOf(afterVersion) >= before;
@@ -53,7 +53,8 @@ globalThis.wcuPopupUpdate = (() => {
     // reloads. Only the updated worker advertises the operation policy.
     if (state.tabPolicy !== undefined && state.tabPolicy !== 2) return null;
     if (state.version === onDisk.version && capabilityValid &&
-        (onDisk.version !== '0.1.6' || (typeof state.scope?.mode === 'string' && state.tableRead === 1 &&
+        (onDisk.version !== '0.1.7' || state.localFeedback === 1) &&
+        (!['0.1.6', '0.1.7'].includes(onDisk.version) || (typeof state.scope?.mode === 'string' && state.tableRead === 1 &&
           state.tableRowParts === 1 && state.stableTaskGroups === 1 && state.visualFeedback === 1)) &&
         (['0.1.1', '0.1.2'].includes(onDisk.version) || state.tabPolicy === 2)) return 'current';
     const access = await api.runtime.sendMessage({ type: 'tab-access-status' });

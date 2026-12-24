@@ -107,6 +107,28 @@ try{
  data={...history,status:'stopped'};status=await show();assert.ok(status.progressContent.startsWith('已停止 · 第 3 步'));
  data={...history,status:'acting',endedAt:0,action:'截图查看页面'};status=await show();
  assert.ok(status.progressContent.startsWith('第 3 步 · 执行中\n截图查看页面'),status.progressContent.slice(0,60));
+ // A quick read between actions must not shift or repaint the old text.
+ // Check native acknowledgements directly, without waiting for a later tick.
+ {
+   const waiting={...data,status:'waiting',action:''};
+   const refresh=progress=>control.command('progress',{enabled:true,settings,progress});
+   const initial=await refresh(data);
+   let last=initial;
+   for(let i=0;i<12;i++){
+     last=await refresh(i%2 ? data : waiting);
+     assert.equal(last.progressWindow,initial.progressWindow);
+     assert.deepEqual(last.progressReading.viewport,initial.progressReading.viewport);
+     assert.equal(last.progressReading.position,initial.progressReading.position);
+     assert.equal(last.progressContent.split('\n')[1],i%2 ? data.action : '');
+   }
+   assert.equal(last.progressReading.paints-initial.progressReading.paints,12);
+   const duplicate=await refresh({...data,updatedAt:Date.now()});
+   assert.equal(duplicate.progressReading.paints,last.progressReading.paints);
+   const next=await refresh({...waiting,startedAt:5000});
+   assert.ok(next.progressReading.viewport.y<initial.progressReading.viewport.y,'A new turn has no unused action row');
+   const done=await refresh(history);
+   assert.equal(done.progressReading.viewport.y,next.progressReading.viewport.y);
+ }
  data={...history,displayMode:'summary',summaries:[],summaryStatus:'working'};status=await show();
  assert.ok(status.progressReading.text.startsWith('第 1 步 · 打开新标签页\n第 2 步'),'Before the first summary the step names stand in');
  assert.ok(status.progressReading.text.endsWith('正在总结结果…'));

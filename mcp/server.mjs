@@ -1403,6 +1403,9 @@ async function health(args, request, { computerUse, browser }, readDesktop) {
 async function withBrowserTarget(args, mode, request, execute) {
   if (request.browserTicket) return execute();
   const browser = request.adapters.browser;
+  // Keep per-step readiness hints scoped to this ticket, including adapters
+  // that snapshot the outer request before executeBatch starts.
+  if (mode === 'batch') request.batchStep = {};
   let run;
   if (browser) {
     const target = await resolveBrowserTarget(mode === 'batch' ? 'batch' : 'snapshot', args, request);
@@ -1422,7 +1425,7 @@ async function withBrowserTarget(args, mode, request, execute) {
   return run(async ticket => {
     request.browserTicket = ticket;
     try { return await execute(); }
-    finally { delete request.browserTicket; }
+    finally { delete request.browserTicket; if (mode === 'batch') delete request.batchStep; }
   });
 }
 
@@ -2597,7 +2600,8 @@ async function observeBackend(action, args, request) {
   // Browser window chrome can itself expose ~10 nodes without any app content.
   // This is a fallback heuristic, not proof that the app is inaccessible.
   const sparse = (result.nodeCount ?? result.scannedNodes) <= 20 || result.sparseDocument === true;
-  if (sparse || result.truncated) result.hint = "UIA is sparse or incomplete. Use OCR text/coordinates or screenshot vision; literal 'search' may miss a placeholder. Inspect visible text before choosing a coordinate.";
+  // Stopping at the requested number of matches says nothing about UIA coverage.
+  if (result.truncationReason !== 'maxResults' && (sparse || result.truncated)) result.hint = "UIA is sparse or incomplete. Use OCR text/coordinates or screenshot vision; literal 'search' may miss a placeholder. Inspect visible text before choosing a coordinate.";
   // A Chromium page whose accessibility tree has not arrived is not an app
   // without accessibility: say whether observing again can still help.
   const web = result.webContent;
@@ -3629,8 +3633,16 @@ async function executeBatch({ request, target, targetDesk, testCase, caseRespons
       if (step.action === 'wait') {
         await request.notifyProgress((index + 0.5) / (plan.length + 1), { total: 1, message: 'Waiting in batch' });
       }
+      const hint = target.browserTab && request.batchStep;
+      if (hint) {
+        hint.terminal = last && !testCase;
+        const next = plan[index + 1];
+        hint.nextElement = !last && !testCase && countsStep && !step.locator && !next?.locator &&
+          ['click', 'set_value'].includes(next?.action) && /:\d+$/.test(next.args?.elementId ?? '');
+      }
       try { result = await callTool(step.name, stepArgs, request); }
       catch (error) { steps.push({ index: index + 1, action: step.action, ...extra, ok: false, actionStatus: 'failed', error: sanitizeStepError(index + 1, error.message) }); return request.cancelled ? 'cancelled' : 'error'; }
+      finally { if (hint) hint.terminal = hint.nextElement = false; }
       const data = textData(result);
       const summary = { index: index + 1, action: step.action, ...extra, ok: result.isError !== true,
         actionStatus: actionStatus(data, result.isError), verification: data?.verification ?? 'sent' };

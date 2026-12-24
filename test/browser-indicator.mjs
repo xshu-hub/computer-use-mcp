@@ -32,6 +32,9 @@ try {
   const tab = lane.tabs.get(opened.meta.opened.id);
   const send = (method, params = {}) => tab.browser.cdp.send(method, params, tab.sessionId);
   await send('Emulation.setDeviceMetricsOverride', { width: 560, height: 300, deviceScaleFactor: 2, mobile: false });
+  // Windows runners can default to reduced motion. Exercise both modes
+  // explicitly so the fade and curve checks always run with animations on.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const { executionContextId } = await send('Page.createIsolatedWorld', { frameId: tab.mainFrameId, worldName: 'Indicator regression' });
   const evaluate = async (expression, contextId = executionContextId) => {
     const response = await send('Runtime.evaluate', { contextId: contextId || undefined, expression, returnByValue: true, awaitPromise: true });
